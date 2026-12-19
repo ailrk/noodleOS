@@ -43,7 +43,7 @@
     desktop: {
       group: 'Tools',
       run(ui) {
-        const { win, body } = open(ui, T('Calculator'), 280, 420);
+        const { win, body } = open(ui, T('Calculator'), 280, 480);
         const input = h('input', { type: 'text', class: 'tl-mono', style: 'width:100%;font-size:18px;text-align:right', placeholder: '0', 'aria-label': T('Sum'), autocomplete: 'off', spellcheck: 'false' });
         const result = h('div', { class: 'tl-big', style: 'text-align:right;min-height:36px;overflow:hidden;text-overflow:ellipsis' }, '0');
         const history = h('div', { class: 'tl-grow', style: 'overflow:auto;display:flex;flex-direction:column;gap:2px' });

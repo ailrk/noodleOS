@@ -426,6 +426,8 @@ function acceptPlugin(def: JsPluginDef): boolean {
   return true;
 }
 
+let homeRefresh = 0;
+
 function patchRegisterPlugin(): void {
   const fh = window.noodleos;
   if (!fh) return;
@@ -434,7 +436,11 @@ function patchRegisterPlugin(): void {
   fh.registerPlugin = (def: JsPluginDef) => {
     // As the page's loader does: what a file registers is that file's.
     if (def && typeof def === 'object') def._file = fh._currentPluginFile ?? undefined;
-    if (acceptPlugin(def)) fh._jsPlugins.push(def);
+    if (!acceptPlugin(def)) return;
+    fh._jsPlugins.push(def);
+    // One that came while the page was up (installed just now): Home shows its icon at once.
+    clearTimeout(homeRefresh);
+    homeRefresh = window.setTimeout(() => Home.refresh(), 50);
   };
 }
 

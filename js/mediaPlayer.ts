@@ -302,6 +302,7 @@ export function createPlayer(opts: PlayerOptions): Player {
     if (destroyed || !analyser) return;
     frame = requestAnimationFrame(drawBars);
     const ratio = window.devicePixelRatio || 1, w = bars.clientWidth, h = bars.clientHeight;
+    if (w < 40 || h < 8) return;                    // not on screen (the window is closing, or minimised)
     if (bars.width !== Math.round(w * ratio)) { bars.width = Math.round(w * ratio); bars.height = Math.round(h * ratio); }
     const ctx = bars.getContext('2d')!, data = new Uint8Array(analyser.frequencyBinCount);
     analyser.getByteFrequencyData(data);

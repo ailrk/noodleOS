@@ -407,6 +407,7 @@ function acceptPlugin(def) {
         queueMicrotask(() => Ambient.sync());
     return true;
 }
+let homeRefresh = 0;
 function patchRegisterPlugin() {
     const fh = window.noodleos;
     if (!fh)
@@ -417,8 +418,12 @@ function patchRegisterPlugin() {
         // As the page's loader does: what a file registers is that file's.
         if (def && typeof def === 'object')
             def._file = fh._currentPluginFile ?? undefined;
-        if (acceptPlugin(def))
-            fh._jsPlugins.push(def);
+        if (!acceptPlugin(def))
+            return;
+        fh._jsPlugins.push(def);
+        // One that came while the page was up (installed just now): Home shows its icon at once.
+        clearTimeout(homeRefresh);
+        homeRefresh = window.setTimeout(() => Home.refresh(), 50);
     };
 }
 // ---------------------------------------------------------------------------
