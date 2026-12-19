@@ -7,6 +7,9 @@ let cableCounter = 0;
 let _cableChangedCb = null;
 /** Called when the user connects or removes a cable (not when code does). */
 export function onCableChangedListener(cb) { _cableChangedCb = cb; }
+/** A cable was right-clicked: whoever listens shows its menu. `under`: how it's drawn now. */
+let _cableMenuCb = null;
+export function onCableMenuListener(cb) { _cableMenuCb = cb; }
 function registerNode(windowId, hasOutput) {
     nodes.set(windowId, { inputHandlers: new Map(), hasOutput });
 }
@@ -255,6 +258,8 @@ function jsonLabel(out, inp) {
         return { text: type, mismatch: false };
     return { text: `${type ?? 'json'} ≠ ${expected.join(' | ')}`, mismatch: !!type };
 }
+/** Where a cable kept beneath the windows is drawn: under all of them (and their docked chips). */
+const BENEATH_Z = '700';
 /** For the cable being dragged: above every window. */
 let dragLayer;
 const cablePaths = new Map();
@@ -299,8 +304,15 @@ function addCable(cableId, fromWindowId, toWindowId, toPortName) {
             path.classList.add('mismatch');
     }
     const title = document.createElementNS('http://www.w3.org/2000/svg', 'title');
-    title.textContent = `${what} → ${toPortName} (click to disconnect)`;
+    title.textContent = `${what} → ${toPortName} (click to disconnect, right-click for more)`;
     path.appendChild(title);
+    path.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const c = cablePaths.get(cableId);
+        if (c)
+            _cableMenuCb?.({ fromWindowId, toWindowId, toPortName }, c.under, { x: e.clientX, y: e.clientY });
+    });
     path.addEventListener('click', (e) => {
         e.stopPropagation();
         disconnect(cableId);
@@ -311,7 +323,7 @@ function addCable(cableId, fromWindowId, toWindowId, toPortName) {
     layer.appendChild(path);
     if (label)
         layer.appendChild(label);
-    cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, layer, path, label });
+    cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, under: false, layer, path, label });
     redrawCable(cableId);
 }
 function removeCable(cableId) {
@@ -345,7 +357,7 @@ function redrawCable(cableId) {
         c.label.setAttribute('x', String(curve.mid.x));
         c.label.setAttribute('y', String(curve.mid.y - 8));
     }
-    c.layer.style.zIndex = String(Math.max(depthOf(c.fromWindowId), depthOf(c.toWindowId)));
+    c.layer.style.zIndex = c.under ? BENEATH_Z : String(Math.max(depthOf(c.fromWindowId), depthOf(c.toWindowId)));
 }
 function beginDrag(fromWindowId) {
     const ghost = makeCablePath(true);
@@ -518,17 +530,37 @@ export function addCableBetween(ends) {
     const cableId = connect(ends.fromWindowId, ends.toWindowId, ends.toPortName);
     addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName);
 }
-/** Connect a cable as if the person had drawn it: it's reported, so it's kept and synced. */
-export function connectCable(ends) {
-    if (getCables().some(c => c.fromWindowId === ends.fromWindowId && c.toWindowId === ends.toWindowId && c.toPortName === ends.toPortName))
+const sameEnds = (a, b) => a.fromWindowId === b.fromWindowId && a.toWindowId === b.toWindowId && a.toPortName === b.toPortName;
+/** Connect a cable as if the person had drawn it: it's reported, so it's kept and synced. `under`: beneath the windows from the start. */
+export function connectCable(ends, under = false) {
+    if (getCables().some(c => sameEnds(c, ends)))
         return;
     addCableBetween(ends);
+    setCableUnder(ends, under);
     _cableChangedCb?.();
+}
+/** Is this cable drawn beneath the windows? */
+export function cableIsUnder(ends) {
+    return [...cablePaths.values()].some(c => sameEnds(c, ends) && c.under);
+}
+/** Disconnect a cable as if the person had clicked it away: it's reported. */
+export function disconnectCable(ends) {
+    removeCableBetween(ends);
+    _cableChangedCb?.();
+}
+/** Draw a cable beneath every window, or back where cables go (from the synced state). */
+export function setCableUnder(ends, under) {
+    for (const [id, c] of cablePaths) {
+        if (!sameEnds(c, ends) || c.under === under)
+            continue;
+        c.under = under;
+        redrawCable(id);
+    }
 }
 /** Remove a cable (from the synced state; not reported as a user change). */
 export function removeCableBetween(ends) {
     for (const [id, c] of cables) {
-        if (c.fromWindowId === ends.fromWindowId && c.toWindowId === ends.toWindowId && c.toPortName === ends.toPortName) {
+        if (sameEnds(c, ends)) {
             disconnect(id);
             removeCable(id);
             return;

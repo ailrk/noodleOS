@@ -43,6 +43,7 @@ const listeners = new Set<() => void>();
 let lastSent = '';
 let pending: number | undefined;
 let off = false;   // no logins: there's no shared document, and no one to show
+let answered = false;   // the server has said who's here (and so who this tab is, or that there are no logins)
 
 /** Start telling the server where this tab is, and call `changed` when the others move. */
 export function init(here: () => Here, changed: () => void): void {
@@ -74,6 +75,7 @@ export function moved(): void {
 export function fromServer(peers: Peer[]): void {
   const next = peers.filter(p => p.tab !== tabId);
   const mine = peers.find(p => p.tab === tabId) ?? self;
+  if (mine) answered = true;
   if (JSON.stringify(next) === JSON.stringify(others) && JSON.stringify(mine) === JSON.stringify(self)) return;
   others = next;
   self = mine;
@@ -89,6 +91,9 @@ export function peers(): Peer[] { return others; }
 
 /** This tab, as the others see it. Null: not known yet, or there are no logins (nobody to tell apart). */
 export function me(): Peer | null { return self; }
+
+/** Has the server said who's here yet? Until then `me()` being null doesn't mean there are no logins. */
+export function known(): boolean { return answered; }
 
 /** Called when someone came, went or moved (and when who this tab is becomes known). Returns unsubscribe. */
 export function listen(cb: () => void): () => void {
@@ -110,8 +115,10 @@ async function send(onlyIfChanged: boolean): Promise<void> {
     });
     if (!res.ok) return;
     const all = ((await res.json()) as { peers: Peer[] }).peers;
+    const first = !answered;
+    answered = true;
     // Not in the answer ourselves: presence isn't kept here (no logins). Stop asking.
-    if (!all.some(p => p.tab === tabId)) { off = true; return; }
+    if (!all.some(p => p.tab === tabId)) { off = true; if (first) for (const cb of listeners) cb(); return; }
     fromServer(all);
   } catch { /* offline: the next heartbeat tries again */ }
 }
@@ -126,7 +133,7 @@ async function send(onlyIfChanged: boolean): Promise<void> {
  * can be told apart too. `detail` is added to the tooltip: where they are,
  * in words.
  */
-export function avatar(peer: Peer, detail = ''): HTMLElement {
+export function avatar(peer: Pick<Peer, 'user' | 'name'> & Partial<Peer>, detail = ''): HTMLElement {
   const el = document.createElement('span');
   el.className = 'presence-avatar';
   el.dataset.user = peer.user;   // (so what's said can be shown beside who said it)
@@ -136,7 +143,7 @@ export function avatar(peer: Peer, detail = ''): HTMLElement {
     el.classList.add('has-picture');
     el.style.backgroundImage = `url("${peer.avatar}")`;
   }
-  el.style.setProperty('--presence-hue', String((hue(peer.user) + hue(peer.tab) % 36 - 18 + 360) % 360));
+  el.style.setProperty('--presence-hue', String((hue(peer.user) + (peer.tab ? hue(peer.tab) % 36 - 18 : 0) + 360) % 360));
   el.title = [peer.name, peer.browser, detail].filter(Boolean).join(' · ');
   el.setAttribute('aria-label', el.title);
   return el;

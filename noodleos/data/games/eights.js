@@ -15,7 +15,7 @@
 // Whoever goes out scores what the others still hold: 50 for an 8, 10 for a
 // picture card or a ten, 1 for an ace, the number for the rest.
 (() => {
-  const { h, art, text, cards, fx, shuffle, table, hand } = window.noodleos.games;
+  const { h, art, text, cards, suitEl, fx, shuffle, table, hand } = window.noodleos.games;
   const SUIT_NAMES = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
 
   // ---------------------------------------------------------------------
@@ -94,8 +94,6 @@
     return undefined;
   }
 
-  const suitEl = (suit, scale = 3) => art.el('suit.' + suit, { scale, title: SUIT_NAMES[suit] });
-
   // ---------------------------------------------------------------------
   // Table
   // ---------------------------------------------------------------------
@@ -111,18 +109,18 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-table' });
         win.body.append(body);
-        const game = table(win, inputs, ui, { game: 'eights', hand: 'Eights Hand', handWidth: 330 });
-        let drawn = '', told = 0;
+        const game = table({ win, inputs, output, ui, game: 'eights', hand: 'Eights Hand', most: 6, handWidth: 330 });
+        let drawn = '', onTop = null;        // onTop: the pile's top card as last drawn
 
         const draw = () => {
-          const s = game.state(), players = game.players(), ready = players.filter(p => p.name && p.name !== '…');
-          const key = JSON.stringify([s, players]);
+          const s = game.state();
+          const key = JSON.stringify([s, game.players()]);
           if (key === drawn) return;
-          const before = drawn ? JSON.parse(drawn)[0] : null;
           drawn = key;
-          const over = !s || s.phase === 'over';
+          const playing = s?.phase === 'play';
           const pile = s ? cards.el(top(s), { scale: 4 }) : null;
-          if (s && before && top(before) !== top(s)) fx.deal(pile);
+          if (s && onTop && onTop !== top(s)) fx.deal(pile);
+          onTop = s ? top(s) : null;
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('CRAZY EIGHTS', { scale: 3 }), h('span', { class: 'bg-grow' }),
               s ? h('span', { class: 'bg-row', title: 'The way the turn goes round' }, s.dir > 0 ? '↻' : '↺') : null),
@@ -131,22 +129,15 @@
                   pile,
                   h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:6px' }, h('span', { class: 'bg-note' }, 'suit'), suitEl(s.suit, 4),
                     s.owed ? fx.pop(h('span', { class: 'bg-seat is-turn' }, `+${s.owed} owed`)) : null))
-              : h('div', { class: 'bg-row is-center', style: 'min-height:120px' }, h('div', { class: 'bg-note' },
-                  players.length ? `${ready.length} seated of ${players.length} at the table. Two or more to deal.` : 'Add a player for each of you, sit at your hand, then deal.')),
+              : h('div', { class: 'bg-row is-center', style: 'min-height:120px' }, h('div', { class: 'bg-note' }, game.lobby())),
             h('div', { class: 'bg-banner' }, s?.said || ' '),
-            h('div', { class: 'bg-row is-center' }, ...(s ? s.seats : ready.map(p => ({ ...p, cards: [] }))).map((p, i) =>
-              h('div', { class: 'bg-seat' + (s && s.phase === 'play' && i === s.turn ? ' is-turn' : '') },
-                s && s.phase === 'play' && i === s.turn ? art.el('turn', { scale: 2 }) : null, p.name,
+            h('div', { class: 'bg-row is-center' }, ...(s ? s.seats : game.seated().map(p => ({ ...p, cards: [] }))).map((p, i) =>
+              h('div', { class: 'bg-seat' + (playing && i === s.turn ? ' is-turn' : '') },
+                playing && i === s.turn ? art.el('turn', { scale: 2 }) : null, p.name,
                 s ? h('span', { class: 'bg-row', title: 'cards in hand' }, cards.el(null, { scale: 1 }), `×${p.cards.length}`) : null))),
             h('div', { class: 'bg-grow' }),
-            h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn is-plain', disabled: players.length >= 6, onclick: () => game.addPlayer() }, '+ Add a player'),
-              h('span', { class: 'bg-grow' }),
-              over ? h('button', { class: 'bg-btn', disabled: ready.length < 2, onclick: () => game.change(() => deal(game.players().filter(p => p.name && p.name !== '…'), game.state())) }, s ? 'Next round' : 'Deal') : null));
-          if (s?.phase === 'over' && told !== s.round) {
-            told = s.round;
-            output.emit({ kind: 'json', value: { game: 'eights', round: win.id + ':' + s.round, results: s.seats.map(p => ({ name: p.name, score: p.id === s.result.winner ? s.result.score : 0 })) } });
-          }
+            game.footer(!playing, { deal }));
+          if (s?.phase === 'over') game.announce(s.round, s.seats.map(p => ({ name: p.name, score: p.id === s.result.winner ? s.result.score : 0 })));
         };
         game.onChange(draw);
         draw();
@@ -168,19 +159,16 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-hand' });
         win.body.append(body);
-        const mine = hand(win, output, { game: 'eights', cover: sitter => h('div', { class: 'bg-cover' },
-          h('div', { class: 'bg-row' }, cards.el(null), cards.el(null), cards.el(null)), sitter ? sitter.name : 'Free seat: sit to play') });
-        let drawn = '', eight = null;      // the eight chosen, while its suit is being named
+        const mine = hand({ win, output, game: 'eights', cover: () => h('div', { class: 'bg-row' }, cards.el(null), cards.el(null), cards.el(null)) });
+        let drawn = '', had = [], eight = null;      // had: the cards last drawn; eight: the eight chosen, while its suit is being named
 
         const draw = () => {
           const s = mine.table()?.state() ?? null, me = s?.seats.find(p => p.id === mine.id);
           const key = JSON.stringify([s?.round, s?.phase, s?.turn, s?.suit, s?.owed, s?.drew, s && top(s), me, !!mine.table(), mine.mine(), eight]);
           if (key === drawn) return;
-          const had = drawn ? (JSON.parse(drawn)[7]?.cards ?? []) : [];
           drawn = key;
-          if (!mine.mine()) { body.replaceChildren(); return; }
-          if (!mine.table()) { body.replaceChildren(h('div', { class: 'bg-note' }, 'Cable this hand into an Eights Table.')); return; }
-          if (!me) { body.replaceChildren(h('div', { class: 'bg-note' }, s ? 'You are in from the next round.' : 'Waiting for the deal.')); return; }
+          const idle = mine.idle(me, 'an Eights Table');
+          if (idle) { body.replaceChildren(...idle); had = []; return; }
           const turn = s.phase === 'play' && s.seats[s.turn].id === mine.id;
           if (!turn) eight = null;
           const go = move => { eight = null; mine.table().change(st => act(st, mine.id, move)); };
@@ -195,6 +183,7 @@
             } else if (turn) el.classList.add('bg-dim');
             return el;
           });
+          had = [...me.cards];
           body.replaceChildren(
             h('div', { class: 'bg-row' },
               turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), s.owed ? `Play a 2, or draw ${s.owed}` : 'Your turn') : h('span', { class: 'bg-note' }, s.phase === 'over' ? 'Round over' : `${s.seats[s.turn].name}'s turn`)),

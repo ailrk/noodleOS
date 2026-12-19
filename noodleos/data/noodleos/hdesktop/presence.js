@@ -23,6 +23,7 @@ const listeners = new Set();
 let lastSent = '';
 let pending;
 let off = false; // no logins: there's no shared document, and no one to show
+let answered = false; // the server has said who's here (and so who this tab is, or that there are no logins)
 /** Start telling the server where this tab is, and call `changed` when the others move. */
 export function init(here, changed) {
     where = here;
@@ -54,6 +55,8 @@ export function moved() {
 export function fromServer(peers) {
     const next = peers.filter(p => p.tab !== tabId);
     const mine = peers.find(p => p.tab === tabId) ?? self;
+    if (mine)
+        answered = true;
     if (JSON.stringify(next) === JSON.stringify(others) && JSON.stringify(mine) === JSON.stringify(self))
         return;
     others = next;
@@ -68,6 +71,8 @@ export function tab() { return tabId; }
 export function peers() { return others; }
 /** This tab, as the others see it. Null: not known yet, or there are no logins (nobody to tell apart). */
 export function me() { return self; }
+/** Has the server said who's here yet? Until then `me()` being null doesn't mean there are no logins. */
+export function known() { return answered; }
 /** Called when someone came, went or moved (and when who this tab is becomes known). Returns unsubscribe. */
 export function listen(cb) {
     listeners.add(cb);
@@ -90,9 +95,14 @@ async function send(onlyIfChanged) {
         if (!res.ok)
             return;
         const all = (await res.json()).peers;
+        const first = !answered;
+        answered = true;
         // Not in the answer ourselves: presence isn't kept here (no logins). Stop asking.
         if (!all.some(p => p.tab === tabId)) {
             off = true;
+            if (first)
+                for (const cb of listeners)
+                    cb();
             return;
         }
         fromServer(all);
@@ -118,7 +128,7 @@ export function avatar(peer, detail = '') {
         el.classList.add('has-picture');
         el.style.backgroundImage = `url("${peer.avatar}")`;
     }
-    el.style.setProperty('--presence-hue', String((hue(peer.user) + hue(peer.tab) % 36 - 18 + 360) % 360));
+    el.style.setProperty('--presence-hue', String((hue(peer.user) + (peer.tab ? hue(peer.tab) % 36 - 18 : 0) + 360) % 360));
     el.title = [peer.name, peer.browser, detail].filter(Boolean).join(' · ');
     el.setAttribute('aria-label', el.title);
     return el;

@@ -48,7 +48,7 @@
   art.define('tile.face', blank(BONE));
   art.define('tile.back', blank('#2f9e62'));
   const big = (ctx, letter, x, y, color) => { ctx.save(); ctx.translate(x, y); ctx.scale(2, 2); drawText(ctx, letter, 0, 0, color); ctx.restore(); };
-  /** Draw a tile's face (on a tile.face already there). */
+  /** Draw what's on a tile's face (over a blank one). */
   function face(ctx, t) {
     const n = Number(t[1]);
     if (t[0] === 'm') { big(ctx, String(n), 5, 2, INK); ctx.fillStyle = RED; ctx.fillRect(4, 14, 7, 1); ctx.fillRect(7, 13, 1, 4); ctx.fillRect(5, 16, 5, 1); }
@@ -61,14 +61,10 @@
   }
   /** A tile as an element: its face, or (`down`) its back. */
   function tileEl(t, { scale = 3, down = false } = {}) {
-    const el = art.el(down || !t ? 'tile.back' : 'tile.face', { scale });
+    const el = down || !t ? art.el('tile.back', { scale })
+      : art.drawn(15, 21, ctx => { art.paint(ctx, 'tile.face'); face(ctx, t); }, { scale, title: nameOf(t) });
     el.classList.add('bg-card');
-    if (down || !t) return el;
-    const plain = el._draw;
-    el._draw = () => { plain(); face(el.getContext('2d'), t); };
-    el._draw();
-    el.title = nameOf(t);
-    el.dataset.tile = t;
+    if (t && !down) el.dataset.tile = t;
     return el;
   }
 
@@ -193,15 +189,14 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-table' });
         win.body.append(body);
-        const game = table(win, inputs, ui, { game: 'mahjong', hand: 'Mahjong Hand', handWidth: 480, handHeight: 190 });
-        let drawn = '', told = 0;
+        const game = table({ win, inputs, output, ui, game: 'mahjong', hand: 'Mahjong Hand', most: 4, handWidth: 480, handHeight: 190 });
+        let drawn = '';
 
         const draw = () => {
-          const s = game.state(), players = game.players(), ready = players.filter(p => p.name && p.name !== '…');
-          const key = JSON.stringify([s, players]);
+          const s = game.state();
+          const key = JSON.stringify([s, game.players()]);
           if (key === drawn) return;
           drawn = key;
-          const done = !s || s.phase === 'over';
           const row = (p, i) => {
             const shows = s.phase === 'over' && s.result.winner === p.id;
             return h('div', { class: 'bg-row', style: 'align-items:flex-start' },
@@ -216,17 +211,11 @@
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('MAHJONG', { scale: 3 }), h('span', { class: 'bg-grow' }),
               s ? h('span', { class: 'bg-row', title: 'tiles left in the wall' }, tileEl(null, { scale: 1.5 }), `×${s.wall.length}`) : null),
-            h('div', { class: 'bg-banner' }, s?.said || (players.length ? `${ready.length} seated of ${players.length} at the table. Two or more to deal.` : 'Add a player for each of you, sit at your hand, then deal.')),
+            h('div', { class: 'bg-banner' }, s?.said || game.lobby()),
             ...(s ? s.seats.map(row) : []),
             h('div', { class: 'bg-grow' }),
-            h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn is-plain', disabled: players.length >= 4, onclick: () => game.addPlayer() }, '+ Add a player'),
-              h('span', { class: 'bg-grow' }),
-              done ? h('button', { class: 'bg-btn', disabled: ready.length < 2, onclick: () => game.change(() => deal(game.players().filter(p => p.name && p.name !== '…'), game.state())) }, s ? 'Next round' : 'Deal') : null));
-          if (s?.phase === 'over' && told !== s.round) {
-            told = s.round;
-            output.emit({ kind: 'json', value: { game: 'mahjong', round: win.id + ':' + s.round, results: s.seats.map((p, i) => ({ name: p.name, score: s.result.change[i] })) } });
-          }
+            game.footer(!s || s.phase === 'over', { deal }));
+          if (s?.phase === 'over') game.announce(s.round, s.seats.map((p, i) => ({ name: p.name, score: s.result.change[i] })));
         };
         game.onChange(draw);
         draw();
@@ -248,8 +237,7 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-hand' });
         win.body.append(body);
-        const mine = hand(win, output, { game: 'mahjong', cover: sitter => h('div', { class: 'bg-cover' },
-          h('div', { class: 'bg-row', style: 'gap:1px' }, ...Array.from({ length: 13 }, () => tileEl(null, { scale: 2 }))), sitter ? sitter.name : 'Free seat: sit to play') });
+        const mine = hand({ win, output, game: 'mahjong', cover: () => h('div', { class: 'bg-row', style: 'gap:1px' }, ...Array.from({ length: 13 }, () => tileEl(null, { scale: 2 }))) });
         let drawn = '', timer = 0;
 
         const draw = () => {
@@ -260,9 +248,8 @@
           drawn = key;
           clearTimeout(timer);
           if (waiting) timer = setTimeout(draw, WAIT - (Date.now() - s.last.at) + 30);   // the wait ends: Draw comes alive
-          if (!mine.mine()) { body.replaceChildren(); return; }
-          if (!mine.table()) { body.replaceChildren(h('div', { class: 'bg-note' }, 'Cable this hand into a Mahjong Table.')); return; }
-          if (!me) { body.replaceChildren(h('div', { class: 'bg-note' }, s ? 'You are in from the next round.' : 'Waiting for the deal.')); return; }
+          const idle = mine.idle(me, 'a Mahjong Table');
+          if (idle) { body.replaceChildren(...idle); return; }
           const go = move => mine.table().change(st => act(st, mine.id, move));
           const myTurn = s.phase === 'play' && s.stage === 'discard' && s.turn === i;
           const open = s.phase === 'play' && s.stage === 'claim' && s.last.from !== i ? s.last.tile : null;

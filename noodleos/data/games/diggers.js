@@ -145,39 +145,32 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-table' });
         win.body.append(body);
-        const game = table(win, inputs, ui, { game: 'diggers', hand: 'Diggers Hand', handWidth: 400, handHeight: 290 });
-        let drawn = '', told = 0;
+        const game = table({ win, inputs, output, ui, game: 'diggers', hand: 'Diggers Hand', most: 5, handWidth: 400, handHeight: 290 });
+        let drawn = '', market = [];        // market: the plans' ids as last drawn
 
         const draw = () => {
-          const s = game.state(), players = game.players(), ready = players.filter(p => p.name && p.name !== '…');
-          const key = JSON.stringify([s, players]);
+          const s = game.state();
+          const key = JSON.stringify([s, game.players()]);
           if (key === drawn) return;
-          const before = drawn ? JSON.parse(drawn)[0] : null;
           drawn = key;
-          const done = !s || s.phase === 'over';
+          const was = market;
+          market = s ? s.market.map(card => card?.id) : [];
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('GEM DIGGERS', { scale: 3 }), h('span', { class: 'bg-grow' }),
               s ? h('span', { class: 'bg-note', title: 'plans not yet in the market' }, `${s.deck.length} plans to come`) : null),
-            s ? h('div', { class: 'bg-row is-center', style: 'gap:10px' }, ...s.market.map((card, i) => { const el = planEl(card); if (before && before.market?.[i]?.id !== card?.id) fx.deal(el); return el; }))
-              : h('div', { class: 'bg-row is-center', style: 'min-height:90px' }, h('div', { class: 'bg-note' },
-                  players.length ? `${ready.length} seated of ${players.length} at the table. Two or more to start.` : 'Add a player for each of you, sit at your hand, then start.')),
+            s ? h('div', { class: 'bg-row is-center', style: 'gap:10px' }, ...s.market.map((card, i) => { const el = planEl(card); if (was.length && was[i] !== card?.id) fx.deal(el); return el; }))
+              : h('div', { class: 'bg-row is-center', style: 'min-height:90px' }, h('div', { class: 'bg-note' }, game.lobby('start'))),
             h('div', { class: 'bg-banner' }, s?.said || ' '),
             ...(s?.dug ? [h('div', { class: 'bg-row is-center' }, 'Turned up:', ...s.dug.map((k, i) => fx.deal(gemEl(k, 3), i)))] : []),
-            h('div', { class: 'bg-row is-center' }, ...(s ? s.seats : ready.map(p => ({ ...p, points: 0, tools: [], gems: null }))).map((p, i) =>
+            h('div', { class: 'bg-row is-center' }, ...(s ? s.seats : game.seated().map(p => ({ ...p, points: 0, tools: [], gems: null }))).map((p, i) =>
               h('div', { class: 'bg-seat' + (s && s.phase === 'play' && i === s.turn ? ' is-turn' : '') },
                 s && s.phase === 'play' && i === s.turn ? art.el('turn', { scale: 2 }) : null, p.name,
                 h('span', { class: 'bg-row', title: 'points' }, art.el('coin', { scale: 2 }), String(p.points)),
                 p.gems ? h('span', { class: 'bg-note', title: 'gems held' }, `${held(p)} gems`) : null,
                 p.tools.length ? h('span', { class: 'bg-row', style: 'gap:1px', title: 'tools' }, art.el('pick', { scale: 1 }), ...p.tools.map(k => gemEl(k, 1))) : null))),
             h('div', { class: 'bg-grow' }),
-            h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn is-plain', disabled: players.length >= 5, onclick: () => game.addPlayer() }, '+ Add a player'),
-              h('span', { class: 'bg-grow' }),
-              done ? h('button', { class: 'bg-btn', disabled: ready.length < 2, onclick: () => game.change(() => deal(game.players().filter(p => p.name && p.name !== '…'), game.state())) }, s ? 'New game' : 'Start') : null));
-          if (s?.phase === 'over' && told !== s.game) {
-            told = s.game;
-            output.emit({ kind: 'json', value: { game: 'diggers', round: win.id + ':' + s.game, results: s.seats.map(p => ({ name: p.name, score: p.points })) } });
-          }
+            game.footer(!s || s.phase === 'over', { first: 'Start', again: 'New game', deal }));
+          if (s?.phase === 'over') game.announce(s.game, s.seats.map(p => ({ name: p.name, score: p.points })));
         };
         game.onChange(draw);
         draw();
@@ -199,19 +192,18 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-hand' });
         win.body.append(body);
-        const mine = hand(win, output, { game: 'diggers', cover: sitter => h('div', { class: 'bg-cover' },
-          h('div', { class: 'bg-row' }, ...KINDS.map(k => art.el('gem', { scale: 3, recolor: { '#': '#565266', w: '#77738a' } }))), sitter ? sitter.name : 'Free seat: sit to play') });
-        let drawn = '', kept = [], give = 'R', get = 'S';
+        const mine = hand({ win, output, game: 'diggers', cover: () => h('div', { class: 'bg-row' }, ...KINDS.map(() => art.el('gem', { scale: 3, recolor: { '#': '#565266', w: '#77738a' } }))) });
+        let drawn = '', had = null, kept = [], give = 'R', get = 'S';        // had: my gems as last drawn; kept: which of the three turned up I've picked
 
         const draw = () => {
           const s = mine.table()?.state() ?? null, me = s?.seats.find(p => p.id === mine.id);
           const key = JSON.stringify([s?.game, s?.phase, s?.turn, s?.dug, s?.market, me, !!mine.table(), mine.mine(), kept, give, get]);
           if (key === drawn) return;
-          const had = drawn ? JSON.parse(drawn)[5]?.gems : null;
           drawn = key;
-          if (!mine.mine()) { body.replaceChildren(); return; }
-          if (!mine.table()) { body.replaceChildren(h('div', { class: 'bg-note' }, 'Cable this hand into a Diggers Table.')); return; }
-          if (!me) { body.replaceChildren(h('div', { class: 'bg-note' }, s ? 'You are in from the next game.' : 'Waiting for the start.')); return; }
+          const idle = mine.idle(me, 'a Diggers Table');
+          if (idle) { body.replaceChildren(...idle); had = null; return; }
+          const before = had;
+          had = { ...me.gems };
           const turn = s.phase === 'play' && s.seats[s.turn].id === mine.id;
           if (!turn || !s.dug) kept = [];
           const go = move => { kept = []; mine.table().change(st => act(st, mine.id, move)); };
@@ -222,7 +214,7 @@
             h('div', { class: 'bg-row' },
               turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), s.dug ? 'Keep two of the three' : 'Your turn: dig, or build') : h('span', { class: 'bg-note' }, s.phase === 'over' ? 'Game over' : `${s.seats[s.turn].name}'s turn`),
               h('span', { class: 'bg-grow' }), h('span', { class: 'bg-row', title: 'your points' }, art.el('coin', { scale: 2 }), String(me.points))),
-            h('div', { class: 'bg-row', style: 'gap:10px' }, ...KINDS.map(k => { const el = h('span', { class: 'bg-row bg-big' + (me.gems[k] ? '' : ' bg-dim'), style: 'gap:3px' }, gemEl(k, 3), String(me.gems[k])); if (had && me.gems[k] > had[k]) fx.pop(el); return el; }),
+            h('div', { class: 'bg-row', style: 'gap:10px' }, ...KINDS.map(k => { const el = h('span', { class: 'bg-row bg-big' + (me.gems[k] ? '' : ' bg-dim'), style: 'gap:3px' }, gemEl(k, 3), String(me.gems[k])); if (before && me.gems[k] > before[k]) fx.pop(el); return el; }),
               me.tools.length ? h('span', { class: 'bg-row', style: 'gap:1px;margin-left:auto', title: 'your tools: each digs one gem at the start of your turn' }, art.el('pick', { scale: 2 }), ...me.tools.map(k => gemEl(k, 2))) : null),
             s.dug && turn ? h('div', { class: 'bg-row is-center', style: 'gap:14px;min-height:60px' }, ...s.dug.map((k, i) => { const el = gemEl(k, 5); el.classList.add('bg-pick'); el.classList.toggle('is-chosen', kept.includes(i)); el.addEventListener('click', () => choose(i)); return fx.deal(el, i); }))
                           : h('div', { class: 'bg-row', style: 'gap:8px' }, ...s.market.map(card => planEl(card, { can: turn && !!card && affords(me, card), onpick: c => go({ build: c.id }) }))),

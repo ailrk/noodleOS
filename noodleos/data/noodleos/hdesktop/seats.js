@@ -28,7 +28,8 @@
  * Who sits is kept as the window's state (one key a seat), so it's the same
  * on every device, and two people taking a seat at once come out as one of
  * them having it. Where there are no logins there's nobody to tell apart:
- * the window is simply everyone's.
+ * the window is simply everyone's. (While the page is still finding out who
+ * it is, it's nobody's.)
  */
 import * as Presence from './presence.js';
 import { tr } from '../i18n.js';
@@ -43,7 +44,8 @@ export function attach(win, opts) {
     let cover = null;
     const list = () => kept.map(k => k.get());
     const mine = () => { const me = Presence.me(); return me ? list().findIndex(s => s?.user === me.user) : -1; };
-    const holds = () => Presence.me() === null || mine() >= 0;
+    // Until the server has said who this tab is, it's nobody's: a hand isn't shown to whoever loads the page first.
+    const holds = () => Presence.known() && (Presence.me() === null || mine() >= 0);
     const here = (user) => Presence.me()?.user === user || Presence.peers().some(p => p.user === user);
     const seats = {
         list, mine, holds,
@@ -95,7 +97,7 @@ export function attach(win, opts) {
             }
             else {
                 const away = !here(sitter.user);
-                const face = Presence.avatar({ tab: sitter.user, user: sitter.user, name: sitter.name, browser: '', avatar: sitter.avatar, workspace: null, window: null });
+                const face = Presence.avatar(sitter);
                 face.removeAttribute('title');
                 seat.append(face);
                 seat.classList.toggle('is-mine', i === my);
@@ -148,13 +150,7 @@ export function attach(win, opts) {
     for (const k of kept)
         k.subscribe(changed);
     // Someone came or went (a seat may be up for taking), or who this tab is has become known (it may be seated).
-    const stopListening = Presence.listen(changed);
-    new MutationObserver((_, observer) => {
-        if (win.root.isConnected)
-            return;
-        stopListening();
-        observer.disconnect();
-    }).observe(win.root.parentElement ?? document.body, { childList: true });
+    win.closed(Presence.listen(changed));
     render();
     return seats;
 }

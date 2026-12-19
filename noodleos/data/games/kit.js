@@ -38,7 +38,7 @@
   // ---------------------------------------------------------------------
   // A sprite: { rows: ['.##.', …], colors: { '#': '#222' }, frames?: [rows, rows, …], fps? }.
   // '.' and ' ' are see-through. Or { w, h, draw(ctx, frame) } for one that's drawn.
-  const sprites = new Map(), shown = new Set(), changed = new Set();
+  const sprites = new Map(), changed = new Set();
   const framesOf = s => s.frames ?? [s.rows];
   const sizeOf = s => s.draw ? [s.w, s.h] : [framesOf(s)[0][0].length, framesOf(s)[0].length];
   const paint = (ctx, s, frame = 0, x = 0, y = 0, recolor = {}) => {
@@ -49,33 +49,55 @@
       if (color) { ctx.fillStyle = color; ctx.fillRect(x + i, y + j, 1, 1); }
     }));
   };
+  /**
+   * A canvas of art, `scale` screen pixels to each of its own. `look()` says
+   * what it is now ({ w, h, frames, fps, paint(ctx, frame) }), and is asked
+   * again whenever art is swapped: that's what makes a swap show everywhere.
+   */
+  const canvasOf = (look, { scale = 3, title } = {}) => {
+    const canvas = h('canvas', { class: 'bg-art', title });
+    let frame = 0, timer = 0;
+    const once = () => {
+      const l = look();
+      if (!l) return null;
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, l.w, l.h);
+      l.paint(ctx, frame);
+      return l;
+    };
+    canvas._draw = () => {
+      const l = look();
+      if (!l) return;
+      canvas.width = l.w; canvas.height = l.h;
+      canvas.style.width = l.w * scale + 'px'; canvas.style.height = l.h * scale + 'px';
+      once();
+      clearInterval(timer);
+      // Several frames: it moves for as long as it's on the page.
+      if ((l.frames ?? 1) > 1) timer = setInterval(() => { if (!canvas.isConnected) clearInterval(timer); else { frame++; once(); } }, 1000 / (l.fps ?? 4));
+    };
+    canvas._draw();
+    return canvas;
+  };
   const art = {
-    define(name, sprite) { sprites.set(name, sprite); for (const el of shown) if (el.isConnected) el._draw(); for (const cb of changed) cb(name); },
+    /** Give a name its art (again): what's on the page with that art is drawn again. */
+    define(name, sprite) {
+      sprites.set(name, sprite);
+      for (const el of document.querySelectorAll?.('canvas.bg-art') ?? []) el._draw?.();
+      for (const cb of changed) cb(name);
+    },
     get: name => sprites.get(name),
     onChange(cb) { changed.add(cb); return () => changed.delete(cb); },
+    /** Paint a named sprite into a canvas being drawn. */
     paint: (ctx, name, x = 0, y = 0, frame = 0, recolor) => { const s = sprites.get(name); if (s) paint(ctx, s, frame, x, y, recolor); },
-    /** A sprite as an element, `scale` screen pixels to each of its own. `recolor`: other colours for some of its characters. */
-    el(name, { scale = 3, recolor, title } = {}) {
-      const canvas = h('canvas', { class: 'bg-art', title });
-      let frame = 0, timer = 0;
-      canvas._draw = () => {
-        const s = sprites.get(name);
-        if (!s) return;
-        const [w, hgt] = sizeOf(s);
-        canvas.width = w; canvas.height = hgt;
-        canvas.style.width = w * scale + 'px'; canvas.style.height = hgt * scale + 'px';
-        paint(canvas.getContext('2d'), s, frame, 0, 0, recolor);
-        clearInterval(timer);
-        // Several frames: it moves for as long as it's on screen.
-        if (framesOf(s).length > 1) timer = setInterval(() => {
-          if (!canvas.isConnected) { clearInterval(timer); shown.delete(canvas); return; }
-          frame++; canvas.getContext('2d').clearRect(0, 0, w, hgt); paint(canvas.getContext('2d'), s, frame, 0, 0, recolor);
-        }, 1000 / (s.fps ?? 4));
-      };
-      shown.add(canvas);
-      canvas._draw();
-      return canvas;
-    },
+    /** A sprite as an element. `recolor`: other colours for some of its characters. */
+    el: (name, { scale, recolor, title } = {}) => canvasOf(() => {
+      const s = sprites.get(name);
+      if (!s) return null;
+      const [w, hgt] = sizeOf(s);
+      return { w, h: hgt, frames: framesOf(s).length, fps: s.fps, paint: (ctx, frame) => paint(ctx, s, frame, 0, 0, recolor) };
+    }, { scale, title }),
+    /** An element drawn by a function, out of named art (`art.paint`) and whatever else: a card's face, a tile's. */
+    drawn: (w, hgt, draw, opts) => canvasOf(() => ({ w, h: hgt, paint: draw }), opts),
   };
 
   // Letters, three pixels by five, a row at a time.
@@ -139,21 +161,15 @@
     isRed: c => c[1] === 'H' || c[1] === 'D',
     /** A card as an element: its face, or (`down`) its back. */
     el(code, { scale = 3, down = false } = {}) {
-      const el = art.el('card.back', { scale });
-      el.classList.add('bg-card');
-      if (down || !code) return el;
-      el._draw = () => {
-        const ctx = el.getContext('2d');
-        el.width = 23; el.height = 31;
-        el.style.width = 23 * scale + 'px'; el.style.height = 31 * scale + 'px';
+      if (down || !code) { const back = art.el('card.back', { scale }); back.classList.add('bg-card'); return back; }
+      const rank = code[0] === 'T' ? '10' : code[0];
+      const el = art.drawn(23, 31, ctx => {
         art.paint(ctx, 'card.face');
-        const color = cards.isRed(code) ? RED : INK, rank = code[0] === 'T' ? '10' : code[0];
-        drawText(ctx, rank, 2, 2, color);
+        drawText(ctx, rank, 2, 2, cards.isRed(code) ? RED : INK);
         art.paint(ctx, 'suit.' + code[1], 8, 13);
-      };
-      el._draw();
+      }, { scale, title: rank + { S: '♠', H: '♥', D: '♦', C: '♣' }[code[1]] });
+      el.classList.add('bg-card');
       el.dataset.card = code;
-      el.title = (code[0] === 'T' ? '10' : code[0]) + { S: '♠', H: '♥', D: '♦', C: '♣' }[code[1]];
       return el;
     },
   };
@@ -238,24 +254,28 @@
   const HELLO = 1000, GONE = 3500;
 
   /**
-   * The table's side. `game`: its name, as hands say it. Gives:
+   * The table's side. `game`: its name, as hands say it; `hand`: the plugin
+   * that's a hand of it; `most`: how many can play. Gives:
    *   state()            the game's state (null before the first deal)
    *   change(f)          make it f(state): what a move does. Whoever's device the move was made on calls it.
-   *   players()          the hands plugged in now: [{ id, name }] (name: who's seated at it), in the order they sat down
+   *   players()          the hands plugged in now: [{ id, name }] (name: who's seated at it, '' if nobody), in the order they came
+   *   seated()           those of them someone sits at: who a game is dealt to
    *   onChange(f)        the state, or who's plugged in, changed
-   *   addPlayer()        open a hand, plugged in (`handWidth`, `handHeight`: a hand's window, to set them side by side)
+   *   lobby(verb)        what to say before the first deal
+   *   footer(over, …)    the row under a table: "Add a player", and (the game over, or not begun) the button that deals
+   *   announce(n, rs)    a round ended: say so down the table's cable, once (n: the round; rs: [{ name, score }])
    */
-  function table(win, inputs, ui, { game, hand, handWidth = 260, handHeight = 250, port = 'players' }) {
+  function table({ win, inputs, output, ui, game, hand, most, least = 2, handWidth = 260, handHeight = 250, port = 'players' }) {
     const kept = win.state('game', null), order = win.state('order', []);
     const seen = new Map(), watchers = new Set();
-    let added = order.get().length;
+    let added = order.get().length, told = null;
     const tell = () => { for (const f of watchers) f(); for (const f of linked) f(); };
     const side = { state: () => kept.get(), change: f => { const next = f(structuredClone(kept.get())); if (next !== undefined) { kept.set(next); tell(); } } };
     inputs.on(port, async (data) => {
       const m = data?.value;
       if (data?.kind !== 'json' || m?.type !== game + '.hand' || typeof m.id !== 'string') return null;
       const fresh = !seen.has(m.id) || seen.get(m.id).name !== m.name;
-      seen.set(m.id, { name: m.name, at: Date.now() });
+      seen.set(m.id, { name: typeof m.name === 'string' ? m.name : '', at: Date.now() });
       links.set(m.id, side);
       if (!order.get().includes(m.id)) order.set([...order.get(), m.id]);
       if (fresh) tell();
@@ -268,42 +288,69 @@
       if (gone) tell();
     }, HELLO);
     kept.subscribe(tell); order.subscribe(tell);
+    const players = () => order.get().filter(id => seen.has(id)).map(id => ({ id, name: seen.get(id).name }));
+    const seated = () => players().filter(p => p.name);
+    const addPlayer = () => {
+      const n = added++, r = win.root.getBoundingClientRect();
+      // Around the table: below it, then above, left to right; and on the screen, whatever the table's place.
+      const room = (win.root.offsetParent ?? document.body).getBoundingClientRect();
+      const x = win.root.offsetLeft + (n % 3) * (handWidth + 12) - 60;
+      const y = n % 6 < 3 ? win.root.offsetTop + r.height + 18 : win.root.offsetTop - handHeight - 50;
+      ui.spawn(hand, { into: { window: win.id, port, under: true }, at: { x: Math.max(8, Math.min(room.width - handWidth - 8, x)), y: Math.max(8, Math.min(room.height - handHeight - 48, y)) } });
+    };
     return {
-      ...side,
-      players: () => order.get().filter(id => seen.has(id)).map(id => ({ id, name: seen.get(id).name || '…' })),
+      ...side, players, seated,
       onChange(f) { watchers.add(f); },
-      addPlayer() {
-        const n = added++, r = win.root.getBoundingClientRect();
-        // Around the table: below it, then above, left to right; and on the screen, whatever the table's place.
-        const room = (win.root.offsetParent ?? document.body).getBoundingClientRect();
-        const x = win.root.offsetLeft + (n % 3) * (handWidth + 12) - 60;
-        const y = n % 6 < 3 ? win.root.offsetTop + r.height + 18 : win.root.offsetTop - handHeight - 50;
-        ui.spawn(hand, { into: { window: win.id, port }, at: { x: Math.max(8, Math.min(room.width - handWidth - 8, x)), y: Math.max(8, Math.min(room.height - handHeight - 48, y)) } });
+      lobby: (verb = 'deal') => players().length
+        ? `${seated().length} seated of ${players().length} at the table. ${least === 2 ? 'Two' : least} or more to ${verb}.`
+        : `Add a player for each of you, sit at your hand, then ${verb}.`,
+      footer: (over, { first = 'Deal', again = 'Next round', deal }) => h('div', { class: 'bg-row' },
+        h('button', { class: 'bg-btn is-plain', disabled: players().length >= most, onclick: addPlayer }, '+ Add a player'),
+        h('span', { class: 'bg-grow' }),
+        over ? h('button', { class: 'bg-btn', disabled: seated().length < least, onclick: () => side.change(before => deal(seated().slice(0, most), before)) }, kept.get() ? again : first) : null),
+      announce(round, results) {
+        if (told === round) return;
+        told = round;
+        output.emit({ kind: 'json', value: { game, round: win.id + ':' + round, results } });
       },
     };
   }
 
   /**
-   * A hand's side: one seat, and its back to everyone else. `cover(el, sitter)`
-   * draws that back. Gives:
+   * A hand's side: one seat, and its back to everyone else. `cover(sitter)`
+   * gives that back. Gives:
    *   id                 this hand, as the game's state names it
    *   table()            its table's { state, change }, or null while it isn't plugged into one
    *   mine()             is it mine to play? (I'm seated at it.) What's in a hand is only drawn where it is.
+   *   idle(me, where)    what to show when there's nothing of a hand to show: nothing at all where it isn't mine;
+   *                      a word where it isn't plugged in (`where`: "a Poker Table") or isn't in the game (`me`
+   *                      missing). Null: there's a hand to draw.
    *   onChange(f)        the table's state changed, or the hand found its table, or someone sat down
    */
-  function hand(win, output, { game, cover }) {
+  function hand({ win, output, game, cover }) {
     const watchers = new Set();
     const tell = () => { for (const f of watchers) f(); };
-    const seats = win.seats({ count: 1, conceal: (el, sitters) => { el.append(cover ? cover(sitters[0]) : h('div', { class: 'bg-cover' }, cards.el(null), sitters[0] ? sitters[0].name : 'Free seat: sit to play')); } });
+    const seats = win.seats({ count: 1, conceal: (el, sitters) => { el.append(h('div', { class: 'bg-cover' }, cover(), sitters[0] ? sitters[0].name : 'Free seat: sit to play')); } });
     const hello = () => output.emit({ kind: 'json', value: { type: game + '.hand', id: win.id, name: seats.list()[0]?.name ?? '' } });
     const beat = setInterval(() => { if (!win.root.isConnected) { clearInterval(beat); linked.delete(tell); return; } hello(); }, HELLO);
     seats.subscribe(() => { hello(); tell(); });
     linked.add(tell);
     setTimeout(hello, 0);
-    return { id: win.id, seats, table: () => links.get(win.id) ?? null, mine: () => seats.holds(), onChange(f) { watchers.add(f); } };
+    const table = () => links.get(win.id) ?? null, mine = () => seats.holds();
+    return {
+      id: win.id, seats, table, mine,
+      idle(me, where) {
+        if (!mine()) return [];
+        if (!table()) return [h('div', { class: 'bg-note' }, `Cable this hand into ${where}.`)];
+        if (!me) return [h('div', { class: 'bg-note' }, table().state() ? 'You are in from the next deal.' : 'Waiting for the deal.')];
+        return null;
+      },
+      onChange(f) { watchers.add(f); },
+    };
   }
 
-  window.noodleos.games = { h, art, text, drawText, cards, fx, shuffle, table, hand };
+  const suitEl = (suit, scale = 3) => art.el('suit.' + suit, { scale, title: { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[suit] });
+  window.noodleos.games = { h, art, text, drawText, cards, suitEl, fx, shuffle, table, hand };
 
   // ---------------------------------------------------------------------
   // Scoreboard: cable a table's output into it. A table says, when a round

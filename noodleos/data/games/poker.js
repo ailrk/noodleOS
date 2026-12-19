@@ -99,7 +99,9 @@
       // Done: everyone who can still bet has, and is level. (One left who can, the rest all in: level is enough.)
       const done = can.every(p => p.acted && p.bet === s.toCall) || (can.length <= 1 && can.every(p => p.bet >= s.toCall));
       if (!done) {
-        if (s.seats[s.turn]?.folded || s.seats[s.turn]?.allIn || s.seats[s.turn]?.acted && s.seats[s.turn].bet === s.toCall) s.turn = after(s, s.turn, p => !p.folded && !p.allIn);
+        // Whoever's turn it was has had it (or can't have one): on to the next who can bet.
+        const p = s.seats[s.turn];
+        if (!p || p.folded || p.allIn || (p.acted && p.bet === s.toCall)) s.turn = after(s, s.turn, q => !q.folded && !q.allIn);
         return s;
       }
       // The street is over: the bets go in the pot, and the next cards come.
@@ -154,44 +156,40 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-table' });
         win.body.append(body);
-        const game = table(win, inputs, ui, { game: 'poker', hand: 'Poker Hand' });
-        let drawn = '', told = 0;
+        const game = table({ win, inputs, output, ui, game: 'poker', hand: 'Poker Hand', most: 8 });
+        let drawn = '', board = 0;
 
         const draw = () => {
-          const s = game.state(), players = game.players(), ready = players.filter(p => p.name !== '…' && p.name);
-          const key = JSON.stringify([s, players]);
+          const s = game.state(), seated = game.seated();
+          const key = JSON.stringify([s, game.players()]);
           if (key === drawn) return;
-          const fresh = s && JSON.stringify(s.board) !== JSON.stringify(JSON.parse(drawn || '[null]')[0]?.board);
           drawn = key;
+          const fresh = s ? s.board.length - board : 0;        // board cards that have just come
+          board = s?.board.length ?? 0;
           const over = !s || s.phase === 'showdown';
-          const seats = (s ? s.seats : ready.map(p => ({ ...p, chips: STAKE, bet: 0 }))).map((p, i) => {
-            const show = s?.result?.shown && !p.folded;
-            return h('div', { class: 'bg-seat' + (s && i === s.turn ? ' is-turn' : '') + (p.folded ? ' is-out' : '') },
+          const seats = (s ? s.seats : seated.map(p => ({ ...p, chips: STAKE, bet: 0 }))).map((p, i) =>
+            h('div', { class: 'bg-seat' + (s && i === s.turn ? ' is-turn' : '') + (p.folded ? ' is-out' : '') },
               s && i === s.turn ? art.el('turn', { scale: 2 }) : null,
               h('span', {}, p.name), chipsEl(p.chips, 'chips'),
               s && i === s.dealer ? h('span', { title: 'Dealer' }, 'D') : null,
               p.bet ? h('span', { class: 'bg-note' }, `bets ${p.bet}`) : null,
               p.folded ? h('span', { class: 'bg-note' }, 'folded') : p.allIn && !over ? h('span', { class: 'bg-note' }, 'all in') : null,
-              show ? p.cards.map(c => cards.el(c, { scale: 1.5 })) : null);
-          });
+              s?.result?.shown && !p.folded ? p.cards.map(c => cards.el(c, { scale: 1.5 })) : null));
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('POKER', { scale: 3 }), h('span', { class: 'bg-grow' }),
               s ? h('span', { class: 'bg-row bg-big' }, 'Pot', chipsEl(potOf(s), 'the pot')) : null),
             h('div', { class: 'bg-row is-center', style: 'min-height:100px' },
-              ...(s ? [0, 1, 2, 3, 4].map(i => { const c = cards.el(s.board[i], { down: !s.board[i] }); if (!s.board[i]) c.classList.add('bg-dim'); else if (fresh) fx.deal(c, i); return c; })
-                    : [h('div', { class: 'bg-note' }, players.length ? `${ready.length} seated of ${players.length} at the table. Two or more to deal.` : 'Add a player for each of you, sit at your hand, then deal.')])),
+              ...(s ? [0, 1, 2, 3, 4].map(i => {
+                    const c = cards.el(s.board[i], { down: !s.board[i] });
+                    if (!s.board[i]) c.classList.add('bg-dim'); else if (i >= s.board.length - fresh) fx.deal(c, i - (s.board.length - fresh));
+                    return c;
+                  })
+                  : [h('div', { class: 'bg-note' }, game.lobby())])),
             h('div', { class: 'bg-banner' }, s?.said || ' '),
             h('div', { class: 'bg-row is-center' }, ...seats),
             h('div', { class: 'bg-grow' }),
-            h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn is-plain', disabled: players.length >= 8, onclick: () => game.addPlayer() }, '+ Add a player'),
-              h('span', { class: 'bg-grow' }),
-              over ? h('button', { class: 'bg-btn', disabled: ready.length < 2, onclick: () => game.change(() => deal(game.players().filter(p => p.name && p.name !== '…'), game.state())) }, s ? 'Next hand' : 'Deal') : null));
-          // A hand ended: tell whatever the table is cabled into, once.
-          if (s?.phase === 'showdown' && told !== s.hand) {
-            told = s.hand;
-            output.emit({ kind: 'json', value: { game: 'poker', round: win.id + ':' + s.hand, results: s.seats.map(p => ({ name: p.name, score: p.chips - p.start })) } });
-          } else if (s?.phase !== 'showdown') told = told === s?.hand ? told : 0;
+            game.footer(over, { again: 'Next hand', deal }));
+          if (s?.phase === 'showdown') game.announce(s.hand, s.seats.map(p => ({ name: p.name, score: p.chips - p.start })));
         };
         game.onChange(draw);
         draw();
@@ -213,27 +211,25 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-hand' });
         win.body.append(body);
-        const mine = hand(win, output, { game: 'poker', cover: sitter => h('div', { class: 'bg-cover' },
-          h('div', { class: 'bg-row' }, cards.el(null), cards.el(null)), sitter ? sitter.name : 'Free seat: sit to play') });
-        let raiseTo = 0, drawn = '';
+        const mine = hand({ win, output, game: 'poker', cover: () => h('div', { class: 'bg-row' }, cards.el(null), cards.el(null)) });
+        let raiseTo = 0, drawn = '', dealt = 0;        // dealt: the hand whose cards were last shown arriving
 
         const draw = () => {
           const s = mine.table()?.state() ?? null, me = s?.seats.find(p => p.id === mine.id), i = s ? s.seats.indexOf(me) : -1;
           const key = JSON.stringify([s?.hand, s?.phase, s?.turn, s?.toCall, me, !!mine.table(), mine.mine()]);
           if (key === drawn) return;
-          const dealt = drawn && JSON.parse(drawn)[0] !== s?.hand;
           drawn = key;
-          // Not mine: it's covered, and nothing of it is drawn under the cover.
-          if (!mine.mine()) { body.replaceChildren(); return; }
-          if (!mine.table()) { body.replaceChildren(h('div', { class: 'bg-note' }, 'Cable this hand into a Poker Table.')); return; }
-          if (!me) { body.replaceChildren(h('div', { class: 'bg-note' }, s ? 'You are in from the next hand.' : 'Waiting for the deal.')); return; }
+          const idle = mine.idle(me, 'a Poker Table');
+          if (idle) { body.replaceChildren(...idle); return; }
+          const arriving = dealt !== s.hand;
+          dealt = s.hand;
           const turn = s.phase === 'bet' && i === s.turn, owe = s.toCall - me.bet, most = me.bet + me.chips;
           const least = Math.min(most, s.toCall + s.raise);
           raiseTo = Math.max(least, Math.min(most, raiseTo));
           const amount = h('input', { class: 'bg-input', type: 'number', min: least, max: most, step: BIG, value: raiseTo, disabled: !turn, 'aria-label': 'Raise to', oninput: e => { raiseTo = Number(e.target.value) || least; } });
           const go = (what, n) => mine.table().change(st => act(st, mine.id, what, n));
           body.replaceChildren(
-            h('div', { class: 'bg-row' }, ...me.cards.map((c, n) => dealt ? fx.deal(cards.el(c), n) : cards.el(c)),
+            h('div', { class: 'bg-row' }, ...me.cards.map((c, n) => arriving ? fx.deal(cards.el(c), n) : cards.el(c)),
               h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-left:6px' },
                 h('span', { class: 'bg-row bg-big' }, art.el('chip', { scale: 2 }), String(me.chips)),
                 me.folded ? h('span', { class: 'bg-note' }, 'Folded') : turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), 'Your turn') : h('span', { class: 'bg-note' }, s.phase === 'bet' ? 'Waiting' : 'Hand over'),

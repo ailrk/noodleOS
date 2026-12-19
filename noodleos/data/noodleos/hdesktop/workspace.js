@@ -25,6 +25,7 @@
 import { createWindow } from '../widget.js';
 import { i18n, tr } from '../i18n.js';
 import * as NodeGraph from './nodeGraph.js';
+import * as ContextMenu from './contextmenu.js';
 import * as Presence from './presence.js';
 import * as Theme from '../theme.js';
 import * as Doc from '../workspace/doc.js';
@@ -92,6 +93,7 @@ export function init(theStore, theKinds) {
         }
     });
     NodeGraph.onCableChangedListener(writeCables);
+    NodeGraph.onCableMenuListener(showCableMenu);
     // A minimised node window keeps its ports and cables, docked on its chip.
     NodeGraph.setDockLookup(id => windows.get(id)?.minimized ? chipEls.get(id) ?? null : null);
     window.addEventListener('resize', () => NodeGraph.relayout());
@@ -191,7 +193,8 @@ function applyToWindow(id, open, win) {
     setMinimized(id, win.minimized, true);
 }
 function renderCables(doc) {
-    const wanted = byCableId(Doc.visibleCables(doc).map(c => c.ends).filter(bothWindowsOpen));
+    const cables = Doc.visibleCables(doc).filter(c => bothWindowsOpen(c.ends));
+    const wanted = byCableId(cables.map(c => c.ends));
     const current = byCableId(NodeGraph.getCables().filter(bothWindowsOpen));
     for (const [id, ends] of current)
         if (!wanted.has(id))
@@ -199,6 +202,19 @@ function renderCables(doc) {
     for (const [id, ends] of wanted)
         if (!current.has(id))
             NodeGraph.addCableBetween(ends);
+    for (const c of cables)
+        NodeGraph.setCableUnder(c.ends, c.under ?? false);
+}
+/** A cable's own menu (a right click on it): where it's drawn, and taking it away. */
+function showCableMenu(ends, under, at) {
+    document.getElementById('contextmenu')?.remove();
+    const menu = ContextMenu.makeMenu();
+    menu.append(ContextMenu.makeClickItem(under ? tr('Draw over the windows') : tr('Draw beneath the windows'), under ? 'bx-bring-front' : 'bx-send-back', () => {
+        // Kept with the cable, so it's the same on every device. (One just drawn isn't in the document until it's written.)
+        writeCables();
+        store?.edit((doc, stamp) => Doc.update(doc, 'cables', Doc.cableId(ends), 'under', !under, stamp));
+    }), ContextMenu.makeClickItem(tr('Disconnect'), 'bx-unlink', () => NodeGraph.disconnectCable(ends)));
+    ContextMenu.showMenu(menu, at.x, at.y);
 }
 function notifyStateSubscribers() {
     for (const sub of stateSubscriptions) {
@@ -271,7 +287,7 @@ function writeCables() {
         return;
     store.edit((doc, stamp) => {
         for (const [id, ends] of added)
-            doc = Doc.create(doc, 'cables', id, { ends }, stamp);
+            doc = Doc.create(doc, 'cables', id, { ends, ...(NodeGraph.cableIsUnder(ends) ? { under: true } : {}) }, stamp);
         for (const id of removed)
             doc = Doc.remove(doc, 'cables', id, stamp);
         return doc;

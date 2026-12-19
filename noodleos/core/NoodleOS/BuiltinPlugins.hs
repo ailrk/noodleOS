@@ -23,11 +23,8 @@ withLogins :: [PluginJsFile]
 withLogins =
   [ PluginJsFile { file = "users.js (built in)", source = Right (txt_decode $(FileEmbed.makeRelativeToProject "data/users.js" >>= FileEmbed.embedFile)) }
   , PluginJsFile { file = "chat.js (built in)",  source = Right (txt_decode $(FileEmbed.makeRelativeToProject "data/chat.js" >>= FileEmbed.embedFile)) }
-  , game "kit", game "poker", game "eights", game "mahjong", game "diggers"
-  ]
+  ] <> games
   where
-    game name = PluginJsFile
-      { file   = "games/" <> name <> ".js (built in)"
-      , source = Right (maybe "" txt_decode (lookup (txt_unpack name <> ".js") games))
-      }
-    games = $(FileEmbed.makeRelativeToProject "data/games" >>= FileEmbed.embedDir)
+    -- Every file in data/games, the kit the others are made with first.
+    games = [ PluginJsFile { file = "games/" <> txt_pack name <> " (built in)", source = Right (txt_decode bytes) }
+            | (name, bytes) <- sortOn (\(name, _) -> (name /= "kit.js", name)) $(FileEmbed.makeRelativeToProject "data/games" >>= FileEmbed.embedDir) ]

@@ -28,6 +28,9 @@ import NoodleOS.Avatar (Avatar(..))
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Server.Presence qualified as Presence
+import NoodleOS.Notification.Notifier qualified as Notifier
+import NoodleOS.Notification.Types (Notification(..))
+import UnliftIO.STM (orElse)
 import NoodleOS.Server.Workspace qualified as Workspace
 import NoodleOS.Server.History qualified as History
 import NoodleOS.Server.SharedLink (linkStorage)
@@ -351,6 +354,41 @@ spec = describe "Access" do
     -- Taken off it: back on her own, as she left it.
     run env (Room.moveTo (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
+
+  it "what's said in a room reaches everyone on it, a whisper only who it's for, and no tab speaks as another's" do
+    (env, _) <- setup
+    [ann, ben, cleo, dora] <- for ["ann", "ben", "cleo", "dora"] \name -> sessionOf env name [("docs", [List])]
+    let idOf = Users.passwordUserId
+    run env (for_ ["ann", "ben", "cleo"] \name -> Room.moveTo (idOf name) (Just "family"))
+    for_ [(ann, "t-ann"), (ben, "t-ben"), (cleo, "t-cleo"), (dora, "t-dora")] \(sid, tab) ->
+      run env (Presence.putPresence sid ConfirmLogin (Aeson.object [ "tab" Aeson..= (tab :: Text), "workspace" Aeson..= ("w" :: Text) ]))
+    -- What each is told from here on.
+    ears <- for [ann, ben, cleo, dora] \sid -> do
+      s <- run env (Session.withSession sid pure)
+      atomically (Notifier.subscribe s.notifications)
+    let say sid tab to text = runNoodleOS env (Presence.say sid ConfirmLogin (Aeson.object
+          ([ "tab" Aeson..= (tab :: Text), "channel" Aeson..= ("chat" :: Text), "body" Aeson..= Aeson.object [ "text" Aeson..= (text :: Text) ] ]
+           <> [ "to" Aeson..= map (authIdKey . idOf) names | Just names <- [to :: Maybe [Text]] ])))
+        heard ear = atomically ((Just <$> Notifier.next ear) `orElse` pure Nothing) >>= \case
+          Nothing       -> pure []
+          Just (Said v) -> ([ t | Aeson.Object o <- [v], Just (Aeson.Object b) <- [KeyMap.lookup "body" o], Just (Aeson.String t) <- [KeyMap.lookup "text" b] ] <>) <$> heard ear
+          Just _        -> heard ear
+        heardByAll = traverse heard ears
+    -- To everyone on the document: the three in the room (the one who said it too), not Dora on her own.
+    Right _ <- say ann "t-ann" Nothing "hello"
+    heardByAll `shouldReturn` [["hello"], ["hello"], ["hello"], []]
+    -- A whisper: Ben, and Ann who said it. Cleo, in the same room, isn't sent it.
+    Right _ <- say ann "t-ann" (Just ["ben"]) "psst"
+    heardByAll `shouldReturn` [["psst"], ["psst"], [], []]
+    -- Ben can't speak through Ann's tab, nor a tab presence doesn't know.
+    for_ ["t-ann", "t-nobody"] \tab -> say ben tab Nothing "as someone else" >>= \case
+      Left (HTTPError _) -> pure ()
+      other -> expectationFailure ("said through a tab that isn't theirs: " <> either show (const "accepted") other)
+    -- Nor is too much passed on.
+    say ann "t-ann" Nothing (txt_replicate 5000 "x") >>= \case
+      Left (HTTPError _) -> pure ()
+      other -> expectationFailure ("something too long was passed on: " <> either show (const "accepted") other)
+    heardByAll `shouldReturn` [[], [], [], []]
 
   it "rooms: an admin makes them and adds people; whoever was added goes in and out, and has what it grants while there" do
     (env, admin) <- setup

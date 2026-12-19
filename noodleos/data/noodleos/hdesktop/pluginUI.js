@@ -116,7 +116,10 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
             return Object.assign(handle, {
                 state,
                 text: (key) => Workspace.windowText(handle.id, key),
-                seats: (seated) => Seats.attach({ root: handle.root, body: handle.body, state }, seated),
+                seats: (seated) => Seats.attach({
+                    root: handle.root, body: handle.body, state,
+                    closed: cb => { const before = handle.onClose; handle.onClose = () => { cb(); before?.(); }; },
+                }, seated),
             });
         },
         notify(msg, kind = 'info') {
@@ -165,7 +168,7 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
             ui.window = o => { const win = open(o); made ??= win.id; return win; };
             PluginLog.guard(name, () => def.run(inputs, output, ui));
             if (made && opts.into)
-                NodeGraph.connectCable({ fromWindowId: made, toWindowId: opts.into.window, toPortName: opts.into.port });
+                NodeGraph.connectCable({ fromWindowId: made, toWindowId: opts.into.window, toPortName: opts.into.port }, opts.into.under);
             return made;
         },
     };

@@ -160,6 +160,12 @@ export interface CableEnds {
 /** A cable's id is derived from its ends (see cableId), so the ends never change. */
 export interface CableFields {
   ends: CableEnds;
+  /**
+   * Drawn beneath every window, where it's told to keep out of the way
+   * (a game's table with its hands' cables across it). Missing or false:
+   * over whatever lies below its own two windows, as cables are.
+   */
+  under?: boolean;
 }
 
 /**

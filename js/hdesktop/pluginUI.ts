@@ -104,10 +104,11 @@ export interface PluginUI {
   /**
    * Open another node plugin's window, as if it had been picked from the
    * menu: `at` says where, `into` cables its output into a window's input
-   * (a game's table opening a player's hand, already plugged in). The new
+   * (a game's table opening a player's hand, already plugged in; `under`
+   * draws that cable beneath the windows, out of the table's way). The new
    * window's id; null if there's no such node plugin.
    */
-  spawn(pluginName: string, opts?: { at?: { x: number; y: number }; into?: { window: string; port: string } }): string | null;
+  spawn(pluginName: string, opts?: { at?: { x: number; y: number }; into?: { window: string; port: string; under?: boolean } }): string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -173,7 +174,10 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
       return Object.assign(handle, {
         state,
         text: (key: string) => Workspace.windowText(handle.id, key),
-        seats: (seated: Seats.SeatsOptions) => Seats.attach({ root: handle.root, body: handle.body, state }, seated),
+        seats: (seated: Seats.SeatsOptions) => Seats.attach({
+          root: handle.root, body: handle.body, state,
+          closed: cb => { const before = handle.onClose; handle.onClose = () => { cb(); before?.(); }; },
+        }, seated),
       });
     },
 
@@ -226,7 +230,7 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
       const open = ui.window;
       ui.window = o => { const win = open(o); made ??= win.id; return win; };
       PluginLog.guard(name, () => def.run(inputs, output, ui));
-      if (made && opts.into) NodeGraph.connectCable({ fromWindowId: made, toWindowId: opts.into.window, toPortName: opts.into.port });
+      if (made && opts.into) NodeGraph.connectCable({ fromWindowId: made, toWindowId: opts.into.window, toPortName: opts.into.port }, opts.into.under);
       return made;
     },
 
