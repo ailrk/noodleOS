@@ -78,6 +78,8 @@ export function checkDef(def) {
             if (typeof e?.mime !== 'string')
                 return `every ${key} entry needs a mime (use "" for empty spots)`;
     }
+    if (d.ambient && typeof d.ambient.run !== 'function')
+        return 'ambient.run must be a function';
     if (d.opens !== undefined && !Array.isArray(d.opens))
         return 'opens must be a list';
     for (const o of d.opens ?? []) {

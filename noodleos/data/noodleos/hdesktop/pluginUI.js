@@ -39,6 +39,14 @@
  * { targetId, path, mime } and loads the file from that alone; the file list
  * on screen only adds extras (prev/next) when it happens to match.
  *
+ * Seats
+ * -----
+ * A window that only some should use (a game's players) has seats: those
+ * seated use it, everyone else watches, and may be shown something else than
+ * what's in it. See seats.ts.
+ *
+ *   const seats = win.seats({ count: 2, labels: ['White', 'Black'] });
+ *
  * Opening something with another plugin
  * -------------------------------------
  * A plugin doesn't call another plugin: it asks for a kind of thing to be
@@ -56,6 +64,10 @@ import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
 import * as PluginLog from '../pluginLog.js';
+import * as Seats from './seats.js';
+import * as Presence from './presence.js';
+import * as Channels from './channel.js';
+import * as NodeGraph from './nodeGraph.js';
 const builtinOpeners = [];
 /** An opener that's part of noodleOS: it's there when no plugin is, and first among them. */
 export function registerOpener(plugin, kind, label, run) {
@@ -100,9 +112,11 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
     return {
         window(opts = {}) {
             const handle = Workspace.openWindow(pluginName, { ...opts, ...windowDefaults });
+            const state = (key, initial) => Workspace.windowState(handle.id, key, initial);
             return Object.assign(handle, {
-                state: (key, initial) => Workspace.windowState(handle.id, key, initial),
+                state,
                 text: (key) => Workspace.windowText(handle.id, key),
+                seats: (seated) => Seats.attach({ root: handle.root, body: handle.body, state }, seated),
             });
         },
         notify(msg, kind = 'info') {
@@ -135,5 +149,24 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
             htmx.ajax('GET', '/', { target: '#index', swap: 'none' });
         },
         open,
+        me: Presence.me,
+        people: Presence.peers,
+        onPeople: Presence.listen,
+        workspace: Workspace.activeWorkspace,
+        channel: Channels.channel,
+        spawn(name, opts = {}) {
+            const def = NodeGraph.getDef(name);
+            if (!def)
+                return null;
+            const { inputs, output } = NodeGraph.preparePorts(name, def);
+            const ui = createPluginUI(name, opts.at ?? {});
+            let made = null;
+            const open = ui.window;
+            ui.window = o => { const win = open(o); made ??= win.id; return win; };
+            PluginLog.guard(name, () => def.run(inputs, output, ui));
+            if (made && opts.into)
+                NodeGraph.connectCable({ fromWindowId: made, toWindowId: opts.into.window, toPortName: opts.into.port });
+            return made;
+        },
     };
 }

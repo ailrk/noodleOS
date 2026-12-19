@@ -38,6 +38,8 @@ let tabId = '';
 let where: () => Here = () => ({ workspace: null, window: null });
 let onChange: () => void = () => {};
 let others: Peer[] = [];
+let self: Peer | null = null;
+const listeners = new Set<() => void>();
 let lastSent = '';
 let pending: number | undefined;
 let off = false;   // no logins: there's no shared document, and no one to show
@@ -71,13 +73,28 @@ export function moved(): void {
 /** The server's list, pushed when someone else moved. */
 export function fromServer(peers: Peer[]): void {
   const next = peers.filter(p => p.tab !== tabId);
-  if (JSON.stringify(next) === JSON.stringify(others)) return;
+  const mine = peers.find(p => p.tab === tabId) ?? self;
+  if (JSON.stringify(next) === JSON.stringify(others) && JSON.stringify(mine) === JSON.stringify(self)) return;
   others = next;
+  self = mine;
   onChange();
+  for (const cb of listeners) cb();
 }
+
+/** This tab's own id, as the server knows it. */
+export function tab(): string { return tabId; }
 
 /** Everyone else in the document. */
 export function peers(): Peer[] { return others; }
+
+/** This tab, as the others see it. Null: not known yet, or there are no logins (nobody to tell apart). */
+export function me(): Peer | null { return self; }
+
+/** Called when someone came, went or moved (and when who this tab is becomes known). Returns unsubscribe. */
+export function listen(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => { listeners.delete(cb); };
+}
 
 async function send(onlyIfChanged: boolean): Promise<void> {
   if (off) return;
@@ -112,6 +129,7 @@ async function send(onlyIfChanged: boolean): Promise<void> {
 export function avatar(peer: Peer, detail = ''): HTMLElement {
   const el = document.createElement('span');
   el.className = 'presence-avatar';
+  el.dataset.user = peer.user;   // (so what's said can be shown beside who said it)
   el.textContent = (peer.name.trim()[0] ?? '?').toUpperCase();
   // Their picture, if they uploaded one, over the initial.
   if (peer.avatar) {

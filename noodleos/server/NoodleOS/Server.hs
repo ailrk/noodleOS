@@ -148,6 +148,7 @@ server env = Api
   , workspaceStateGet          = NoodleOS.Server.Workspace.getWorkspaceState
   , workspaceStatePut          = NoodleOS.Server.Workspace.putWorkspaceState
   , workspacePresence          = NoodleOS.Server.Presence.putPresence
+  , workspaceSay               = NoodleOS.Server.Presence.say
   , adminState                 = NoodleOS.Server.Admin.adminState
   , adminPutUser               = NoodleOS.Server.Admin.adminPutUser
   , adminLogoutUser            = NoodleOS.Server.Admin.adminLogoutUser

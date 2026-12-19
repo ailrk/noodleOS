@@ -43,6 +43,8 @@ import * as Client from './client.js';
 import * as PluginLog from './pluginLog.js';
 import * as Wallpaper from './wallpaper.js';
 import * as Presence from './hdesktop/presence.js';
+import * as Channels from './hdesktop/channel.js';
+import * as Ambient from './hdesktop/ambient.js';
 import './theme.js';   // the light/dark toggle
 import * as Sidebar from './sidebar.js';
 import * as PluginList from './hdesktop/pluginList.js';
@@ -118,6 +120,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
     workspaceStore = WorkspaceStore.start(i18n().workspaceDoc);
     Workspace.init(workspaceStore, windowKinds);
+    Ambient.start();
     workspaceStore.pull();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') workspaceStore?.pull();
@@ -417,6 +420,8 @@ function acceptPlugin(def: JsPluginDef): boolean {
     return false;
   }
   if (def.node) NodeGraph.registerDef(def.name, def.node as any);
+  // (Once whatever is registering it is done: a file may register several.)
+  if (def.ambient) queueMicrotask(() => Ambient.sync());
   return true;
 }
 
@@ -587,6 +592,11 @@ function startListenSSE() {
   // Someone else in the workspace moved (see hdesktop/presence.ts).
   evtSource.addEventListener('PresenceChanged', e => {
     Presence.fromServer((JSON.parse(e.data) as { peers: Presence.Peer[] }).peers);
+  });
+
+  // Someone said something (see hdesktop/channel.ts).
+  evtSource.addEventListener('Said', e => {
+    Channels.fromServer(JSON.parse(e.data) as Channels.Said);
   });
 }
 

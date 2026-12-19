@@ -18,6 +18,8 @@ let tabId = '';
 let where = () => ({ workspace: null, window: null });
 let onChange = () => { };
 let others = [];
+let self = null;
+const listeners = new Set();
 let lastSent = '';
 let pending;
 let off = false; // no logins: there's no shared document, and no one to show
@@ -51,13 +53,26 @@ export function moved() {
 /** The server's list, pushed when someone else moved. */
 export function fromServer(peers) {
     const next = peers.filter(p => p.tab !== tabId);
-    if (JSON.stringify(next) === JSON.stringify(others))
+    const mine = peers.find(p => p.tab === tabId) ?? self;
+    if (JSON.stringify(next) === JSON.stringify(others) && JSON.stringify(mine) === JSON.stringify(self))
         return;
     others = next;
+    self = mine;
     onChange();
+    for (const cb of listeners)
+        cb();
 }
+/** This tab's own id, as the server knows it. */
+export function tab() { return tabId; }
 /** Everyone else in the document. */
 export function peers() { return others; }
+/** This tab, as the others see it. Null: not known yet, or there are no logins (nobody to tell apart). */
+export function me() { return self; }
+/** Called when someone came, went or moved (and when who this tab is becomes known). Returns unsubscribe. */
+export function listen(cb) {
+    listeners.add(cb);
+    return () => { listeners.delete(cb); };
+}
 async function send(onlyIfChanged) {
     if (off)
         return;
@@ -96,6 +111,7 @@ async function send(onlyIfChanged) {
 export function avatar(peer, detail = '') {
     const el = document.createElement('span');
     el.className = 'presence-avatar';
+    el.dataset.user = peer.user; // (so what's said can be shown beside who said it)
     el.textContent = (peer.name.trim()[0] ?? '?').toUpperCase();
     // Their picture, if they uploaded one, over the initial.
     if (peer.avatar) {

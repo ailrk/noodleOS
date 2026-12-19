@@ -99,6 +99,7 @@ startStream pool s sub = withRunInIO \runInIO -> pure $ fix \loop -> do
       UploadProgressed _ _ _ -> pure do yield n; loop
       WorkspaceStateChanged _ _ -> pure do yield n; loop
       PresenceChanged _         -> pure do yield n; loop
+      Said _                    -> pure do yield n; loop
       WorkspaceMoved            -> pure do yield n; loop
       PluginsChanged            -> pure do yield n; loop
       FolderChanged _           -> pure do yield n; loop

@@ -6,11 +6,17 @@
 --
 -- It's only for now: kept in memory, never in the state file, and a tab not
 -- heard from for a minute is forgotten.
-module NoodleOS.Server.Presence (putPresence, whoIsOn) where
+--
+-- Those who are there can also say things to each other (`say`): to
+-- everyone on the document, or to some of them. That's passed on as it's
+-- said and kept nowhere: what a page's plugins make of it (chat bubbles, a
+-- game's moves that needn't be remembered) is theirs.
+module NoodleOS.Server.Presence (putPresence, say, whoIsOn) where
 
 import NoodleOS.Prelude
 import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, withObject, (.:), (.:?), (.=))
+import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Auth.Types (AuthId, authIdKey)
 import NoodleOS.Avatar qualified as Avatar
@@ -78,6 +84,43 @@ putPresence sessionId _ body = do
       window    <- o .:? "window"
       leave     <- fromMaybe False <$> o .:? "leave"
       pure Here { tab, workspace, window, leave }
+
+
+-- | The most that can be said at once, as JSON (bytes).
+saidAtMost :: Int
+saidAtMost = 4096
+
+
+-- | A tab saying something on a channel (a name its listeners know), to
+-- everyone on its workspace document or, with `to`, only to those users (a
+-- whisper: nobody else is sent it). Each hears who said it and where they
+-- were, as presence has them. Nothing is kept.
+say :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
+say sessionId _ body = do
+  env <- ask
+  s   <- withSession sessionId pure
+  case s.authId of
+    Nothing  -> pure (object [])
+    Just aid -> do
+      let bad = throwIO (HTTPError err400 { errBody = "Bad request" })
+      (tab, channel, to, what :: Value) <- either (const bad) pure (parseEither parser body)
+      when (txt_null channel || txt_length channel > 64 || length (fromMaybe [] to) > 64 || lBS_length (Aeson.encode what) > fromIntegral saidAtMost) bad
+      now      <- liftIO time_now
+      document <- documentFor aid
+      tabs     <- stillThere now . map_findWithDefault mempty document <$> readTVarIO env.presence
+      -- Who says it is who presence knows the tab as: a tab can't speak as someone else's.
+      from <- case map_lookup tab tabs of
+        Just (_, whose, here) | whose == aid -> pure here
+        _                                    -> bad
+      everyone <- sessionsOn document
+      let heard o = case to of
+            Nothing    -> True
+            Just users -> maybe False (\u -> u == aid || authIdKey u `elem` users) o.authId
+          said = object [ "channel" .= channel, "from" .= from, "to" .= to, "body" .= what ]
+      for_ (filter heard everyone) \o -> atomically (Notifier.notify o.notifications (Said said))
+      pure (object [])
+  where
+    parser = withObject "said" \o -> (,,,) <$> o .: "tab" <*> o .: "channel" <*> o .:? "to" <*> o .: "body"
 
 
 -- | The tabs heard from lately.

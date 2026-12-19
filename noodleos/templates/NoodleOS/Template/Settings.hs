@@ -16,7 +16,7 @@ import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin qualified as Plugin
 import NoodleOS.Plugin.Versions (Version(..))
 import NoodleOS.Plugin.Versions qualified as Versions
-import NoodleOS.UsersPlugin qualified as UsersPlugin
+import NoodleOS.BuiltinPlugins qualified as BuiltinPlugins
 import NoodleOS.Template.Profile (ProfileView, profileTab)
 import Lucid
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), TargetDisplay(..), targetConfig, targetDisplay)
@@ -129,7 +129,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
           pluginGroup (tr "Built in") do
             builtinPlugins
             -- The JavaScript that comes with noodleOS: a plugin file like the config's, where it's loaded.
-            div_ [class_ "plugin-rows", data_ "plugin-files" UsersPlugin.usersPluginFile.file] mempty
+            div_ [class_ "plugin-rows", data_ "plugin-files" (txt_intercalate "\n" (map (.file) BuiltinPlugins.withLogins))] mempty
           p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] (say_ "No plugin matches.")
           -- Which editor "Edit" opens, when there's a choice (js/hdesktop/pluginList.ts knows the editors there are).
           div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty

@@ -592,6 +592,9 @@ function markUsesState(id: string): void {
   updateBadge(id);
 }
 
+/** The workspace this tab is showing. */
+export function activeWorkspace(): string { return activeWorkspaceId; }
+
 /** Bring a window to the front: switch to its workspace and restore it if minimised. */
 export function focusWindow(id: string): void {
   const mw = windows.get(id);

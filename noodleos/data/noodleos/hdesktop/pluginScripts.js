@@ -11,6 +11,7 @@
  * kind 'plugin-script' (see "Opening something with another plugin" in
  * pluginUI.ts); scriptEditor.ts is the one built in.
  */
+import * as Ambient from './ambient.js';
 import * as Client from '../client.js';
 import * as Balloon from '../widget.js';
 import * as Home from './home.js';
@@ -105,6 +106,7 @@ function load(file, source, show) {
     fh._jsPlugins = fh._jsPlugins.filter(p => p._file !== file);
     const wereOpen = new Set(before.filter(Workspace.closePluginWindows));
     fh._loadPlugin(file, source); // a failure is reported by the loader (pluginLog.ts)
+    Ambient.sync(); // what the old code had running all the time stops; the new starts
     Workspace.rerender();
     Home.refresh();
     PluginList.render();

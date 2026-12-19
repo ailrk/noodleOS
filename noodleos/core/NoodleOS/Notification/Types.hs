@@ -77,6 +77,11 @@ data Notification
   | PresenceChanged
       { peers :: [Aeson.Value]
       }
+  -- | Someone in the workspace document said something to this session
+  -- (NoodleOS.Server.Presence.say): passed on, kept nowhere.
+  | Said
+      { said :: Aeson.Value
+      }
   deriving (Show)
 
 
@@ -158,6 +163,11 @@ instance ToServerEvent Notification where
     { eventType = Just "PluginsChanged"
     , eventId   = Nothing
     , eventData = "{}"
+    }
+  toServerEvent (Said said) = ServerEvent
+    { eventType = Just "Said"
+    , eventId   = Nothing
+    , eventData = Aeson.encode said
     }
   toServerEvent (PresenceChanged peers) = ServerEvent
     { eventType = Just "PresenceChanged"

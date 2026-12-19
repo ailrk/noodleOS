@@ -4,8 +4,10 @@ version:                  0.1.3.0
 author: Ailrk
 maintainer:               jimmy@ailrk.com
 build-type:               Simple
--- Compiled in (NoodleOS.UsersPlugin): listed so that a change rebuilds.
+-- Compiled in (NoodleOS.BuiltinPlugins): listed so that a change rebuilds.
 extra-source-files:       data/users.js
+                          data/chat.js
+                          data/games/*.js
                           data/messages/*.json
 data-files:               data/**/*.css
                           data/**/*.js
@@ -306,7 +308,7 @@ library noodleos-core
                           NoodleOS.Room
                           NoodleOS.Plugin.Versions
                           NoodleOS.Plugin.Added
-                          NoodleOS.UsersPlugin
+                          NoodleOS.BuiltinPlugins
                           NoodleOS.Store.SQLite
                           NoodleOS.FileIndex
                           NoodleOS.Freshness

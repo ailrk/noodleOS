@@ -842,6 +842,64 @@ body.has-taskbar #index {
 /* With the avatars there, they take the space the panel would push away */
 .noodleos-taskbar-presence:not(:empty) + #noodleos-taskbar-panel { margin-left: 0; }
 
+/* A window's seats (hdesktop/seats.ts): who may use it. Taken ones show who,
+   a free one asks to be taken, one's own has a ring. */
+.noodleos-window-seats {
+  --presence-size: 18px;
+  --presence-ring: var(--background2);
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-right: 8px;
+  padding: 2px 4px;
+  border-radius: 999px;
+  background: var(--background3);
+}
+.noodleos-window-seats[hidden] { display: none; }
+.noodleos-seat {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: none;
+  color: var(--muted);
+  cursor: pointer;
+  transition: transform 0.2s cubic-bezier(0.34, 1.7, 0.64, 1), box-shadow var(--fast) var(--ease);
+}
+.noodleos-seat:disabled { cursor: default; }
+.noodleos-seat:not(:disabled):hover { transform: scale(1.15); }
+.noodleos-seat.is-free { border: 1.5px dashed var(--muted); font-size: 0.8rem; }
+.noodleos-seat.is-free:hover { border-color: var(--primary); color: var(--primary); }
+.noodleos-seat.is-mine { box-shadow: 0 0 0 2px var(--primary); }
+.noodleos-seat.is-away { opacity: 0.45; filter: saturate(0.4); }
+.noodleos-seat-watching { display: inline-flex; margin: 0 2px; font-size: 0.9rem; color: var(--muted); }
+/* Concealed: the cover is what's seen */
+.noodleos-window-body.is-concealed { display: none; }
+.noodleos-window-cover {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 16px;
+  color: var(--muted);
+  font-size: 0.85rem;
+  text-align: center;
+  background:
+    repeating-linear-gradient(45deg, transparent 0 8px, color-mix(in srgb, var(--frontground) 5%, transparent) 8px 16px),
+    var(--background2);
+}
+.noodleos-window-cover > i { font-size: 1.6rem; }
+@media (prefers-reduced-motion: reduce) {
+  .noodleos-seat { transition: none; }
+}
+
 /* A window's titlebar: those who have it in front */
 .noodleos-window-presence {
   --presence-size: 18px;
@@ -1252,3 +1310,13 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
 
 @keyframes home-box-fade { from { opacity: 0; } }
 @keyframes home-box-open { from { opacity: 0; scale: 0.92; } }
+
+/* What an ambient plugin draws over the desktop (hdesktop/ambient.ts): clicks
+   go through it, except to what it makes take them. */
+.noodleos-ambient-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 9000;
+  pointer-events: none;
+}
+.plugin-ambient { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 0.8rem; cursor: pointer; }

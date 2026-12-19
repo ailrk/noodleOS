@@ -126,7 +126,7 @@ import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Access (Access(..), denied, guardStorage, isAdmin)
 import NoodleOS.Room qualified as Room
 import NoodleOS.Env qualified as Env
-import NoodleOS.UsersPlugin (usersPluginFile)
+import NoodleOS.BuiltinPlugins qualified as BuiltinPlugins
 import NoodleOS.Plugin (PluginJsFile)
 import NoodleOS.Auth.Types (AuthId, authIdKey)
 import NoodleOS.Session.Persist qualified as Persist
@@ -501,12 +501,12 @@ sessionIsAdmin sessionId = do
 
 
 -- | The JS plugins a page loads: the ones added, and where there are logins
--- the built-in Users tool.
+-- the ones built in for that (NoodleOS.BuiltinPlugins).
 pluginJsFiles :: NoodleOS [PluginJsFile]
 pluginJsFiles = do
   env   <- ask
   files <- Env.allPluginJsFiles env
-  pure (files <> [ usersPluginFile | not (Env.hasNoLogin env) ])
+  pure (files <> (if Env.hasNoLogin env then [] else BuiltinPlugins.withLogins))
 
 
 -- | Who the session is: only someone signed in goes on.

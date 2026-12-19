@@ -704,6 +704,13 @@ export function addCableBetween(ends: CableEnds): void {
   addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName);
 }
 
+/** Connect a cable as if the person had drawn it: it's reported, so it's kept and synced. */
+export function connectCable(ends: CableEnds): void {
+  if (getCables().some(c => c.fromWindowId === ends.fromWindowId && c.toWindowId === ends.toWindowId && c.toPortName === ends.toPortName)) return;
+  addCableBetween(ends);
+  _cableChangedCb?.();
+}
+
 /** Remove a cable (from the synced state; not reported as a user change). */
 export function removeCableBetween(ends: CableEnds): void {
   for (const [id, c] of cables) {

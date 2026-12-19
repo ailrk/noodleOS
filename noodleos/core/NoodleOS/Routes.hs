@@ -670,6 +670,14 @@ data Api mode = Api
                           :> ReqBody '[JSON] Aeson.Value
                           :> Post '[JSON] Aeson.Value
 
+  -- Something said to the others in the workspace (or to some of them): passed on, not kept.
+  , workspaceSay          :: mode
+                          :- "workspace" :> "say"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Post '[JSON] Aeson.Value
+
   -- Who's here and the rooms, for everyone signed in (the Users tool).
   , peopleState           :: mode
                           :- "people"

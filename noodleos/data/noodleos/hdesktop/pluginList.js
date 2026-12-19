@@ -6,6 +6,7 @@
  * server draws for those added in Settings are filled in. The search, and
  * opening a row, are here too.
  */
+import * as Ambient from './ambient.js';
 import { tr } from '../i18n.js';
 import * as PluginLog from '../pluginLog.js';
 import { esc } from '../widget.js';
@@ -51,6 +52,8 @@ function addsOf(d) {
         add('bx-dock-top', tr('Toolbar: {name}', { name: e.label ?? d.name }), tr('for {type} files', { type: e.mime }));
     for (const e of d.viewer ?? [])
         add('bx-show', tr('Opens {what}', { what: e.mime }), tr('replaces the viewer for these files'));
+    if (d.ambient)
+        add('bx-broadcast', tr('Always on'), tr('part of the desktop, not a window: switch it off here'));
     for (const o of d.opens ?? [])
         add('bx-window-open', tr('Opens {what}', { what: o.kind }), tr('what asks for this kind to be opened can be given to it'));
     return adds;
@@ -105,10 +108,17 @@ function viewCode(file, label = '') {
     return `<button class="btn ${label ? 'btn-sm' : 'btn-icon btn-xs'}" title="${tr('Read its code')}" aria-label="${tr('Read its code')}" data-view-file="${esc(file)}"><i class="bx bx-code-alt"></i>${label && ' ' + label}</button>`;
 }
 const fromFile = (file) => `<p class="plugin-from">${file ? tr('From {file}', { file: `<code>${esc(file)}</code>` }) : tr('Registered while the page ran, not from a file')}</p>`;
+/** Whether an ambient plugin runs, in this browser (ambient.ts). */
+const onSwitch = (name) => `<label class="plugin-ambient"><input type="checkbox" data-ambient="${esc(name)}"${Ambient.isOn(name) ? ' checked' : ''}> ${tr('On in this browser')}</label>`;
+document.addEventListener('change', e => {
+    const box = e.target;
+    if (box.dataset?.ambient)
+        Ambient.setOn(box.dataset.ambient, box.checked);
+});
 /** Everything about one plugin: what it is, what it adds, where it's from. An opened row's body, and the Details window's. */
 export function details(d) {
     return (d.description ? `<p class="plugin-desc">${esc(d.description)}</p>` : '')
-        + `<div class="plugin-chips">${chipsOf([d], [])}</div>` + fromFile(d._file ?? '');
+        + `<div class="plugin-chips">${chipsOf([d], [])}</div>` + (d.ambient ? onSwitch(d.name) : '') + fromFile(d._file ?? '');
 }
 /** The rows of one file: its plugins, and what of it didn't load or register. */
 function fileRows(file, defs, problems) {

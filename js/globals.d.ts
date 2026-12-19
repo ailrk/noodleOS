@@ -33,8 +33,15 @@ interface JsPluginDef {
   desktop?: JsPluginDesktopDef;
   /** Kinds of things it can open when something asks (`ui.open(kind, subject)`): see pluginUI.ts. */
   opens?: JsPluginOpener[];
+  /** A part of the desktop that's there all the time, not in a window: see hdesktop/ambient.ts. */
+  ambient?: JsPluginAmbientDef;
   /** The file that registered it (set by the page's loader). */
   _file?: string;
+}
+
+interface JsPluginAmbientDef {
+  /** Start: with the desktop, and when it's switched on. What it returns (if anything) is called when it stops. */
+  run(ui: any): void | (() => void);
 }
 
 interface JsPluginOpener {

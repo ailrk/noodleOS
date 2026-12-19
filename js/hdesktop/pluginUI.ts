@@ -39,6 +39,14 @@
  * { targetId, path, mime } and loads the file from that alone; the file list
  * on screen only adds extras (prev/next) when it happens to match.
  *
+ * Seats
+ * -----
+ * A window that only some should use (a game's players) has seats: those
+ * seated use it, everyone else watches, and may be shown something else than
+ * what's in it. See seats.ts.
+ *
+ *   const seats = win.seats({ count: 2, labels: ['White', 'Black'] });
+ *
  * Opening something with another plugin
  * -------------------------------------
  * A plugin doesn't call another plugin: it asks for a kind of thing to be
@@ -57,6 +65,10 @@ import * as Balloon from '../widget.js';
 import * as Workspace from './workspace.js';
 import * as Client from '../client.js';
 import * as PluginLog from '../pluginLog.js';
+import * as Seats from './seats.js';
+import * as Presence from './presence.js';
+import * as Channels from './channel.js';
+import * as NodeGraph from './nodeGraph.js';
 import type { WindowHandle, WindowOptions } from '../widget.js';
 export type { WindowHandle } from '../widget.js';
 export type { SharedValue, SharedText } from './workspace.js';
@@ -67,6 +79,8 @@ declare var htmx: any;
 export interface PluginWindow extends WindowHandle {
   state<T>(key: string, initial: T): Workspace.SharedValue<T>;
   text(key: string): Workspace.SharedText;
+  /** Give the window seats: only those seated use it, the others watch (see seats.ts). */
+  seats(opts: Seats.SeatsOptions): Seats.Seats;
 }
 
 export interface PluginUI {
@@ -77,6 +91,23 @@ export interface PluginUI {
   refresh(): void;
   /** Have a plugin that opens this kind of thing open it. False: none does. */
   open(kind: string, subject: unknown): boolean;
+  /** Who this is, as the others see them. Null: there are no logins (or it isn't known yet). */
+  me(): Presence.Peer | null;
+  /** The others who have the workspace document open now: one for each of their tabs, with where it is. */
+  people(): Presence.Peer[];
+  /** Called when someone comes, goes or moves. Returns unsubscribe. */
+  onPeople(cb: () => void): () => void;
+  /** The workspace this tab is showing. */
+  workspace(): string;
+  /** Say things to the others as they happen, kept nowhere (see channel.ts). */
+  channel(name: string): Channels.Channel;
+  /**
+   * Open another node plugin's window, as if it had been picked from the
+   * menu: `at` says where, `into` cables its output into a window's input
+   * (a game's table opening a player's hand, already plugged in). The new
+   * window's id; null if there's no such node plugin.
+   */
+  spawn(pluginName: string, opts?: { at?: { x: number; y: number }; into?: { window: string; port: string } }): string | null;
 }
 
 // ---------------------------------------------------------------------------
@@ -138,9 +169,11 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
 
     window(opts = {}) {
       const handle = Workspace.openWindow(pluginName, { ...opts, ...windowDefaults });
+      const state = <T>(key: string, initial: T) => Workspace.windowState(handle.id, key, initial);
       return Object.assign(handle, {
-        state: <T>(key: string, initial: T) => Workspace.windowState(handle.id, key, initial),
+        state,
         text: (key: string) => Workspace.windowText(handle.id, key),
+        seats: (seated: Seats.SeatsOptions) => Seats.attach({ root: handle.root, body: handle.body, state }, seated),
       });
     },
 
@@ -177,6 +210,25 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
     },
 
     open,
+
+    me: Presence.me,
+    people: Presence.peers,
+    onPeople: Presence.listen,
+    workspace: Workspace.activeWorkspace,
+    channel: Channels.channel,
+
+    spawn(name, opts = {}) {
+      const def = NodeGraph.getDef(name);
+      if (!def) return null;
+      const { inputs, output } = NodeGraph.preparePorts(name, def);
+      const ui = createPluginUI(name, opts.at ?? {});
+      let made: string | null = null;
+      const open = ui.window;
+      ui.window = o => { const win = open(o); made ??= win.id; return win; };
+      PluginLog.guard(name, () => def.run(inputs, output, ui));
+      if (made && opts.into) NodeGraph.connectCable({ fromWindowId: made, toWindowId: opts.into.window, toPortName: opts.into.port });
+      return made;
+    },
 
   };
 }
