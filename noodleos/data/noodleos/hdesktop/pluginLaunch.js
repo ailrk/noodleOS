@@ -79,7 +79,7 @@ export function desktopTools() {
             continue; // nothing of it opens a window: it has no place on Home
         // (A plugin's name, in the person's language where the catalogue has it: the built-in tools' are there.)
         const label = tr(d.label ?? plugin.name);
-        out.push({ key: `${plugin.name}/${label}`, pluginName: plugin.name, label, icon: d.icon ?? plugin.icon ?? (plugin.node ? 'bx-network-chart' : 'bx-wrench'), node: !!plugin.node && !d.run, run });
+        out.push({ key: `${plugin.name}/${label}`, pluginName: plugin.name, label, icon: d.icon ?? plugin.icon ?? (plugin.node ? 'bx-network-chart' : 'bx-wrench'), node: !!plugin.node && !d.run, group: d.group ? tr(d.group) : undefined, run });
     }
     return out;
 }

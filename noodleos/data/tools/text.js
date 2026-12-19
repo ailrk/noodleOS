@@ -25,6 +25,7 @@
     icon: 'bx-text',
     description: T('Encode and decode Base64 and URLs, tidy JSON, change case, sort lines, hash, and count words: all in your browser.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Text Toolbox'), 520, 440);
         const input = h('textarea', { class: 'tl-grow', placeholder: T('Paste or type text here'), 'aria-label': T('Text') });

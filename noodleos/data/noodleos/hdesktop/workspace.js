@@ -835,6 +835,17 @@ export function addHomeBox(name, at, members) {
     store.edit((doc, stamp) => intoBox(Doc.create(doc, 'boxes', id, { home: { workspaceId: ws }, name, position: at }, stamp), ws, members, id, stamp));
     return id;
 }
+/**
+ * A box that's there for a reason of noodleOS's (a group of tools nobody has
+ * placed yet), under an id that says which: made if it isn't there, and
+ * these put in it. Two tabs doing it at once make one box, not two.
+ */
+export function ensureHomeBox(id, name, at, members) {
+    if (!store || members.length === 0)
+        return;
+    const ws = activeWorkspaceId;
+    store.edit((doc, stamp) => intoBox(Doc.get(doc, 'boxes', id) ? doc : Doc.create(doc, 'boxes', id, { home: { workspaceId: ws }, name, position: at }, stamp), ws, members, id, stamp));
+}
 export function renameHomeBox(id, name) {
     if (!store || Doc.get(store.doc(), 'boxes', id)?.name === name)
         return;

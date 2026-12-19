@@ -636,7 +636,8 @@ a `data:` image.
 
 Home is where plugins are: one that opens a window (it has `desktop.run`, or it's a node)
 has an icon there without asking, and `desktop: false` keeps it off (a window only another
-plugin opens). Menus are for what acts on the thing clicked: a plugin is in one only where
+plugin opens). `desktop: { group: 'Games' }` starts it in a box of that name with the others
+of its group, so many tools don't fill the desktop; from there people put it where they like. Menus are for what acts on the thing clicked: a plugin is in one only where
 it says so (`contextMenu`).
 
 A plugin can also be a **node**: a window with inputs and an output that you connect to

@@ -136,7 +136,7 @@
   window.noodleos.registerPlugin({
     name: 'Diggers Table',
     description: 'Gem Diggers for two to five: dig up gems, build plans from the market with them, and let the tools you build dig for you. Twelve points ends it.',
-    desktop: { label: 'Gem Diggers', icon: 'bx-bowling-ball' },
+    desktop: { label: 'Gem Diggers', icon: 'bx-bowling-ball', group: 'Games' },
     node: {
       inputs: [{ name: 'players', accepts: ['json'], types: ['diggers.hand'] }],
       output: { produces: 'json', type: 'game.results' },

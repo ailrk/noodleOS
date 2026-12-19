@@ -16,6 +16,7 @@
     icon: 'bx-time-five',
     description: T('The time here and around the world, a stopwatch, and a timer that tells you when it is done.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Clock'), 300, 380);
         const ticking = new Set();              // what's redrawn while the window is open

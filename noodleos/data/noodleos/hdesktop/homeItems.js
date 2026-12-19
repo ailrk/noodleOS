@@ -41,6 +41,25 @@ export function onDesktop() {
         .filter(b => b.members.length > 0);
     return [...leaves.filter(l => boxOf(l) === null), ...boxes];
 }
+/**
+ * Tools that say which box they start in (`desktop.group`), and that nobody
+ * has placed yet, are put in it: a box by that name, on the right. So a
+ * noodleOS's tools and games come in two boxes, not twenty icons; once one
+ * is moved (out of the box, or the box away) it's where the person put it.
+ */
+export function groupNewTools() {
+    const placed = Workspace.getToolIcons();
+    const fresh = Plugins.desktopTools().filter(t => t.group && !placed[t.key]);
+    if (fresh.length === 0)
+        return;
+    const width = document.getElementById('home-canvas')?.clientWidth || window.innerWidth;
+    const groups = [...new Set(Plugins.desktopTools().map(t => t.group).filter((g) => !!g))];
+    for (const group of new Set(fresh.map(t => t.group))) {
+        const members = fresh.filter(t => t.group === group);
+        // (Where each stands if it's taken out again: beside the box.)
+        Workspace.ensureHomeBox(`${Workspace.activeWorkspace()}/group/${group}`, group, { x: Math.max(0, width - 140), y: 64 + groups.indexOf(group) * 130 }, members.map((t, i) => ({ ref: { kind: 'tool', key: t.key }, x: Math.max(0, width - 280 - (i % 4) * 120), y: 64 + Math.floor(i / 4) * 120 })));
+    }
+}
 /** How the workspace doc names it. */
 export function refOf(item) {
     switch (item.kind) {

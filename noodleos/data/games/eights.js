@@ -100,7 +100,7 @@
   window.noodleos.registerPlugin({
     name: 'Eights Table',
     description: 'Crazy Eights for two to six: be the first with no cards. Eights are wild, twos make the next player draw, queens skip, aces turn the direction round.',
-    desktop: { label: 'Crazy Eights', icon: 'bx-spa' },
+    desktop: { label: 'Crazy Eights', icon: 'bx-spa', group: 'Games' },
     node: {
       inputs: [{ name: 'players', accepts: ['json'], types: ['eights.hand'] }],
       output: { produces: 'json', type: 'game.results' },

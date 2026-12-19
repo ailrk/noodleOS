@@ -41,6 +41,7 @@
     icon: 'bx-calculator',
     description: T('Type a sum or press the keys: brackets, powers, percent, roots and the rest, worked out in the usual order.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Calculator'), 280, 420);
         const input = h('input', { type: 'text', class: 'tl-mono', style: 'width:100%;font-size:18px;text-align:right', placeholder: '0', 'aria-label': T('Sum'), autocomplete: 'off', spellcheck: 'false' });

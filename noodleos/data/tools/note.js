@@ -7,6 +7,7 @@
   window.noodleos.registerPlugin({
     name: 'Note',
     icon: 'bx-note',
+    desktop: { group: 'Tools' },
     description: T('A sticky note: what you write stays with the workspace, on every device. Open as many as you like.'),
     node: {
       output: { produces: 'text' },

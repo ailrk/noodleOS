@@ -29,6 +29,7 @@
     icon: 'bx-palette',
     description: T('Pick a colour and copy it as hex, RGB or HSL, with its shades and how readable text is on it.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Colour Picker'), 300, 400);
         let hsl = [14, 62, 47];

@@ -70,6 +70,8 @@ interface JsPluginDesktopDef {
   label?: string;
   /** As the plugin's `icon`, which it's used in place of. */
   icon?: string;
+  /** The box on Home it starts in, by name ("Games"): tools of one group are put in one box, until someone moves them. */
+  group?: string;
   /** `at`: where in the tool to open, when whoever asked said (e.g. a tab's name). */
   run?(ui: any, at?: unknown): void;
 }

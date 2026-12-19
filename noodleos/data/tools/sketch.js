@@ -8,6 +8,7 @@
     icon: 'bx-pencil',
     description: T('Draw with the mouse, a pen or a finger, and save the picture.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Sketch Pad'), 560, 440);
         body.style.padding = '8px'; body.style.gap = '8px';

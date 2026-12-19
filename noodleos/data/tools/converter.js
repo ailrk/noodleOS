@@ -22,6 +22,7 @@
     icon: 'bx-transfer-alt',
     description: T('Lengths, weights, temperatures, volumes, areas, speeds, data sizes and times, converted either way.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Unit Converter'), 320, 250);
         const select = (items, value) => h('select', {}, ...items.map(i => h('option', { value: i, selected: i === value }, i)));

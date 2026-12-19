@@ -20,6 +20,7 @@
     icon: 'bx-key',
     description: T('Strong passwords, made in your browser and sent nowhere.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Password Generator'), 340, 320);
         const out = h('code', { class: 'tl-grow tl-mono', style: 'font-size:15px;overflow-wrap:anywhere' });

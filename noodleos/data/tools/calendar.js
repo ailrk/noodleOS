@@ -14,6 +14,7 @@
     icon: 'bx-calendar',
     description: T('The month at a glance, with today marked. Pick a day to see how far away it is.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Calendar'), 300, 360);
         const today = new Date(); today.setHours(0, 0, 0, 0);

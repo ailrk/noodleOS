@@ -24,6 +24,7 @@
     icon: 'bx-git-compare',
     description: T('Two texts side by side, and what differs between them, line by line.'),
     desktop: {
+      group: 'Tools',
       run(ui) {
         const { win, body } = open(ui, T('Compare Texts'), 640, 520);
         const a = h('textarea', { style: 'flex:1;height:130px', placeholder: T('The first text'), 'aria-label': T('The first text') }), b = h('textarea', { style: 'flex:1;height:130px', placeholder: T('The second text'), 'aria-label': T('The second text') });

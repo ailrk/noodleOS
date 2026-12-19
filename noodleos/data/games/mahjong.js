@@ -180,7 +180,7 @@
   window.noodleos.registerPlugin({
     name: 'Mahjong Table',
     description: 'Mahjong for two to four, the plain game: draw and discard until your tiles make four sets and a pair. Pung, chow and winning on a discard are called from your hand.',
-    desktop: { label: 'Mahjong', icon: 'bx-grid' },
+    desktop: { label: 'Mahjong', icon: 'bx-grid', group: 'Games' },
     node: {
       inputs: [{ name: 'players', accepts: ['json'], types: ['mahjong.hand'] }],
       output: { produces: 'json', type: 'game.results' },
