@@ -201,6 +201,9 @@ main = hspec do
                   json s = respond . responseLBS s [("Content-Type", "application/json")] . Aeson.encode
               case pathInfo req of
                 _ | not authorized -> json status403 (object [ "success" .= False ])
+                -- (It's named in the setting, and asked for by its id.)
+                ["accounts", "acc", "queues"] -> json status200 (object [ "success" .= True, "result" .=
+                  [ object [ "queue_name" .= ("other" :: Text), "queue_id" .= ("q0" :: Text) ], object [ "queue_name" .= ("bucket-events" :: Text), "queue_id" .= ("q1" :: Text) ] ] ])
                 ["accounts", "acc", "queues", "q1", "messages", "pull"] -> do
                   messages <- atomically (stateTVar queued (, []))
                   json status200 (object [ "success" .= True, "result" .= object [ "messages" .=
@@ -213,7 +216,9 @@ main = hspec do
         testWithApplication (pure cloudflare) \port -> do
           setEnv "NOODLEOS_TEST_CF" "cf-token"
           let w' = w { env = w.env { cloudflareApi = "http://127.0.0.1:" <> T.pack (show port) } }
-          Right _ <- openWith w' [ "cloudflare_queue" .= ("acc/q1" :: Text), "cloudflare_token_env" .= ("NOODLEOS_TEST_CF" :: Text) ]
+          Left unknown <- openWith w' [ "cloudflare_queue" .= ("acc/no-such" :: Text), "cloudflare_token_env" .= ("NOODLEOS_TEST_CF" :: Text) ]
+          unknown.kind `shouldBe` "invalid_path"
+          Right _ <- openWith w' [ "cloudflare_queue" .= ("acc/bucket-events" :: Text), "cloudflare_token_env" .= ("NOODLEOS_TEST_CF" :: Text) ]
           -- As JSON, as text, as text in base64; and one of another bucket's.
           atomically $ writeTVar queued
             [ event "a/one.txt", asText (event "b/two.txt"), String (TE.decodeUtf8 (Base64.encode (LBS.toStrict (Aeson.encode (event "three.txt")))))

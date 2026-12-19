@@ -164,7 +164,7 @@ in
           target = {
             bucket = lib.mkOption { type = lib.types.str; description = "The bucket's name."; };
             eventsQueue = optional "AWS: the URL of an SQS queue the bucket's events go to.";
-            cloudflareQueue = optional "R2: the Cloudflare Queue the bucket's events go to, as <account id>/<queue id>.";
+            cloudflareQueue = optional "R2: the Cloudflare Queue the bucket's events go to: its name or id (after <account id>/ where the account isn't the one in AWS_ENDPOINT_URL).";
             cloudflareTokenEnv = optional "R2: the variable (in `environment`) with the API token for that queue; default CLOUDFLARE_API_TOKEN.";
             webhookTokenEnv = optional "MinIO, Ceph: the variable (in `environment`) with the token events sent to the target's webhook come with.";
           };

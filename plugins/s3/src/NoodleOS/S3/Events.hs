@@ -16,6 +16,7 @@ module NoodleOS.S3.Events
   , Batch(..)
   , sqs
   , cloudflare
+  , cloudflareQueue
   , eventKeys
   , foldersAbove
   ) where
@@ -40,6 +41,7 @@ import Network.HTTP.Types (statusCode)
 import Network.URI.Encode qualified as URI.Encode
 import NoodleOS.S3.Optics (set, view)
 import NoodleOS.Sidecar.Plugin (failWith)
+import System.Environment (lookupEnv)
 
 
 -- | Where a bucket's events are taken from.
@@ -80,9 +82,10 @@ sqs queue bucket = do
 
 
 -- | A Cloudflare Queue with an HTTP pull consumer, which an R2 bucket's
--- event notifications are sent to: "<account id>/<queue id>", read with an
--- API token that may pull from and acknowledge on the queue. `api` is
--- Cloudflare's ("https://api.cloudflare.com/client/v4").
+-- event notifications are sent to: "<account id>/<queue id>" (as
+-- `cloudflareQueue` gives it), read with an API token that may pull from and
+-- acknowledge on the queue. `api` is Cloudflare's
+-- ("https://api.cloudflare.com/client/v4").
 --
 -- A pull answers at once, with or without messages; so an empty one is
 -- followed by a short wait.
@@ -102,17 +105,43 @@ cloudflare manager api queue token bucket = Source
       pure ()
   }
   where
-    post :: Text -> Aeson.Value -> IO Aeson.Value
-    post what body = do
-      let (account, queueId) = fmap (T.drop 1) (T.breakOn "/" queue)
-      req  <- parseRequest (T.unpack (api <> "/accounts/" <> account <> "/queues/" <> queueId <> "/messages/" <> what))
-      resp <- httpLbs req { method = "POST", requestBody = RequestBodyLBS (Aeson.encode body)
-                          , requestHeaders = [ ("Authorization", "Bearer " <> TE.encodeUtf8 token), ("Content-Type", "application/json") ] } manager
-      case statusCode (responseStatus resp) of
-        200 -> maybe (failWith "internal" "Cloudflare answered with something that isn't JSON") pure (Aeson.decode (responseBody resp))
-        s | s `elem` [401, 403] -> failWith "denied" "Cloudflare refused the token: it must be allowed to read from the queue"
-        404 -> failWith "invalid_path" "Cloudflare knows no such queue: it's given as <account id>/<queue id>"
-        s   -> failWith "unavailable" ("Cloudflare answered " <> T.pack (show s))
+    post what = let (account, queueId) = fmap (T.drop 1) (T.breakOn "/" queue)
+                in asked manager api token "POST" ("/accounts/" <> account <> "/queues/" <> queueId <> "/messages/" <> what) . Just
+
+
+-- | Which queue a `cloudflare_queue` setting means, as "<account id>/<queue
+-- id>". It names the queue, by its name or its id, after the account's id
+-- and a slash where that isn't the one in AWS_ENDPOINT_URL (R2's address
+-- starts with it). A name is looked up: Cloudflare's API goes by ids.
+cloudflareQueue :: Manager -> Text -> Text -> Text -> IO Text
+cloudflareQueue manager api token setting = do
+  endpoint <- maybe "" T.pack <$> lookupEnv "AWS_ENDPOINT_URL"
+  let (given, named) = case T.breakOn "/" setting of
+        (queue, "")      -> (Nothing, queue)
+        (account, queue) -> (Just account, T.drop 1 queue)
+      ofEndpoint = case T.breakOn ".r2.cloudflarestorage.com" (fromMaybe endpoint (T.stripPrefix "https://" endpoint)) of
+        (account, rest) | not (T.null rest), not (T.null account) -> Just account
+        _                                                         -> Nothing
+  account <- maybe (failWith "invalid_path" "which Cloudflare account the queue is in isn't known: give cloudflare_queue as <account id>/<queue>") pure (given <|> ofEndpoint)
+  if T.length named == 32 && T.all (`elem` ("0123456789abcdef" :: String)) named then pure (account <> "/" <> named) else do
+    answer <- asked manager api token "GET" ("/accounts/" <> account <> "/queues") Nothing
+    queues <- either (failWith "internal" . ("Cloudflare's list of queues couldn't be read: " <>) . T.pack) pure
+      (Aeson.parseEither (Aeson.withObject "answer" \o -> o .: "result" >>= mapM (Aeson.withObject "queue" \q -> (,) <$> q .: "queue_name" <*> q .: "queue_id")) answer)
+    maybe (failWith "invalid_path" ("Cloudflare has no queue called " <> named <> " in that account")) (pure . ((account <> "/") <>))
+      (lookup named queues)
+
+
+-- | Ask Cloudflare's API something, as the token's holder.
+asked :: Manager -> Text -> Text -> ByteString -> Text -> Maybe Aeson.Value -> IO Aeson.Value
+asked manager api token how path body = do
+  req  <- parseRequest (T.unpack (api <> path))
+  resp <- httpLbs req { method = how, requestBody = RequestBodyLBS (maybe "" Aeson.encode body)
+                      , requestHeaders = [ ("Authorization", "Bearer " <> TE.encodeUtf8 token), ("Content-Type", "application/json") ] } manager
+  case statusCode (responseStatus resp) of
+    200 -> maybe (failWith "internal" "Cloudflare answered with something that isn't JSON") pure (Aeson.decode (responseBody resp))
+    s | s `elem` [401, 403] -> failWith "denied" "Cloudflare refused the token: it must be allowed to read the account's queues, and to pull from and acknowledge on this one"
+    404 -> failWith "invalid_path" "Cloudflare knows no such queue (or account)"
+    s   -> failWith "unavailable" ("Cloudflare answered " <> T.pack (show s))
 
 
 -- | The key an R2 event notification is about, if it's this bucket's. The

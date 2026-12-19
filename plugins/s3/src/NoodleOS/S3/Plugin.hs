@@ -83,7 +83,7 @@ manifest = object
   , "fields"   .=
       [ field "bucket"       "Bucket"       "bucket-name" True
       , field "events_queue"         "Events queue (AWS)"       "an SQS queue's URL the bucket's events go to (optional)" False
-      , field "cloudflare_queue"     "Events queue (R2)"        "a Cloudflare Queue the bucket's events go to: <account id>/<queue id> (optional)" False
+      , field "cloudflare_queue"     "Events queue (R2)"        "the Cloudflare Queue the bucket's events go to: its name or id (optional)" False
       , field "cloudflare_token_env" "Cloudflare token variable" "the environment variable with the API token for that queue (default: CLOUDFLARE_API_TOKEN)" False
       , field "webhook_token_env"    "Webhook token variable"   "the environment variable with the token events sent to the webhook come with (MinIO, Ceph; optional)" False
       ]
@@ -263,7 +263,8 @@ openTarget env host params = do
     (Nothing, Just q) -> do
       let variable = fromMaybe "CLOUDFLARE_API_TOKEN" settings.cloudflareTokenEnv
       token <- lookupEnv (T.unpack variable) >>= maybe (failWith "invalid_path" ("the Cloudflare token isn't set: " <> variable <> " (and is it among the plugin's `env`?)")) pure
-      pure (Just (Events.cloudflare env.manager env.cloudflareApi q (T.pack token) settings.bucket))
+      queue <- Events.cloudflareQueue env.manager env.cloudflareApi (T.pack token) q
+      pure (Just (Events.cloudflare env.manager env.cloudflareApi queue (T.pack token) settings.bucket))
     (Nothing, Nothing) -> pure Nothing
   webhook  <- forM settings.webhookTokenEnv \variable ->
     lookupEnv (T.unpack variable) >>= maybe (failWith "invalid_path" ("the webhook token isn't set: " <> variable <> " (and is it among the plugin's `env`?)")) (pure . T.pack)
@@ -303,7 +304,7 @@ heard host tid listings told batch = unless (null batch.keys) do
 data Settings = Settings
   { bucket             :: Text
   , eventsQueue        :: Maybe Text   -- ^ an SQS queue's URL
-  , cloudflareQueue    :: Maybe Text   -- ^ "<account id>/<queue id>"
+  , cloudflareQueue    :: Maybe Text   -- ^ the queue's name or id, after "<account id>/" where that isn't the endpoint's
   , cloudflareTokenEnv :: Maybe Text
   , webhookTokenEnv    :: Maybe Text
   }

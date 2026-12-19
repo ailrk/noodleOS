@@ -159,7 +159,7 @@ Who runs the bucket decides where its events can go, so there's a setting for ea
 | The bucket is on | Its events go to | Settings on the target |
 |---|---|---|
 | AWS | an SQS queue | `events_queue`: the queue's URL |
-| Cloudflare R2 | a Cloudflare Queue with an HTTP pull consumer | `cloudflare_queue = "<account id>/<queue id>"`, and `cloudflare_token_env`: the variable with an API token that may pull from the queue and acknowledge (default `CLOUDFLARE_API_TOKEN`) |
+| Cloudflare R2 | a Cloudflare Queue with an HTTP pull consumer | `cloudflare_queue = "<the queue's name or id>"` (after `<account id>/` if the account isn't the one in `AWS_ENDPOINT_URL`), and `cloudflare_token_env`: the variable with an API token that may read the account's queues, pull from this one and acknowledge (default `CLOUDFLARE_API_TOKEN`) |
 | MinIO, Ceph (anything that sends S3's events to an address) | noodleOS's webhook for the target | `webhook_token_env`: the variable with the token the events come with |
 
 A variable named there must be among the plugin's `env`. The webhook of a target is
