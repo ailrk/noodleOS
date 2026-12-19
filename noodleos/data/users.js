@@ -67,7 +67,7 @@
     // Do something, then show how things stand now.
     const act = async (fn) => {
       try { await fn(); await load(); editing = false; render(); }
-      catch (e) { ui.notify(e.message, 'error'); }
+      catch (e) { ui.notify(T(e.message), 'error'); }
     };
     // Their picture if they uploaded one, else their initial on a colour of their own.
     const avatar = name => {

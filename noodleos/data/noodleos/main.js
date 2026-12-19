@@ -240,7 +240,8 @@ function handleError(e) {
     const status = xhr.status;
     if (status === 401)
         return; // handled by onSessionExpired
-    let message = xhr.responseText;
+    // (What the server says went wrong is in English: said in the person's language where the catalogue has it.)
+    let message = tr(xhr.responseText);
     if (!message) {
         const statusMessages = {
             400: tr('Bad Request'), 401: tr('Unauthorized'), 402: tr('Payment required'),

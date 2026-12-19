@@ -601,13 +601,12 @@ function deleteWorkspace(id) {
     const ws = all.find(w => w.id === id);
     if (!ws || all.length <= 1)
         return;
-    const count = (n, what) => n ? `${n} ${what}${n === 1 ? '' : 's'}` : '';
-    const contents = [
-        count(Doc.visibleWindows(doc).filter(w => w.meta.workspaceId === id).length, 'window'),
-        count(Doc.live(doc, 'hLinks').filter(h => h.target.workspaceId === id).length, 'Home link'),
-    ].filter(Boolean).join(' and ');
+    const inIt = Doc.visibleWindows(doc).filter(w => w.meta.workspaceId === id).length;
+    const links = Doc.live(doc, 'hLinks').filter(h => h.target.workspaceId === id).length;
     closeWsPopup();
-    if (!confirm(`Delete workspace "${ws.name}"?${contents ? ` Its ${contents} will be removed too.` : ''} This can't be undone.`))
+    if (!confirm(inIt + links
+        ? tr('Delete workspace "{name}"? Its windows ({windows}) and Home links ({links}) will be removed too. This can\'t be undone.', { name: ws.name, windows: inIt, links })
+        : tr('Delete workspace "{name}"? This can\'t be undone.', { name: ws.name })))
         return;
     if (id === activeWorkspaceId)
         switchWorkspace(all.find(w => w.id !== id).id);
