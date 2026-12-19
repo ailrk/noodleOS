@@ -44,8 +44,8 @@ function addsOf(d) {
         const out = d.node.output ? (d.node.output.type ?? d.node.output.produces ?? 'any') : '';
         add('bx-network-chart', tr('Node: {inputs}', { inputs: (ins || tr('no inputs')) + (out ? ` → ${out}` : '') }), tr('a window you connect to other nodes with cables'));
     }
-    if (d.desktop)
-        add('bx-grid-alt', tr('Desktop: {name}', { name: d.desktop.label ?? d.name }), tr('an icon on the Home desktop'));
+    if (d.desktop !== false && (d.node || d.desktop?.run))
+        add('bx-grid-alt', tr('Desktop: {name}', { name: (d.desktop || {}).label ?? d.name }), tr('an icon on the Home desktop'));
     for (const e of d.contextMenu ?? [])
         add('bx-menu', tr('Menu: {name}', { name: e.label ?? d.name }), e.mime ? tr('on {type} files', { type: e.mime }) : tr('on an empty spot'));
     for (const e of d.toolbar ?? [])

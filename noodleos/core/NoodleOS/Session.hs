@@ -500,13 +500,13 @@ sessionIsAdmin sessionId = do
     pure (isAdmin (Env.hasNoLogin env) users s.authId)
 
 
--- | The JS plugins a page loads: the ones added, and where there are logins
--- the ones built in for that (NoodleOS.BuiltinPlugins).
+-- | The JS plugins a page loads: the ones added, and the ones built in
+-- (NoodleOS.BuiltinPlugins; some only where there are logins).
 pluginJsFiles :: NoodleOS [PluginJsFile]
 pluginJsFiles = do
   env   <- ask
   files <- Env.allPluginJsFiles env
-  pure (files <> (if Env.hasNoLogin env then [] else BuiltinPlugins.withLogins))
+  pure (files <> BuiltinPlugins.always <> (if Env.hasNoLogin env then [] else BuiltinPlugins.withLogins))
 
 
 -- | Who the session is: only someone signed in goes on.

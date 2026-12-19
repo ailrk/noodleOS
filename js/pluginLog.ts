@@ -81,6 +81,7 @@ export function checkDef(def: unknown): string | null {
   if (d.node && typeof d.node.run !== 'function') return 'node.run must be a function';
   if (d.desktop && d.desktop.run !== undefined && typeof d.desktop.run !== 'function') return 'desktop.run must be a function';
   if (d.desktop && !d.desktop.run && !d.node) return 'desktop needs run(ui), unless the plugin is a node';
+  if (d.icon !== undefined && typeof d.icon !== 'string') return 'icon must be text: a boxicons class, or a picture\'s address';
   for (const key of ['contextMenu', 'viewer', 'toolbar'] as const) {
     const entries = d[key];
     if (entries !== undefined && !Array.isArray(entries)) return `${key} must be a list`;

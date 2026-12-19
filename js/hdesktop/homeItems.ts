@@ -11,6 +11,8 @@ import * as Plugins from './pluginLaunch.js';
 import * as Editor from './editor.js';
 import Viewer from '../viewer.js';
 import { fileArt, toolArt } from '../fileArt.js';
+import * as Thumbnails from './thumbnails.js';
+import { tr } from '../i18n.js';
 
 declare var htmx: any;
 
@@ -26,13 +28,16 @@ export function onDesktop(): Item[] {
   const links: Leaf[] = Workspace.getHLinks().map(link => ({ kind: 'link', link }));
   const placed = Workspace.getToolIcons();
   const width = document.getElementById('home-canvas')?.clientWidth || window.innerWidth;
-  // Tools nobody has moved yet stand in a column at the right edge, each in
-  // the first place down it that nothing else has.
-  const column = Math.max(0, width - 140);
+  // Tools nobody has moved yet stand in columns from the right edge: each in
+  // the first place down a column that nothing else has, and the next column
+  // to the left when one is full.
+  const height = document.getElementById('home-canvas')?.clientHeight || window.innerHeight;
   const taken = Object.values(placed).filter(at => at.box === null);
   const free = () => {
-    for (let y = 64; ; y += 120) {
-      if (!taken.some(at => Math.abs(at.x - column) < 100 && Math.abs(at.y - y) < 100)) return { x: column, y, box: null };
+    for (let x = Math.max(0, width - 140); ; x -= 120) {
+      for (let y = 64; y + 110 <= height || x <= 0; y += 120) {
+        if (!taken.some(at => Math.abs(at.x - x) < 100 && Math.abs(at.y - y) < 100)) return { x: Math.max(0, x), y, box: null };
+      }
     }
   };
   const tools: Leaf[] = Plugins.desktopTools().map(tool => {
@@ -112,15 +117,57 @@ function art(item: Item, pictures: boolean): HTMLElement {
           : undefined,
       });
     }
-    case 'box': {
-      // A tile showing the first few things inside, small (see "Home boxes" in style-desktop.css).
-      const tile = document.createElement('div');
-      tile.className = 'file-art';
-      tile.dataset.art = 'box';
-      tile.append(...item.members.slice(0, 4).map(m => art(m, false)));
-      return tile;
-    }
+    case 'box': return boxArt(item.box.id, item.members);
   }
+}
+
+/** The page of each box's tile that's showing (boxes with more than a tile holds). This tab's own. */
+const boxPage = new Map<string, number>();
+
+/**
+ * A box's tile: what's inside, each as its own icon, small. Up to four stand
+ * two by two; more, three by three; more than nine are in pages, turned with
+ * the arrows under them (or the wheel). See "Home boxes" in style-desktop.css.
+ */
+function boxArt(id: string, members: Leaf[]): HTMLElement {
+  const tile = document.createElement('div');
+  tile.className = 'file-art';
+  tile.dataset.art = 'box';
+  const side = members.length > 4 ? 3 : 2, each = side * side;
+  const pages = Math.ceil(members.length / each);
+  tile.dataset.side = String(side);
+  const grid = document.createElement('div');
+  grid.className = 'box-grid';
+  tile.append(grid);
+  let dots: HTMLElement | null = null;
+  const show = (page: number) => {
+    const n = Math.max(0, Math.min(pages - 1, page));
+    boxPage.set(id, n);
+    grid.replaceChildren(...members.slice(n * each, (n + 1) * each).map(m => art(m, true)));
+    dots?.replaceChildren(...Array.from({ length: pages }, (_, i) => Object.assign(document.createElement('i'), { className: i === n ? 'is-on' : '' })));
+    Thumbnails.scan();
+  };
+  if (pages > 1) {
+    // Turning the pages is the tile's own business: it isn't a click on the box, or the start of a drag.
+    const pager = document.createElement('div');
+    pager.className = 'box-pager';
+    const turn = (by: number, label: string, icon: string) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.setAttribute('aria-label', label);
+      btn.innerHTML = `<i class="bx ${icon}"></i>`;
+      for (const kind of ['pointerdown', 'mousedown', 'dblclick'] as const) btn.addEventListener(kind, e => e.stopPropagation());
+      btn.addEventListener('click', e => { e.stopPropagation(); show(((boxPage.get(id) ?? 0) + by + pages) % pages); });
+      return btn;
+    };
+    dots = document.createElement('span');
+    dots.className = 'box-dots';
+    pager.append(turn(-1, tr('Previous page'), 'bx-chevron-left'), dots, turn(1, tr('Next page'), 'bx-chevron-right'));
+    tile.append(pager);
+    tile.addEventListener('wheel', e => { e.preventDefault(); show((boxPage.get(id) ?? 0) + (e.deltaY > 0 ? 1 : -1)); }, { passive: false });
+  }
+  show(boxPage.get(id) ?? 0);
+  return tile;
 }
 
 function titleOf(item: Item): string {
@@ -145,6 +192,10 @@ export type FileRef = Pick<HLink, 'targetId' | 'path' | 'clientPath' | 'mime' | 
 /** A link opens as its file does in storage. */
 export function openLink(lnk: FileRef): void {
   if (isFolder(lnk)) { goToSource(lnk); return; }
+
+  // A plugin that views this kind of file does, as in the file list.
+  const viewer = Plugins.viewerFor(Plugins.fileParams(lnk.targetId, lnk.clientPath, basename(lnk.path), lnk.mime));
+  if (viewer) { viewer(); return; }
 
   if (lnk.mime.startsWith('image/') || lnk.mime.startsWith('video/') || lnk.mime.startsWith('audio/')) {
     new Viewer({ path: lnk.clientPath, mime: lnk.mime, targetId: lnk.targetId }).show();

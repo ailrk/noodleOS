@@ -90,6 +90,7 @@ document.addEventListener('DOMContentLoaded', () => {
     Palette.init({ openSettings: openSettingsWindow, admin: () => i18n().admin });
     PluginScripts.register();
     ScriptEditor.register();
+    Editor.register();
     DesktopScroll.register();
     DesktopSort.register();
     document.addEventListener('click', closeDropdowns);
@@ -364,7 +365,7 @@ function updatePluginToolbarActions() {
 
 /** A file's row, as plugins are told about it. */
 function fileOf(row: HTMLElement): Plugins.FileParams {
-  return { filePath: row.dataset.path ?? '', fileName: row.dataset.name ?? '', mimeType: row.dataset.mime ?? '' };
+  return Plugins.fileParams(Client.getCurrentTargetId() ?? '', row.dataset.path ?? '', row.dataset.name ?? '', row.dataset.mime ?? '');
 }
 
 // ---------------------------------------------------------------------------

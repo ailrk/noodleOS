@@ -358,6 +358,7 @@
   // ---------------------------------------------------------------------
   window.noodleos.registerPlugin({
     name: 'Scoreboard',
+    icon: 'bx-trophy',
     description: 'Adds up the rounds of a game: cable a game table into it.',
     node: {
       inputs: [{ name: 'results', accepts: ['json'] }],

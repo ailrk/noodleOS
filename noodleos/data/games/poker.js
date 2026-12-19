@@ -147,7 +147,7 @@
   window.noodleos.registerPlugin({
     name: 'Poker Table',
     description: "Texas Hold'em for two to eight: the board, the pot and whose turn it is. Each player's cards are in their own hand window.",
-    desktop: { label: 'Poker', icon: 'bx-diamond' },
+    desktop: { label: 'Poker', icon: 'bx-heart' },
     node: {
       inputs: [{ name: 'players', accepts: ['json'], types: ['poker.hand'] }],
       output: { produces: 'json', type: 'game.results' },
@@ -203,6 +203,7 @@
   // ---------------------------------------------------------------------
   window.noodleos.registerPlugin({
     name: 'Poker Hand',
+    desktop: false,          // opened by its table, plugged in
     description: 'A poker player\'s two cards and chips: only whoever sits at it sees them. Cable it into a Poker Table.',
     node: {
       output: { produces: 'json', type: 'poker.hand' },

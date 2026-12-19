@@ -8,6 +8,7 @@ import * as Workspace from './workspace.js';
 import Viewer from '../viewer.js';
 import * as Plugins from './pluginLaunch.js';
 import * as Editor from './editor.js';
+import { iconEl } from '../fileArt.js';
 function openViewer(path, mime) {
     const targetId = Client.getCurrentTargetId();
     if (targetId)
@@ -165,7 +166,7 @@ function buildMenu1(item, readOnly) {
         del.classList.add('urgent');
         menu.appendChild(del);
     }
-    const plugins = pluginItems({ filePath: path, fileName: item.dataset.name ?? '', mimeType: item.dataset.mime ?? '' });
+    const plugins = pluginItems(Plugins.fileParams(getActiveTargetId() ?? '', path, item.dataset.name ?? '', item.dataset.mime ?? ''));
     if (plugins.length > 0) {
         menu.appendChild(document.createElement('hr'));
         for (const el of plugins)
@@ -282,13 +283,8 @@ function buildMenuSidebar(tab) {
 /** Menu items for the plugin entries of a file, or of an empty spot (null). */
 function pluginItems(file) {
     const items = [];
-    let prev = null;
-    for (const e of Plugins.menuEntries(file)) {
-        if (prev && !prev.isNode && e.isNode)
-            items.push(document.createElement('hr'));
+    for (const e of Plugins.menuEntries(file))
         items.push(makeClickItem(e.label, e.icon, e.run));
-        prev = e;
-    }
     return items;
 }
 /** The toolbar's "New": what an empty spot's menu offers, under the button. */
@@ -320,7 +316,7 @@ export function makeItem(label, icon, attrs) {
 export function makeClickItem(label, icon, onClick) {
     const el = document.createElement('div');
     el.className = 'dropdown-item';
-    el.innerHTML = `<i class="bx ${icon}"></i><span>${label}</span>`;
+    el.append(iconEl(icon), Object.assign(document.createElement('span'), { textContent: label }));
     el.addEventListener('click', () => {
         document.getElementById('contextmenu')?.dispatchEvent(new Event('Close'));
         const table = document.getElementById('table');

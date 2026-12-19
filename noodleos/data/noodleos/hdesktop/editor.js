@@ -12,12 +12,19 @@
  * window in another tab, or the same window after a reload, already has the
  * text in the workspace doc; reading it again there would insert it twice.
  */
-import { createPluginUI } from './pluginUI.js';
+import { createPluginUI, registerOpener } from './pluginUI.js';
 import { i18n } from '../i18n.js';
 import * as Balloon from '../widget.js';
 export const EDITOR_PLUGIN = '__editor__';
 /** Larger files are left to download: the whole text is re-read on every keystroke. */
 const MAX_BYTES = 1024 * 1024;
+/**
+ * What a viewer asks for to have a file edited as text (`ui.open('edit-file',
+ * { targetId, path, name })`, see pluginUI.ts): this editor, unless a plugin's.
+ */
+export function register() {
+    registerOpener(EDITOR_PLUGIN, 'edit-file', EDITOR_PLUGIN, (file) => open(file));
+}
 /** Open a file in a new editor window. */
 export function open(file) {
     run(createPluginUI(EDITOR_PLUGIN).window({ title: file.name, width: 720, height: 520 }), file);

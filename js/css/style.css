@@ -2328,6 +2328,14 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 /* Desktop tools: a rounded app tile */
+/* An icon that's a picture (a plugin's own): the tile is the picture; small, it stands where a glyph would */
+.file-art[data-art="app"] img.icon-picture {
+  width: calc(var(--u) * 56);
+  height: calc(var(--u) * 56);
+  border-radius: calc(var(--u) * 15);
+  object-fit: cover;
+}
+img.icon-picture { width: 1.1em; height: 1.1em; border-radius: 22%; object-fit: cover; vertical-align: -0.15em; flex: none; }
 .file-art[data-art="app"] i {
   display: grid;
   place-items: center;

@@ -8,6 +8,8 @@ build-type:               Simple
 extra-source-files:       data/users.js
                           data/chat.js
                           data/games/*.js
+                          data/tools/*.js
+                          data/viewers.js
                           data/messages/*.json
 data-files:               data/**/*.css
                           data/**/*.js

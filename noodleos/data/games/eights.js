@@ -151,6 +151,7 @@
   // ---------------------------------------------------------------------
   window.noodleos.registerPlugin({
     name: 'Eights Hand',
+    desktop: false,          // opened by its table, plugged in
     description: "A Crazy Eights player's cards: only whoever sits at it sees them. Cable it into an Eights Table.",
     node: {
       output: { produces: 'json', type: 'eights.hand' },

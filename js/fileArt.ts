@@ -61,13 +61,34 @@ export function fileArt(f: ArtSubject): HTMLElement {
   return art;
 }
 
-/** A desktop tool's app tile; `icon` is a boxicons class, e.g. "bx-wrench". */
+/** Is this icon a picture (an address or a `data:` image), not the name of a boxicon ("bx-wrench")? */
+export function isPicture(icon: string): boolean {
+  return /^(https?:|data:image\/|\/|\.\/)/.test(icon);
+}
+
+/**
+ * A plugin's icon, small, as menus and lists show it: a boxicon by its class
+ * ("bx-wrench"), or a picture by its address (a URL, or a `data:` image).
+ */
+export function iconEl(icon: string): HTMLElement {
+  if (!isPicture(icon)) {
+    const i = document.createElement('i');
+    i.className = `bx ${icon.replace(/[^\w -]/g, '')}`;
+    return i;
+  }
+  const img = document.createElement('img');
+  img.className = 'icon-picture';
+  img.src = icon;
+  img.alt = '';
+  img.draggable = false;
+  return img;
+}
+
+/** A desktop tool's app tile; `icon` as for `iconEl`. A picture is the tile itself. */
 export function toolArt(icon: string): HTMLElement {
   const art = document.createElement('div');
   art.className = 'file-art';
   art.dataset.art = 'app';
-  const i = document.createElement('i');
-  i.className = `bx ${icon}`;
-  art.append(i);
+  art.append(iconEl(icon));
   return art;
 }

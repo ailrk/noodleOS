@@ -8,6 +8,7 @@
  * files are. Enter opens what's chosen; for a file, Ctrl+Enter goes to the
  * folder it's in instead.
  */
+import { iconEl } from '../fileArt.js';
 import { tr } from '../i18n.js';
 import * as Client from '../client.js';
 import * as HomeItems from './homeItems.js';
@@ -204,8 +205,7 @@ function draw() {
         const row = document.createElement('div');
         row.className = 'palette-item';
         row.dataset.n = String(n);
-        const icon = document.createElement('i');
-        icon.className = `bx ${item.icon}`;
+        const icon = iconEl(item.icon);
         const label = document.createElement('span');
         label.className = 'palette-label';
         label.textContent = item.label;

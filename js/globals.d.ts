@@ -1,8 +1,15 @@
 interface JsPluginEntry {
+  /** The files it's for: those whose type starts with this ("image/"). "" with `ext`: by their ending alone. */
   mime: string;
+  /** Also (or instead) the files with one of these endings, lower case, no dot: ['docx', 'csv']. */
+  ext?: string[];
   label?: string;
-  /** What the entry does: this function, or else opening `url`. */
-  script?: (params: { filePath: string; fileName: string; mimeType: string }, ui: any) => void;
+  /**
+   * What the entry does: this function, or else opening `url`. `params.url`
+   * is where the file's bytes are (`fetch(params.url)`), in whichever storage
+   * it's in (`targetId`).
+   */
+  script?: (params: { filePath: string; fileName: string; mimeType: string; targetId: string; url: string }, ui: any) => void;
   /** Opened in a new tab, with {file_path}, {file_name}, {mime_type}, {download_url} and {share_url} filled in. */
   url?: string;
 }
@@ -25,12 +32,19 @@ interface JsPluginDef {
   name: string;
   /** What it is, shown in Settings → Plugins. */
   description?: string;
+  /** Its icon, wherever it's shown: a boxicons class ("bx-calculator"), or a picture's address (a URL, or a `data:` image). */
+  icon?: string;
   contextMenu?: JsPluginEntry[];
   viewer?: JsPluginEntry[];
   toolbar?: JsPluginEntry[];
   node?: JsPluginNodeDef;
-  /** A desktop tool: an icon on the Home desktop. Clicking it calls run, or for a node plugin, opens the node. */
-  desktop?: JsPluginDesktopDef;
+  /**
+   * Its icon on the Home desktop. A plugin that opens a window (a node, or
+   * one with `desktop.run`) has one without asking; `desktop` says what it's
+   * called there and what a click does, and `false` keeps it off Home (a
+   * window only another plugin opens, like a game's hands).
+   */
+  desktop?: JsPluginDesktopDef | false;
   /** Kinds of things it can open when something asks (`ui.open(kind, subject)`): see pluginUI.ts. */
   opens?: JsPluginOpener[];
   /** A part of the desktop that's there all the time, not in a window: see hdesktop/ambient.ts. */
@@ -54,7 +68,8 @@ interface JsPluginOpener {
 
 interface JsPluginDesktopDef {
   label?: string;
-  icon?: string;   // boxicons class, e.g. "bx-wrench"
+  /** As the plugin's `icon`, which it's used in place of. */
+  icon?: string;
   /** `at`: where in the tool to open, when whoever asked said (e.g. a tab's name). */
   run?(ui: any, at?: unknown): void;
 }

@@ -229,6 +229,7 @@
   // ---------------------------------------------------------------------
   window.noodleos.registerPlugin({
     name: 'Mahjong Hand',
+    desktop: false,          // opened by its table, plugged in
     description: "A mahjong player's tiles: only whoever sits at it sees them. Cable it into a Mahjong Table.",
     node: {
       output: { produces: 'json', type: 'mahjong.hand' },

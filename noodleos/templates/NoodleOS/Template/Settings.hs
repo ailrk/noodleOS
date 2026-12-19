@@ -129,7 +129,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
           pluginGroup (tr "Built in") do
             builtinPlugins
             -- The JavaScript that comes with noodleOS: a plugin file like the config's, where it's loaded.
-            div_ [class_ "plugin-rows", data_ "plugin-files" (txt_intercalate "\n" (map (.file) BuiltinPlugins.withLogins))] mempty
+            div_ [class_ "plugin-rows", data_ "plugin-files" (txt_intercalate "\n" (map (.file) (BuiltinPlugins.always <> BuiltinPlugins.withLogins)))] mempty
           p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] (say_ "No plugin matches.")
           -- Which editor "Edit" opens, when there's a choice (js/hdesktop/pluginList.ts knows the editors there are).
           div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty

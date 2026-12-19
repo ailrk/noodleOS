@@ -13,7 +13,7 @@
  * text in the workspace doc; reading it again there would insert it twice.
  */
 
-import { createPluginUI } from './pluginUI.js';
+import { createPluginUI, registerOpener } from './pluginUI.js';
 import type { PluginWindow, SharedText, SharedValue } from './pluginUI.js';
 import type { WindowOptions } from '../widget.js';
 import { i18n } from '../i18n.js';
@@ -30,6 +30,14 @@ export interface EditorFile {
 
 /** Larger files are left to download: the whole text is re-read on every keystroke. */
 const MAX_BYTES = 1024 * 1024;
+
+/**
+ * What a viewer asks for to have a file edited as text (`ui.open('edit-file',
+ * { targetId, path, name })`, see pluginUI.ts): this editor, unless a plugin's.
+ */
+export function register(): void {
+  registerOpener(EDITOR_PLUGIN, 'edit-file', EDITOR_PLUGIN, (file: EditorFile) => open(file));
+}
 
 /** Open a file in a new editor window. */
 export function open(file: EditorFile): void {

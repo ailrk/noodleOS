@@ -8,9 +8,12 @@
  *     in the toolbar while one is selected
  *   - a viewer entry: what opening a matching file does, instead of ours
  *   - a space entry (mime = ""): in the menu of an empty spot; it isn't about
- *     any file. Node plugins are always space entries.
- *   - a desktop tool: an icon on the Home desktop. It has one instance: a
- *     click focuses the tool's open window if there is one.
+ *     any file.
+ *   - a desktop tool: an icon on the Home desktop. That's where a plugin
+ *     that opens a window is, unless it says otherwise (`desktop: false`):
+ *     menus are for what acts on the thing clicked. A tool that isn't a node
+ *     has one instance: a click focuses its open window if there is one.
+ *     A node opens another each time (several are cabled together).
  */
 import { tr } from '../i18n.js';
 import * as Client from '../client.js';
@@ -18,7 +21,16 @@ import * as Workspace from './workspace.js';
 import { createPluginUI } from './pluginUI.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as PluginLog from '../pluginLog.js';
-const NO_FILE = { filePath: '', fileName: '', mimeType: '' };
+const NO_FILE = { filePath: '', fileName: '', mimeType: '', targetId: '', url: '' };
+/** A file in a storage, as entries are given it. */
+export function fileParams(targetId, filePath, fileName, mimeType) {
+    return { filePath, fileName, mimeType, targetId, url: `/serve?file=${encodeURIComponent(filePath)}&target=${encodeURIComponent(targetId)}` };
+}
+/** Is an entry for this file? By its type's start, or by its name's ending. */
+function isFor(e, file) {
+    const ending = file.fileName.includes('.') ? file.fileName.split('.').pop().toLowerCase() : '';
+    return (e.mime !== '' && file.mimeType.startsWith(e.mime)) || (e.ext ?? []).includes(ending);
+}
 export function jsPlugins() {
     return window.noodleos?._jsPlugins ?? [];
 }
@@ -27,19 +39,13 @@ export function jsPlugins() {
  * with an empty mime belongs to empty spots only.
  */
 export function menuEntries(file) {
-    const matches = (mime) => file ? mime !== '' && file.mimeType.startsWith(mime) : mime === '';
+    const matches = (e) => file ? isFor(e, file) : e.mime === '' && !e.ext;
     const params = file ?? NO_FILE;
     const out = [];
     for (const plugin of jsPlugins()) {
         for (const e of plugin.contextMenu ?? []) {
-            if (matches(e.mime))
-                out.push({ label: e.label ?? plugin.name, icon: 'bx-link-external', isNode: false, run: () => runJsEntry(plugin.name, e, params) });
-        }
-    }
-    if (!file) {
-        for (const plugin of jsPlugins()) {
-            if (plugin.node)
-                out.push({ label: plugin.name, icon: 'bx-network-chart', isNode: true, run: () => runNode(plugin.name) });
+            if (matches(e))
+                out.push({ label: e.label ?? plugin.name, icon: plugin.icon ?? 'bx-link-external', run: () => runJsEntry(plugin.name, e, params) });
         }
     }
     return out;
@@ -47,13 +53,13 @@ export function menuEntries(file) {
 /** The toolbar buttons for the selected file. */
 export function toolbarEntries(file) {
     return jsPlugins().flatMap(plugin => (plugin.toolbar ?? [])
-        .filter(e => file.mimeType.startsWith(e.mime))
-        .map(e => ({ label: e.label ?? plugin.name, icon: 'bx-link-external', isNode: false, run: () => runJsEntry(plugin.name, e, file) })));
+        .filter(e => isFor(e, file))
+        .map(e => ({ label: e.label ?? plugin.name, icon: plugin.icon ?? 'bx-link-external', run: () => runJsEntry(plugin.name, e, file) })));
 }
 /** What opens this file, if a plugin says it does (the first one that does). */
 export function viewerFor(file) {
     for (const plugin of jsPlugins()) {
-        const e = (plugin.viewer ?? []).find(v => v.mime !== '' && file.mimeType.startsWith(v.mime));
+        const e = (plugin.viewer ?? []).find(v => isFor(v, file));
         if (e)
             return () => runJsEntry(plugin.name, e, file);
     }
@@ -63,16 +69,16 @@ export function viewerFor(file) {
 export function desktopTools() {
     const out = [];
     for (const plugin of jsPlugins()) {
-        const d = plugin.desktop;
-        if (!d)
+        if (plugin.desktop === false)
             continue;
+        const d = plugin.desktop ?? {};
         const run = d.run ? (at) => { PluginLog.guard(plugin.name, () => d.run(createPluginUI(plugin.name), at)); }
             : plugin.node ? () => runNode(plugin.name)
                 : null;
         if (!run)
-            continue; // reported when it registered (PluginLog.checkDef)
+            continue; // nothing of it opens a window: it has no place on Home
         const label = d.label ?? plugin.name;
-        out.push({ key: `${plugin.name}/${label}`, pluginName: plugin.name, label, icon: d.icon ?? 'bx-wrench', run });
+        out.push({ key: `${plugin.name}/${label}`, pluginName: plugin.name, label, icon: d.icon ?? plugin.icon ?? (plugin.node ? 'bx-network-chart' : 'bx-wrench'), node: !!plugin.node && !d.run, run });
     }
     return out;
 }
@@ -82,7 +88,7 @@ export function desktopTools() {
  * or, if its window is open already, that window's `onLaunch(at)`.
  */
 export function launchTool(tool, at) {
-    const open = Workspace.findPluginWindow(tool.pluginName);
+    const open = tool.node ? null : Workspace.findPluginWindow(tool.pluginName);
     if (!open) {
         tool.run(at);
         return;

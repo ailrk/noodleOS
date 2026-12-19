@@ -136,7 +136,7 @@
   window.noodleos.registerPlugin({
     name: 'Diggers Table',
     description: 'Gem Diggers for two to five: dig up gems, build plans from the market with them, and let the tools you build dig for you. Twelve points ends it.',
-    desktop: { label: 'Gem Diggers', icon: 'bx-diamond' },
+    desktop: { label: 'Gem Diggers', icon: 'bx-bowling-ball' },
     node: {
       inputs: [{ name: 'players', accepts: ['json'], types: ['diggers.hand'] }],
       output: { produces: 'json', type: 'game.results' },
@@ -184,6 +184,7 @@
   // ---------------------------------------------------------------------
   window.noodleos.registerPlugin({
     name: 'Diggers Hand',
+    desktop: false,          // opened by its table, plugged in
     description: "A Gem Diggers player's gems and tools: only whoever sits at it sees which gems. Cable it into a Diggers Table.",
     node: {
       output: { produces: 'json', type: 'diggers.hand' },
