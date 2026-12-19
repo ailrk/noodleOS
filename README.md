@@ -675,6 +675,10 @@ The `ui` object gives a plugin:
 | `ui.selectedFiles()` | Paths of the selected files |
 | `ui.refresh()` | Reload the file list |
 | `ui.open(kind, subject)` | Have a plugin that opens this kind of thing open it (false if none does) |
+| `win.seats({ count, labels, conceal })` | Seats: only those seated use the window, the others watch (see below) |
+| `ui.me()`, `ui.people()`, `ui.onPeople(cb)` | Who this is, and the others in the workspace now (one for each of their tabs, with where it is) |
+| `ui.channel(name)` | Things said to the others as they happen, kept nowhere: `send(body, { to })`, `on(cb)` |
+| `ui.spawn(plugin, { at, into })` | Open another node plugin's window, optionally cabled into one of this window's inputs |
 
 A plugin doesn't call another plugin: it asks for a kind of thing to be opened, and a
 plugin that says it opens that kind does it. Neither knows the other, so either can be
@@ -706,6 +710,55 @@ text.subscribe((value, moveIndex) => {
   textarea.setSelectionRange(start, end);
 });
 ```
+
+A window everyone sees is everyone's to click in. One that only some should use (a
+game's players) has **seats**: the first to sit have it, and everyone else watches, without
+being able to click or type in it. The seats show in the titlebar, where a free one is
+taken with a click; one whose holder has left the room can be taken over.
+
+```js
+const seats = win.seats({ count: 2, labels: ['White', 'Black'] });
+seats.mine();              // my seat, or -1: I'm watching
+seats.subscribe(() => …);  // someone sat down or got up
+```
+
+With `conceal`, those not seated see something else than what's in the window: `true` for
+a plain cover, or a function that draws it (`conceal: (cover, sitters) => { … }`), like the
+back of a hand of cards. This is about what's shown: the window's state is in the
+workspace like any other, on every device that has it.
+
+A plugin can also be **ambient**: a part of the desktop that's there all the time, not a
+window someone opens. It starts with the desktop and runs until it's switched off in
+Settings → Plugins (each browser's own choice).
+
+```js
+window.noodleos.registerPlugin({
+  name: 'Clock',
+  ambient: {
+    run(ui) {
+      const layer = ui.layer();                 // an element over the desktop to draw in
+      ui.hotkey('Alt+T', () => { /* … */ });    // a key, anywhere on the page
+      ui.taskbarButton({ icon: 'bx-time', label: 'Clock', run: () => { /* … */ } });
+      return () => { /* when it's switched off */ };
+    },
+  },
+});
+```
+
+Chat bubbles, which come with noodleOS, are one: Ctrl+Enter opens a line to type in, and
+what's said pops up beside whoever said it for everyone showing that workspace. Picking
+people first makes it a whisper, which the server sends to them alone.
+
+### Board games
+
+noodleOS comes with a few board games made from the above: Poker, Crazy Eights, Mahjong
+and Gem Diggers, each with an icon on Home. A game is a table everyone sees and a hand for
+each player ("Add a player" on the table opens one, cabled in). A hand has one seat, and
+shows its back to everyone else. A table's output can be cabled into the Scoreboard.
+
+What they share is there for other games too, as `window.noodleos.games` (see
+`noodleos/data/games/kit.js`): pixel art by name that can be swapped and animated
+(`art.define('card.back', …)`), cards, and the two sides of a game (`table`, `hand`).
 
 If a plugin fails to load or throws, noodleOS shows the error instead of failing silently. Settings → Debug lists the
 problems, and for an admin also the programs the server runs (backend and auth plugins):
