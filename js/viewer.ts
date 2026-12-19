@@ -1,5 +1,6 @@
 import { tr } from './i18n.js';
 import * as Client from './client.js';
+import { createPlayer, Player } from './mediaPlayer.js';
 const NAMESPACE = 'viewer';
 
 const TEMPLATE = (
@@ -109,6 +110,8 @@ class Viewer {
   playing: boolean = false;
   playInterval: number = 3000;
   private playTimer?: number;
+  /** The player of the video or audio being shown, if that's what it is. */
+  private player?: Player;
   private footerHideTimer?: number;
   private readonly onViewerMouseMove = () => {
     this.viewer.classList.remove('footer-hidden');
@@ -165,6 +168,9 @@ class Viewer {
 
     let content: HTMLElement = document.createElement('div');
     content.innerHTML = tr('No content');
+    // What was playing stops, and lets go of its file.
+    this.player?.destroy();
+    this.player = undefined;
 
     this.info.textContent = '';
 
@@ -177,28 +183,16 @@ class Viewer {
       });
       content = img;
 
-    } else if (mime.startsWith('video')) {
-      const video = document.createElement('video');
-      const source = document.createElement('source');
-      video.setAttribute('controls', '');
-      video.setAttribute('autoplay', '');
-      video.setAttribute('loop', '');
-      video.setAttribute('muted', '');
-      video.setAttribute('playsinline', '');
-      video.setAttribute('webkit-playsinline', '');
-      source.src = url;
-      source.type = mime;
-      video.appendChild(source);
-      content = video;
-
-    } else if (mime.startsWith('audio')) {
-      const audio = document.createElement('audio');
-      const source = document.createElement('source');
-      audio.setAttribute('controls', '');
-      source.src = url;
-      source.type = mime;
-      audio.appendChild(source);
-      content = audio;
+    } else if (mime.startsWith('video') || mime.startsWith('audio')) {
+      // Our own player (mediaPlayer.ts). In a slideshow, what ends moves on to the next.
+      this.player = createPlayer({
+        kind: mime.startsWith('video') ? 'video' : 'audio', url, mime,
+        title: decodeURIComponent(this.location.path).split('/').pop() ?? '',
+        key: `${this.location.targetId}/${this.location.path}`,
+        autoplay: true,
+        onEnded: () => { if (this.playing) this.advance(); },
+      });
+      content = this.player.el;
     }
 
     this.canvas.innerHTML = '';
@@ -422,7 +416,12 @@ class Viewer {
   }
 
   private _handleKey(e: KeyboardEvent) {
+    // A video or a song has the keys first (space plays, the arrows seek):
+    // the files before and after it are Shift with an arrow, or Page Up and Down.
+    if (this.player?.handleKey(e)) return;
     switch (e.key) {
+      case 'PageUp':      this.prev();               break;
+      case 'PageDown':    this.next();               break;
       case 'ArrowLeft':   this.prev();               break;
       case 'ArrowRight':  this.next();               break;
       case 'Escape':      this.hide();               break;
@@ -490,6 +489,8 @@ class Viewer {
   hide() {
     if (document.fullscreenElement) document.exitFullscreen();
     this.pause();
+    this.player?.destroy();
+    this.player = undefined;
     this.stopFooterAutoHide();
     this.rotation = 0;
     this.state = 'hiding';
