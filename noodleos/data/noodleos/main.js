@@ -408,6 +408,11 @@ function acceptPlugin(def) {
     return true;
 }
 let homeRefresh = 0;
+/** Plugins were registered (the page's own, or ones that came while it was up, installed just now): Home shows their icons. */
+function pluginsCame() {
+    clearTimeout(homeRefresh);
+    homeRefresh = window.setTimeout(() => Home.refresh(), 50);
+}
 function patchRegisterPlugin() {
     const fh = window.noodleos;
     if (!fh)
@@ -421,10 +426,9 @@ function patchRegisterPlugin() {
         if (!acceptPlugin(def))
             return;
         fh._jsPlugins.push(def);
-        // One that came while the page was up (installed just now): Home shows its icon at once.
-        clearTimeout(homeRefresh);
-        homeRefresh = window.setTimeout(() => Home.refresh(), 50);
+        pluginsCame();
     };
+    pluginsCame();
 }
 // ---------------------------------------------------------------------------
 // ---------------------------------------------------------------------------

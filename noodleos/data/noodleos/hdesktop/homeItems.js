@@ -44,6 +44,13 @@ function freeSpot(taken) {
         }
     }
 }
+/** Places on the desktop for `n` things to stand in, where there's room now: for what comes out of a box. */
+export function roomFor(n) {
+    const taken = [
+        ...Object.values(Workspace.getToolIcons()).filter(at => at.box === null), ...Workspace.getHomeBoxes(), ...Workspace.getHLinks().filter(l => l.box === null)
+    ];
+    return Array.from({ length: n }, () => { const at = freeSpot(taken); taken.push(at); return at; });
+}
 /**
  * Give the tools nobody has placed yet (a plugin just added, a noodleOS
  * just set up) a place to keep, so the others don't shift when one comes.
@@ -63,8 +70,9 @@ export function settleNewTools() {
     const spot = () => { const at = freeSpot(taken); taken.push(at); return at; };
     for (const group of new Set(fresh.map(t => t.group).filter((g) => !!g))) {
         const id = `${Workspace.activeWorkspace()}/group/${group}`;
-        // (Where each stands if it's taken out again is found then: here it only needs a place to be written with.)
-        Workspace.ensureHomeBox(id, group, Workspace.getHomeBoxes().find(b => b.id === id) ?? spot(), fresh.filter(t => t.group === group).map(t => ({ ref: { kind: 'tool', key: t.key }, ...spot() })));
+        const at = Workspace.getHomeBoxes().find(b => b.id === id) ?? spot();
+        // (What's in a box takes no room on the desktop: each is written as standing where its box does.)
+        Workspace.ensureHomeBox(id, group, at, fresh.filter(t => t.group === group).map(t => ({ ref: { kind: 'tool', key: t.key }, x: at.x, y: at.y })));
     }
     Workspace.placeHomeItems(fresh.filter(t => !t.group).map(t => ({ ref: { kind: 'tool', key: t.key }, ...spot() })));
 }

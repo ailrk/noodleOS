@@ -1286,7 +1286,7 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
 .hlink-icon:hover .box-pager button, .box-pager button:focus-visible { opacity: 0.75; }
 .box-pager button:hover { opacity: 1; background: color-mix(in srgb, var(--frontground) 14%, transparent); }
 .box-dots { display: flex; gap: calc(var(--u) * 2.5); }
-.box-dots i { width: calc(var(--u) * 3); height: calc(var(--u) * 3); border-radius: 50%; background: var(--frontground); opacity: 0.25; transition: opacity var(--fast) var(--ease), scale var(--fast) var(--ease); }
+.box-dots i { display: block; flex: none; width: calc(var(--u) * 3); height: calc(var(--u) * 3); border-radius: 50%; background: var(--frontground); opacity: 0.25; transition: opacity var(--fast) var(--ease), scale var(--fast) var(--ease); }
 .box-dots i.is-on { opacity: 0.8; scale: 1.25; }
 .has-wallpaper .file-art[data-art="box"] { background: rgba(255, 255, 255, 0.28); backdrop-filter: blur(10px); border-color: rgba(255, 255, 255, 0.3); }
 

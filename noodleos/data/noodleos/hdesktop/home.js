@@ -382,13 +382,13 @@ function attachMemberDrag(el, panel, box, member) {
     el.addEventListener('pointerup', e => end(e, true));
     el.addEventListener('pointercancel', e => end(e, false));
 }
-/** Out of the box, onto the desktop: where it was dropped, or (no point given) where it stood before. */
+/** Out of the box, onto the desktop: where it was dropped, or (no point given) where there's room. */
 function takeOut(box, member, clientX, clientY) {
     const origin = canvasEl.getBoundingClientRect();
     // Dropped: the icon's middle under the pointer (an icon is 108px wide; see .hlink-icon).
     const at = clientX !== undefined && clientY !== undefined
         ? { x: Math.max(0, clientX - origin.left - 54), y: Math.max(0, clientY - origin.top - 40) }
-        : Items.placeOf(member);
+        : Items.roomFor(1)[0];
     Workspace.boxHomeItems([{ ref: Items.refOf(member), ...at }], null);
     // The last one out: an empty box is no box.
     if (box.members.length === 1)
@@ -420,6 +420,9 @@ function showIconMenu(item, clientX, clientY) {
     else if (item.kind === 'box') {
         menu.appendChild(makeClickItem(tr('Open'), 'bx-folder-open', () => open(item)));
         menu.appendChild(makeClickItem(tr('Take everything out'), 'bx-export', () => {
+            // Each where there's room: not one on another, where the box was.
+            const room = Items.roomFor(item.members.length);
+            Workspace.boxHomeItems(item.members.map((m, i) => ({ ref: Items.refOf(m), ...room[i] })), null);
             Workspace.removeHomeBox(item.box.id);
             render();
         }));

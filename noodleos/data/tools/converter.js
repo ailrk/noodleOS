@@ -11,7 +11,7 @@
     Area: { 'm²': 1, 'km²': 1e6, 'cm²': 1e-4, hectare: 1e4, acre: 4046.8564224, 'ft²': 0.09290304, 'mile²': 2589988.110336 },
     Speed: { 'm/s': 1, 'km/h': 1 / 3.6, mph: 0.44704, knot: 1852 / 3600 },
     Data: { B: 1, KB: 1e3, MB: 1e6, GB: 1e9, TB: 1e12, KiB: 1024, MiB: 1024 ** 2, GiB: 1024 ** 3, TiB: 1024 ** 4, bit: 0.125 },
-    Time: { s: 1, ms: 0.001, min: 60, h: 3600, day: 86400, week: 604800, year: 31557600 },
+    Duration: { s: 1, ms: 0.001, min: 60, h: 3600, day: 86400, week: 604800, year: 31557600 },
   };
   const toCelsius = { '°C': v => v, '°F': v => (v - 32) * 5 / 9, K: v => v - 273.15 }, fromCelsius = { '°C': v => v, '°F': v => v * 9 / 5 + 32, K: v => v + 273.15 };
   const convert = (kind, v, from, to) => kind === 'Temperature' ? fromCelsius[to](toCelsius[from](v)) : v * KINDS[kind][from] / KINDS[kind][to];

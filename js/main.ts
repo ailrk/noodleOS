@@ -428,6 +428,12 @@ function acceptPlugin(def: JsPluginDef): boolean {
 
 let homeRefresh = 0;
 
+/** Plugins were registered (the page's own, or ones that came while it was up, installed just now): Home shows their icons. */
+function pluginsCame(): void {
+  clearTimeout(homeRefresh);
+  homeRefresh = window.setTimeout(() => Home.refresh(), 50);
+}
+
 function patchRegisterPlugin(): void {
   const fh = window.noodleos;
   if (!fh) return;
@@ -438,10 +444,9 @@ function patchRegisterPlugin(): void {
     if (def && typeof def === 'object') def._file = fh._currentPluginFile ?? undefined;
     if (!acceptPlugin(def)) return;
     fh._jsPlugins.push(def);
-    // One that came while the page was up (installed just now): Home shows its icon at once.
-    clearTimeout(homeRefresh);
-    homeRefresh = window.setTimeout(() => Home.refresh(), 50);
+    pluginsCame();
   };
+  pluginsCame();
 }
 
 
