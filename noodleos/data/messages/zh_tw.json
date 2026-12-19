@@ -179,6 +179,8 @@
   "Pasting": "正在貼上",
   "Payment required": "需要付款",
   "People": "成員",
+  "People ({n})": "成員（{n}）",
+  "People ({n}, {online} signed in)": "成員（{n}，{online} 人在線上）",
   "People and rooms": "成員和房間",
   "Play": "播放",
   "Plugin details": "外掛詳細資訊",

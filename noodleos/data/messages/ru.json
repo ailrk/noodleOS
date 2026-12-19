@@ -179,6 +179,8 @@
   "Pasting": "Вставка",
   "Payment required": "Требуется оплата",
   "People": "Люди",
+  "People ({n})": "Люди ({n})",
+  "People ({n}, {online} signed in)": "Люди ({n}, в сети: {online})",
   "People and rooms": "Люди и комнаты",
   "Play": "Воспроизвести",
   "Plugin details": "Сведения о плагине",

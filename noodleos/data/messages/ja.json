@@ -179,6 +179,8 @@
   "Pasting": "貼り付け中",
   "Payment required": "お支払いが必要です",
   "People": "ユーザー",
+  "People ({n})": "ユーザー（{n}）",
+  "People ({n}, {online} signed in)": "ユーザー（{n}、{online} 人がサインイン中）",
   "People and rooms": "ユーザーとルーム",
   "Play": "再生",
   "Plugin details": "プラグインの詳細",

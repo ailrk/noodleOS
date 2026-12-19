@@ -171,6 +171,8 @@
   "Pasting": "Incollamento",
   "Payment required": "Pagamento richiesto",
   "People": "Persone",
+  "People ({n})": "Persone ({n})",
+  "People ({n}, {online} signed in)": "Persone ({n}, {online} connesse)",
   "People and rooms": "Persone e stanze",
   "Play": "Riproduci",
   "Plugin details": "Dettagli del plugin",

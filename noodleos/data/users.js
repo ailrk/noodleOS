@@ -215,13 +215,13 @@
 
     const peopleTab = () => {
       const people = [...here.people].sort(byName);
-      if (!here.admin) return [section('bx-group', `People (${people.length})`, ...people.map(personRow))];
+      if (!here.admin) return [section('bx-group', T('People ({n})', { n: people.length }), ...people.map(personRow))];
       const online = new Set(people.filter(p => p.online).map(p => p.id));
       return [
         section('bx-user-plus', T('Add someone'),
           h('p', { class: 'settings-hint' }, T('A new user can do nothing until given access.')),
           newUserForm()),
-        section('bx-group', `People (${state.users.length}, ${online.size} signed in)`,
+        section('bx-group', T('People ({n}, {online} signed in)', { n: state.users.length, online: online.size }),
           ...[...state.users].sort(byName).map(userCard)),
       ];
     };

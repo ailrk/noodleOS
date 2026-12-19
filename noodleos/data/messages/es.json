@@ -178,6 +178,8 @@
   "Pasting": "Pegando",
   "Payment required": "Pago requerido",
   "People": "Personas",
+  "People ({n})": "Personas ({n})",
+  "People ({n}, {online} signed in)": "Personas ({n}, {online} con sesión iniciada)",
   "People and rooms": "Personas y salas",
   "Play": "Reproducir",
   "Plugin details": "Detalles del plugin",

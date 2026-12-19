@@ -179,6 +179,8 @@
   "Pasting": "붙여넣는 중",
   "Payment required": "결제 필요",
   "People": "사용자",
+  "People ({n})": "사용자({n})",
+  "People ({n}, {online} signed in)": "사용자({n}, {online}명 로그인 중)",
   "People and rooms": "사용자 및 방",
   "Play": "재생",
   "Plugin details": "플러그인 세부 정보",
