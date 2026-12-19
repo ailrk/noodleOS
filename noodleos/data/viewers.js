@@ -1,6 +1,6 @@
 // Viewers for more kinds of file, built into noodleOS: Word, Excel and
 // PowerPoint documents (.docx, .xlsx, .pptx), tables (.csv, .tsv), Markdown,
-// web pages, PDFs, and what's in a zip.
+// JSON (set out as a tree, or as it is), web pages, PDFs, and what's in a zip.
 //
 // Nothing here is fetched from anywhere, and there's no library: an Office
 // file is a zip of XML, and the browser unzips (DecompressionStream) and
@@ -64,6 +64,23 @@
     .vw-shape { position: absolute; box-sizing: border-box; overflow: hidden; font-family: system-ui, sans-serif; display: flex; flex-direction: column; }
     .vw-shape p { margin: 0 0 .25em; white-space: pre-wrap; }
     .vw-frame { flex: 1; width: 100%; border: 0; background: #fff; }
+    .vw-switch { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--background3); }
+    .vw-switch button { padding: 3px 10px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+    .vw-switch button[aria-pressed=true] { background: var(--background1); color: var(--frontground); font-weight: 600; box-shadow: var(--shadow-sm); }
+    .vw-switch button:disabled { opacity: .45; cursor: default; }
+    .vw-json, .vw-json-original { margin: 0; padding: 12px 14px; font: 12.5px/1.6 ui-monospace, Menlo, Consolas, monospace; background: var(--background1); min-height: 100%; box-sizing: border-box; }
+    .vw-json-original { white-space: pre-wrap; overflow-wrap: anywhere; }
+    .vw-json-line { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 16px; }
+    .vw-json-inside { margin-left: 7px; padding-left: 12px; border-left: 1px solid var(--border); display: none; }
+    .vw-json-fold { position: relative; cursor: pointer; border-radius: 4px; }
+    .vw-json-fold:hover { background: var(--background3); }
+    .vw-json-fold > i { position: absolute; left: 0; top: 0.2em; font-size: 14px; color: var(--muted); transition: rotate .12s ease; }
+    .vw-json-count { margin: 0 6px; padding: 0 6px; border-radius: 999px; background: var(--background3); color: var(--muted); font-size: 11px; }
+    .is-open > .vw-json-inside { display: block; }
+    .is-open > .vw-json-fold > i { rotate: 90deg; }
+    .is-open > .vw-json-fold > .vw-json-count, .is-open > .vw-json-fold > .vw-json-close { display: none; }
+    div:not(.is-open) > .vw-json-fold + .vw-json-inside + .vw-json-line { display: none; }
+    .vw-json-key { color: #9a3fb5; } .vw-json-string { color: #2f8f4e; } .vw-json-number { color: #2a6fdb; } .vw-json-bool { color: #c2512a; } .vw-json-null { color: var(--muted); font-style: italic; }
   `));
 
   /** A viewer's window: a bar (the file's name, and `tools`) over a body. */
@@ -497,6 +514,86 @@
   }
 
   // ---------------------------------------------------------------------
+  // JSON
+  // ---------------------------------------------------------------------
+  /**
+   * A JSON value as a tree: objects and lists fold, and say how much is in
+   * them when folded. What's inside one is only drawn when it's opened, so a
+   * large file opens at once. `depth`: how far down it starts open.
+   */
+  function jsonTree(value, depth = 2) {
+    const leaf = v => v === null ? h('span', { class: 'vw-json-null' }, 'null')
+      : typeof v === 'string' ? h('span', { class: 'vw-json-string' }, JSON.stringify(v))
+      : h('span', { class: typeof v === 'number' ? 'vw-json-number' : 'vw-json-bool' }, String(v));
+    const node = (key, v, open, last) => {
+      const name = key === null ? null : [h('span', { class: 'vw-json-key' }, typeof key === 'number' ? String(key) : JSON.stringify(key)), ': '];
+      if (v === null || typeof v !== 'object') return h('div', { class: 'vw-json-line' }, name, leaf(v), last ? null : ',');
+      const list = Array.isArray(v), entries = list ? v.map((x, i) => [i, x]) : Object.entries(v);
+      const [left, right] = list ? ['[', ']'] : ['{', '}'];
+      if (entries.length === 0) return h('div', { class: 'vw-json-line' }, name, left + right, last ? null : ',');
+      const inside = h('div', { class: 'vw-json-inside' });
+      const count = h('span', { class: 'vw-json-count' }, list ? T('{n} items', { n: entries.length }) : T('{n} keys', { n: entries.length }));
+      const head = h('div', { class: 'vw-json-line vw-json-fold', role: 'button', tabindex: '0', 'aria-expanded': 'false' }, h('i', { class: 'bx bx-chevron-right' }), name, left, count, h('span', { class: 'vw-json-close' }, right + (last ? '' : ',')));
+      const foot = h('div', { class: 'vw-json-line' }, right + (last ? '' : ','));
+      const box = h('div', {}, head, inside, foot);
+      const set = (on) => {
+        // (Drawn the first time it's opened; lists of thousands, a part at a time.)
+        if (on && !inside.firstChild) {
+          const more = (from) => {
+            const part = entries.slice(from, from + 500);
+            inside.append(...part.map(([k, x], i) => node(list ? null : k, x, false, from + i === entries.length - 1)));
+            if (from + 500 < entries.length) {
+              const next = h('button', { class: 'btn btn-sm', style: 'margin:4px 0' }, T('Show more ({n} left)', { n: entries.length - from - 500 }));
+              next.addEventListener('click', () => { next.remove(); more(from + 500); });
+              inside.append(next);
+            }
+          };
+          more(0);
+        }
+        box.classList.toggle('is-open', on);
+        head.setAttribute('aria-expanded', String(on));
+      };
+      head.addEventListener('click', () => set(!box.classList.contains('is-open')));
+      head.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); head.click(); } });
+      set(open);
+      // What's open to start with opens its own children one level less deep.
+      if (open && depth > 1) for (const child of inside.children) if (child.firstChild?.classList?.contains('vw-json-fold') && inside.children.length <= 50) child.firstChild.click();
+      return box;
+    };
+    return h('div', { class: 'vw-json' }, node(null, value, true, true));
+  }
+
+  async function json(params, ui) {
+    // The file as it is, or set out: a switch between the two.
+    const says = h('span', { style: 'color:var(--muted)' });
+    const pick = h('div', { class: 'vw-switch', role: 'group', 'aria-label': T('How it is shown') });
+    const all = h('button', { class: 'btn btn-icon btn-sm', title: T('Open everything'), 'aria-label': T('Open everything') }, h('i', { class: 'bx bx-expand-vertical' }));
+    const view = frame(ui, params, { width: 720, tools: [says, all, pick, editButton(ui, params)] });
+    try {
+      const source = new TextDecoder().decode(await bytesOf(params)).replace(/^\uFEFF/, '');
+      let value, wrong = null;
+      try { value = JSON.parse(source); } catch (e) { wrong = e.message; }
+      const original = h('pre', { class: 'vw-json-original' }, source);
+      let tree = null;
+      const show = (which) => {
+        for (const b of pick.children) b.setAttribute('aria-pressed', String(b.dataset.view === which));
+        all.hidden = which !== 'formatted';
+        if (which === 'formatted') view.body.replaceChildren(tree ??= jsonTree(value));
+        else view.body.replaceChildren(original);
+      };
+      for (const [which, label] of [['formatted', T('Formatted')], ['original', T('Original')]]) {
+        const b = h('button', { 'data-view': which, disabled: which === 'formatted' && wrong !== null }, label);
+        b.addEventListener('click', () => show(which));
+        pick.append(b);
+      }
+      all.addEventListener('click', () => { for (let n = 0; n < 6; n++) for (const head of view.body.querySelectorAll('.vw-json-fold[aria-expanded=false]')) head.click(); });
+      // Not JSON after all: it's shown as it is, with what's wrong with it.
+      if (wrong !== null) { says.textContent = T("This isn't valid JSON: {why}", { why: wrong }); says.style.color = 'var(--danger)'; show('original'); }
+      else show('formatted');
+    } catch (e) { view.fail(e); }
+  }
+
+  // ---------------------------------------------------------------------
   // Web pages, PDFs, archives
   // ---------------------------------------------------------------------
   async function html(params, ui) {
@@ -534,18 +631,19 @@
   window.noodleos.registerPlugin({
     name: 'Document viewers',
     icon: 'bx-file-find',
-    description: T('Opens Word, Excel and PowerPoint files (.docx, .xlsx, .pptx), tables (.csv, .tsv), Markdown, web pages, PDFs and zip archives, in a window. Nothing is sent anywhere: the files are read in the browser.'),
+    description: T('Opens Word, Excel and PowerPoint files (.docx, .xlsx, .pptx), tables (.csv, .tsv), Markdown, JSON, web pages, PDFs and zip archives, in a window. Nothing is sent anywhere: the files are read in the browser.'),
     viewer: [
       { mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml', ext: ['docx'], script: docx },
       { mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml', ext: ['xlsx'], script: xlsx },
       { mime: 'application/vnd.openxmlformats-officedocument.presentationml', ext: ['pptx'], script: pptx },
       { mime: 'text/csv', ext: ['csv', 'tsv'], script: csv },
       { mime: 'text/markdown', ext: ['md', 'markdown'], script: md },
+      { mime: 'application/json', ext: ['json', 'geojson', 'webmanifest'], script: json },
       { mime: 'text/html', ext: ['html', 'htm'], script: html },
       { mime: 'application/pdf', ext: ['pdf'], script: pdf },
       { mime: 'application/zip', ext: ['zip'], script: archive },
     ],
   });
 
-  window.noodleos.viewers = { unzip, parseCsv, markdown };
+  window.noodleos.viewers = { unzip, parseCsv, markdown, jsonTree };
 })();

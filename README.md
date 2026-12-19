@@ -764,7 +764,8 @@ people first makes it a whisper, which the server sends to them alone.
 
 **Viewers.** Opening a file shows it in a window where noodleOS can read it: Word, Excel
 and PowerPoint documents (`.docx`, `.xlsx`, `.pptx`), tables (`.csv`, `.tsv`, which sort
-and filter), Markdown, web pages, PDFs and zip archives. They're read in the browser, with
+and filter), Markdown, JSON (as a tree that folds, or as it's written: a switch between
+the two), web pages, PDFs and zip archives. They're read in the browser, with
 no library and nothing sent anywhere: enough to see what a document says and roughly how
 it looks, not every feature of it. The older Office formats (`.doc`, `.xls`, `.ppt`) aren't
 read. A web page is shown in a frame that can't reach noodleOS, and its scripts stay off
