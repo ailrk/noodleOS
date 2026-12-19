@@ -116,6 +116,8 @@ data Env = Env
   , rateLimiters      :: RateLimiters
     -- JS plugin files, read at startup.
   , pluginJsFiles     :: [PluginJsFile]
+    -- | Plugin stores people can get plugins from: their addresses (the config's `plugin_store`).
+  , pluginStores      :: [Text]
     -- Workspace state store: latest (serverVersion, WorkspaceState JSON) per AuthId.
     -- Used by PUT /workspace/state to relay state across a user's sessions.
   , workspaceStates   :: TVar (Map AuthId (Int, Value))

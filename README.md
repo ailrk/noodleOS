@@ -614,19 +614,30 @@ window.noodleos.registerPlugin({
   toolbar: [{ mime: 'application/pdf', label: 'Word count', script: (file, ui) => ui.notify(file.fileName) }],
 
   // What opening a matching file does, instead of the built-in viewer
-  viewer: [{ mime: 'application/zip', script: (file, ui) => { /* open a window, list what's in it */ } }],
+  viewer: [{ mime: 'application/x-tar', ext: ['tar'], script: async (file, ui) => { /* fetch(file.url), open a window, list what's in it */ } }],
 
-  // An icon on the Home desktop
-  desktop: { label: 'Hello', icon: 'bx-wrench', run: (ui) => { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); } },
+  // Its icon on the Home desktop, and what a click does
+  icon: 'bx-wrench',
+  desktop: { label: 'Hello', run: (ui) => { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); } },
 });
 ```
 
-`mime` matches by prefix (`image` matches `image/png`). An empty `mime` puts a menu entry in
+`mime` matches by prefix (`image` matches `image/png`), and `ext` by the file's ending
+(`['docx']`), for kinds a server doesn't always name. An empty `mime` puts a menu entry in
 the menu you get by right-clicking empty space. An entry runs its `script`, called with the
-file (`filePath`, `fileName`, `mimeType`) and `ui` (below), or opens its `url`. URLs can use
+file (`filePath`, `fileName`, `mimeType`, the `targetId` of its storage, and `url`, where its
+bytes are: `fetch(file.url)`) and `ui` (below), or opens its `url`. URLs can use
 `{file_path}`, `{file_name}`, `{mime_type}` and `{share_url}`. `{share_url}` is a public
 share link to the file, so the other site can download it; noodleOS reuses an existing link,
-or asks you before creating one. Icons are [Boxicons](https://boxicons.com) class names.
+or asks you before creating one.
+
+A plugin's `icon` is a [Boxicons](https://boxicons.com) class name, or a picture: a URL or
+a `data:` image.
+
+Home is where plugins are: one that opens a window (it has `desktop.run`, or it's a node)
+has an icon there without asking, and `desktop: false` keeps it off (a window only another
+plugin opens). Menus are for what acts on the thing clicked: a plugin is in one only where
+it says so (`contextMenu`).
 
 A plugin can also be a **node**: a window with inputs and an output that you connect to
 other nodes by dragging a cable between them, for example a text box feeding a word counter.
@@ -748,6 +759,65 @@ window.noodleos.registerPlugin({
 Chat bubbles, which come with noodleOS, are one: Ctrl+Enter opens a line to type in, and
 what's said pops up beside whoever said it for everyone showing that workspace. Picking
 people first makes it a whisper, which the server sends to them alone.
+
+### What comes with noodleOS
+
+**Viewers.** Opening a file shows it in a window where noodleOS can read it: Word, Excel
+and PowerPoint documents (`.docx`, `.xlsx`, `.pptx`), tables (`.csv`, `.tsv`, which sort
+and filter), Markdown, web pages, PDFs and zip archives. They're read in the browser, with
+no library and nothing sent anywhere: enough to see what a document says and roughly how
+it looks, not every feature of it. The older Office formats (`.doc`, `.xls`, `.ppt`) aren't
+read. A web page is shown in a frame that can't reach noodleOS, and its scripts stay off
+until you turn them on.
+
+**Tools**, each an icon on Home: Calculator, Note (kept with the workspace, on every
+device), Clock (with a stopwatch and a timer), Calendar, Unit Converter, Colour Picker,
+Password Generator, Text Toolbox (Base64, URLs, JSON, case, lines, SHA-256), Sketch Pad,
+Compare Texts, and the Plugin Store.
+
+### Plugin stores
+
+A plugin store is a site plugins are got from. noodleOS's **Plugin Store** tool shows the
+stores named in the config, and an admin installs a JavaScript plugin from one with a
+click (it asks first: a plugin runs in the browser of everyone who uses the noodleOS).
+
+```toml
+plugin_store = ["https://plugins.example.org"]
+```
+
+A store is a folder of plugins, served by `noodleos-store` (a program of its own, in
+`store/`):
+
+```
+noodleos-store --dir ./plugins --port 5080 --name "My plugins"
+```
+
+Each plugin is a folder named by its id, with a `plugin.json` and the files it names:
+
+```
+plugins/
+  dice/
+    plugin.json    { "name": "Dice", "summary": "…", "version": "1.0.0", "author": "…",
+                     "license": "MIT", "kind": "js", "tags": ["games"], "entry": "dice.js" }
+    dice.js
+    README.md      shown on the plugin's page
+  ftp/
+    plugin.json    { "name": "FTP", "kind": "backend", "source": "ftp-src.tar.gz",
+                     "binaries": { "x86_64-linux": "bin/x86_64-linux/noodleos-ftp" },
+                     "setup": "[[backend_plugin]]\ntype = \"ftp\"\n…" }
+```
+
+A JavaScript plugin (`"kind": "js"`) is one file, its `entry`. A backend plugin
+(`"kind": "backend"`) is a program the noodleOS's owner sets up by hand: the store has its
+`source`, its `binaries` by platform, or both, and `setup` says what goes in the config.
+The folder is the store: a plugin put in it is there the next time someone looks.
+`store/example` is one to start from.
+
+The store's page works by itself in a browser, and inside noodleOS's window. Everything it
+serves is for reading by anyone (`/api/store`, `/api/plugins/<id>`, `/files/<id>/…`), so
+put only what's meant to be public in it. noodleOS fetches a plugin's file from the store
+it was shown by, and checks it against the size and SHA-256 the store gave; that guards
+the download, not the store's honesty: install from stores you trust.
 
 ### Board games
 

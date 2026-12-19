@@ -1,0 +1,11 @@
+{
+  "name": "Dice",
+  "summary": "Roll dice: one to six of them, with four to twenty sides.",
+  "description": "A small desktop tool. Pick how many dice and how many sides, and roll: each die, and what they add up to.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "MIT",
+  "kind": "js",
+  "tags": ["games", "random"],
+  "entry": "dice.js"
+}

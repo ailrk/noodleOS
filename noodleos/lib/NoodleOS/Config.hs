@@ -30,6 +30,7 @@ data Config f = Config
   , targets               :: Targets
   , oidcAuthProviders     :: OidcAuthProviders
   , pluginJsFiles         :: [FilePath]
+  , pluginStores          :: [Text]             -- ^ `plugin_store`: where plugins can be got from (addresses of plugin stores)
   , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings: only in an export of them
   , backendPlugins        :: [PluginConfig]     -- ^ [[backend_plugin]]: programs noodleOS starts (config files only)
   , authPlugins           :: [PluginConfig]     -- ^ [[auth_plugin]]: programs that check passwords (config files only)
@@ -68,6 +69,7 @@ instance Semigroup (Config Maybe) where
     , targets               = a.targets <> b.targets
     , oidcAuthProviders     = a.oidcAuthProviders <> b.oidcAuthProviders
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
+    , pluginStores          = a.pluginStores <> b.pluginStores
     , jsPlugins             = a.jsPlugins <> b.jsPlugins
     , backendPlugins        = a.backendPlugins <> b.backendPlugins
     , authPlugins           = a.authPlugins <> b.authPlugins
@@ -77,7 +79,7 @@ instance Semigroup (Config Maybe) where
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty [] [] [] [] Nothing Nothing Nothing
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty [] [] [] [] [] Nothing Nothing Nothing
 
 
 -- | The second config overrides the first one.
@@ -93,6 +95,7 @@ merge cfg1 cfg2 = do
   let targets              = mconcat [cfg1.targets, cfg2.targets]
   let oidcAuthProviders    = mconcat [cfg1.oidcAuthProviders , cfg2.oidcAuthProviders]
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
+      pluginStores         = cfg1.pluginStores <> cfg2.pluginStores
   let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
   let backendPlugins       = cfg1.backendPlugins <> cfg2.backendPlugins
       authPlugins          = cfg1.authPlugins <> cfg2.authPlugins
@@ -110,6 +113,7 @@ merge cfg1 cfg2 = do
       , targets               = targets
       , oidcAuthProviders     = oidcAuthProviders
       , pluginJsFiles         = pluginJsFiles
+      , pluginStores          = pluginStores
       , jsPlugins             = jsPlugins
       , backendPlugins        = backendPlugins
       , authPlugins           = authPlugins

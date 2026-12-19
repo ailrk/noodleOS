@@ -27,6 +27,9 @@
               # WebDAV as a backend plugin.
               noodleos-webdav = hfinal.callPackage ./plugins/webdav/default.nix {};
 
+              # The plugin store: a folder of plugins, served (a program of its own).
+              noodleos-store = hfinal.callPackage ./store/default.nix {};
+
               # S3 buckets as a backend plugin.
               noodleos-s3 = hfinal.callPackage ./plugins/s3/default.nix {};
 
@@ -84,6 +87,9 @@
 
         noodleos-s3 =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-s3;
+
+        noodleos-store =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
 
       perSystem = system:
@@ -115,6 +121,7 @@
             noodleos-gdrive = pkgs.noodleos-gdrive;
             noodleos-sftp = pkgs.noodleos-sftp;
             noodleos-webdav = pkgs.noodleos-webdav;
+            noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
           };
         };

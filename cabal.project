@@ -5,3 +5,4 @@ packages: noodleos
           plugins/sftp
           plugins/webdav
           plugins/s3
+          store

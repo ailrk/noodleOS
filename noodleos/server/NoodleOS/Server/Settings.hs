@@ -7,6 +7,8 @@ module NoodleOS.Server.Settings
   , settingsUpdateJsPlugin
   , settingsDeleteJsPlugin
   , pluginScripts
+  , pluginStores
+  , pluginInstall
   , settingsJsPluginVersions
   , settingsRestoreJsPlugin
   , settingsJsPluginSource
@@ -175,6 +177,29 @@ addedList sessionId main = do
   pure $ case main of
     Nothing   -> list
     Just body -> body <> (list `with` [term "hx-swap-oob" "true"])
+
+
+-- | The plugin stores of this noodleOS (the config's `plugin_store`), for
+-- the Plugin Store tool: their addresses, and whether whoever asks may
+-- install from them (an admin).
+pluginStores :: SessionId -> ConfirmLogin -> NoodleOS Value
+pluginStores sessionId _ = do
+  env   <- ask
+  admin <- sessionIsAdmin sessionId
+  pure (object [ "stores" .= env.pluginStores, "admin" .= admin ])
+
+
+-- | A JavaScript plugin got from a store: added like one typed into
+-- Settings, under the same checks. Refused with the reason, in words.
+pluginInstall :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
+pluginInstall sessionId _ body = do
+  requireAdmin sessionId
+  (name, source) <- either (const (badRequest "A plugin needs a name and its code.")) pure
+    (parseEither (withObject "plugin" \o -> (,) <$> o .: "name" <*> o .: "source") body)
+  added <- Added.added
+  for_ (checkJsPlugin added Nothing (txt_strip name) source) (badRequest . txt_unpack)
+  Added.add JsPluginSource { name = txt_strip name, source }
+  pure (object [ "name" .= txt_strip name ])
 
 
 -- | Why a JavaScript plugin can't be saved under this name, if it can't.

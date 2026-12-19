@@ -28,6 +28,9 @@ import NoodleOS.Avatar (Avatar(..))
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Server.Presence qualified as Presence
+import NoodleOS.Server.Settings qualified as Settings
+import NoodleOS.Plugin.Added qualified as Added
+import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Notification.Notifier qualified as Notifier
 import NoodleOS.Notification.Types (Notification(..))
 import UnliftIO.STM (orElse)
@@ -354,6 +357,33 @@ spec = describe "Access" do
     -- Taken off it: back on her own, as she left it.
     run env (Room.moveTo (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
+
+  it "a plugin from a store: an admin installs it, under the checks of one typed in; nobody else does" do
+    (env0, admin) <- setup
+    let env = env0 { pluginStores = ["https://plugins.example.org"] }
+    someone <- sessionOf env "someone" []
+    root' <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    let plugin name source = Aeson.object [ "name" Aeson..= (name :: Text), "source" Aeson..= (source :: Text) ]
+        install sid body = runNoodleOS env (Settings.pluginInstall sid ConfirmLogin body)
+        refused = \case { Left (HTTPError _) -> True; Left (NoodleOSError PermissionDenied _) -> True; _ -> False }
+        namesAdded = map (\p -> (p :: JsPluginSource).name) <$> run env Added.added
+        storesFor sid = run env (Settings.pluginStores sid ConfirmLogin) <&> \v ->
+          ( [ u | Aeson.Object o <- [v], Just (Aeson.Array us) <- [KeyMap.lookup "stores" o], Aeson.String u <- toList us ]
+          , [ b | Aeson.Object o <- [v], Just (Aeson.Bool b) <- [KeyMap.lookup "admin" o] ] )
+    -- Everyone is told which stores there are; only an admin, that they may install.
+    storesFor someone `shouldReturn` (["https://plugins.example.org"], [False])
+    storesFor root' `shouldReturn` (["https://plugins.example.org"], [True])
+    refused <$> install someone (plugin "Dice" "window.noodleos.registerPlugin({ name: 'Dice' })") `shouldReturn` True
+    namesAdded `shouldReturn` []
+    Right _ <- install root' (plugin " Dice " "window.noodleos.registerPlugin({ name: 'Dice' })")
+    namesAdded `shouldReturn` ["Dice"]
+    -- The same name again, no code, nothing at all: refused, and nothing added.
+    for_ [ plugin "dice" "x", plugin "Other" "   ", Aeson.object [] ] \body ->
+      refused <$> install root' body `shouldReturn` True
+    namesAdded `shouldReturn` ["Dice"]
 
   it "what's said in a room reaches everyone on it, a whisper only who it's for, and no tab speaks as another's" do
     (env, _) <- setup

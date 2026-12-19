@@ -94,6 +94,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     , targets               = targetConfigs
     , oidcAuthProviders     = oidcAuthProviders
     , pluginJsFiles         = pluginJsFilePaths
+    , pluginStores          = pluginStores
     } <-
       either
         (\err -> throwIO (userError err))
@@ -286,6 +287,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , exportSettings    = State.exportSettings <$> currentSettings
         , rateLimiters      = rateLimiters
         , pluginJsFiles     = jsFileContents
+        , pluginStores      = pluginStores
         , workspaceStates   = workspaceStates
         , presence          = presenceVar
         , targetHealth      = targetHealthVar

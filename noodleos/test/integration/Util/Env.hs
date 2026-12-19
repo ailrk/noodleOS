@@ -95,6 +95,7 @@ defaultEnv = do
           , exportSettings    = pure ""
           , rateLimiters      = rateLimiters
           , pluginJsFiles     = []
+          , pluginStores      = []
           , workspaceStates   = wsStatesVar
           , presence          = presenceVar
           , targetHealth      = targetHealthVar

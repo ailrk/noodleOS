@@ -81,6 +81,7 @@ decodeConfig tbl = do
   when (Map.member "plugin" tbl) $
     Left (TomlError "[[plugin]] is gone: plugins are JavaScript now. Write it as one (README: \"Plugins\") and name the file in plugin_js, or add it in Settings")
   pluginJsFiles         <- Toml.getStringArray   "plugin_js" tbl
+  pluginStores          <- Toml.getStringArray   "plugin_store" tbl
   jsPluginTbls          <- Toml.getArrayOfTables "js_plugin" tbl
   jsPlugins             <- traverse Plugin.decodeJsPlugin jsPluginTbls
   backendPluginTbls     <- Toml.getArrayOfTables "backend_plugin" tbl
@@ -101,6 +102,7 @@ decodeConfig tbl = do
     , targets               = targets
     , oidcAuthProviders     = oidcAuthProviders
     , pluginJsFiles         = pluginJsFiles
+    , pluginStores          = map txt_pack pluginStores
     , jsPlugins             = jsPlugins
     , backendPlugins        = backendPlugins
     , authPlugins           = authPlugins
@@ -208,6 +210,7 @@ configToTable cfg = Map.fromList $ concat
   , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))
   , aoTs  "js_plugin" (map Plugin.jsPluginToTable cfg.jsPlugins)
   , pluginJsKV cfg.pluginJsFiles
+  , [ ("plugin_store", TArray (map TString cfg.pluginStores)) | not (null cfg.pluginStores) ]
   , darkThemeEntry
   , lightThemeEntry
   ]

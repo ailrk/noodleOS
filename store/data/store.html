@@ -1,0 +1,181 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Plugin store</title>
+<!--
+  A plugin store's page (noodleos-store). It's one page for two places: a
+  browser, where it's a small site, and a frame inside noodleOS's Plugin
+  Store tool, where it's narrow and has no header of its own (the window
+  has the store's name). In the frame, "Install" asks the noodleOS around it
+  to install (a message to the parent window); in a browser it downloads.
+-->
+<style>
+  :root { --bg: #f6f5f2; --card: #fff; --ink: #1d1c1a; --muted: #6f6c66; --line: #e3e0da; --accent: #c2512a; --on-accent: #fff; --ok: #1f8a57; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #1b1a19; --card: #252422; --ink: #edebe7; --muted: #9c988f; --line: #37352f; --accent: #e07a4f; --on-accent: #1b1a19; --ok: #58c08e; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 system-ui, -apple-system, 'Segoe UI', sans-serif; }
+  main { max-width: 980px; margin: 0 auto; padding: 20px 16px 48px; }
+  header { display: flex; flex-direction: column; gap: 2px; padding: 20px 0 14px; }
+  header h1 { margin: 0; font-size: 26px; letter-spacing: -0.02em; }
+  header p { margin: 0; color: var(--muted); }
+  body.in-frame header { display: none; }
+  body.in-frame main { padding-top: 12px; }
+  .bar { position: sticky; top: 0; z-index: 2; display: flex; gap: 8px; flex-wrap: wrap; padding: 8px 0; background: var(--bg); }
+  .bar input { flex: 1; min-width: 140px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: inherit; font: inherit; }
+  .bar input:focus { outline: none; border-color: var(--accent); }
+  .chips { display: flex; gap: 4px; padding: 3px; border-radius: 10px; background: var(--line); }
+  .chips button { padding: 5px 12px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+  .chips button[aria-pressed=true] { background: var(--card); color: var(--ink); font-weight: 600; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin-top: 8px; }
+  .card { display: flex; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: inherit; text-align: left; font: inherit; cursor: pointer;
+          transition: transform .12s ease, border-color .12s ease, box-shadow .12s ease; }
+  .card:hover, .card:focus-visible { transform: translateY(-2px); border-color: var(--accent); box-shadow: 0 6px 18px rgba(0, 0, 0, .08); outline: none; }
+  .icon { flex: none; width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; font-size: 20px; font-weight: 700; color: var(--on-accent);
+          background: linear-gradient(145deg, #e8a11e, var(--accent)); object-fit: cover; }
+  .icon.big { width: 64px; height: 64px; border-radius: 16px; font-size: 28px; }
+  .card h3 { margin: 0; font-size: 15px; }
+  .card p { margin: 2px 0 6px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--line); color: var(--muted); font-size: 12px; margin-right: 4px; }
+  .note { padding: 40px 0; text-align: center; color: var(--muted); }
+  .back { margin: 4px 0 12px; padding: 6px 10px 6px 6px; border: 0; border-radius: 8px; background: none; color: var(--muted); font: inherit; cursor: pointer; }
+  .back:hover { background: var(--line); color: var(--ink); }
+  .detail { padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: var(--card); }
+  .head { display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  .head h2 { margin: 0; font-size: 22px; letter-spacing: -0.01em; }
+  .head .grow { flex: 1; min-width: 180px; }
+  .head p { margin: 2px 0 0; color: var(--muted); }
+  .btn { padding: 9px 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--on-accent); font: inherit; font-weight: 600; cursor: pointer; text-decoration: none; display: inline-block; }
+  .btn.plain { background: var(--line); color: var(--ink); font-weight: 500; }
+  .btn:disabled { opacity: .6; cursor: default; }
+  .said { color: var(--muted); } .said.ok { color: var(--ok); } .said.bad { color: var(--accent); }
+  dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 18px 0; }
+  dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  h4 { margin: 18px 0 6px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  .files { display: flex; flex-direction: column; gap: 6px; }
+  .file { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .file code { font-size: 12px; color: var(--muted); }
+  .file .grow { flex: 1; min-width: 140px; }
+  pre { margin: 0; padding: 12px 14px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line); overflow: auto; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
+  a { color: var(--accent); }
+  @media (prefers-reduced-motion: reduce) { .card { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <header><h1 id="store-name">Plugin store</h1><p id="store-about"></p></header>
+  <div id="view"><div class="note">Loading…</div></div>
+</main>
+<script>
+(() => {
+  const h = (tag, attrs = {}, ...children) => {
+    const el = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
+    }
+    el.append(...children.flat().filter(c => c != null && c !== false));
+    return el;
+  };
+  const view = document.getElementById('view');
+  // In a frame: noodleOS's Plugin Store tool is around it, and does the installing.
+  const framed = window.parent !== window;
+  document.body.classList.toggle('in-frame', framed);
+  const KINDS = { js: 'Tool', backend: 'Storage backend' };
+  const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  const api = async path => { const res = await fetch(path); if (!res.ok) throw new Error(await res.text() || res.status); return res.json(); };
+  /** A plugin's icon: its picture if it names one among its files, else its first letter. */
+  const iconOf = (p, big) => /\.(png|jpe?g|svg|webp|gif)$/i.test(p.icon ?? '')
+    ? h('img', { class: 'icon' + (big ? ' big' : ''), src: `/files/${p.id}/${p.icon}`, alt: '' })
+    : h('div', { class: 'icon' + (big ? ' big' : '') }, (p.name.trim()[0] ?? '?').toUpperCase());
+
+  let store = { plugins: [] }, kind = '', words = '';
+  // What noodleOS says back about an install it was asked for: by the plugin's id.
+  const waiting = new Map();
+  window.addEventListener('message', e => {
+    if (e.source !== window.parent || e.data?.type !== 'noodleos-store:installed') return;
+    waiting.get(e.data.id)?.(e.data);
+  });
+
+  function list() {
+    const search = h('input', { type: 'search', placeholder: 'Search plugins', 'aria-label': 'Search plugins', value: words });
+    search.addEventListener('input', () => { words = search.value.toLowerCase(); grid.replaceChildren(...cards()); });
+    const cards = () => {
+      const now = store.plugins.filter(p => (!kind || p.kind === kind) &&
+        words.split(/\s+/).filter(Boolean).every(w => [p.name, p.summary, p.author, ...(p.tags ?? [])].join(' ').toLowerCase().includes(w)));
+      return now.length ? now.map(p => h('button', { class: 'card', onclick: () => { location.hash = '#/' + p.id; } }, iconOf(p),
+          h('div', {}, h('h3', {}, p.name), h('p', {}, p.summary), h('span', { class: 'tag' }, KINDS[p.kind] ?? p.kind), p.version ? h('span', { class: 'tag' }, 'v' + p.version) : null)))
+        : [h('div', { class: 'note' }, store.plugins.length ? 'No plugin matches.' : 'This store has no plugins yet.')];
+    };
+    const grid = h('div', { class: 'grid' }, ...cards());
+    view.replaceChildren(
+      h('div', { class: 'bar' }, search,
+        h('div', { class: 'chips' }, ...[['', 'All'], ['js', 'Tools'], ['backend', 'Storage']].map(([k, label]) =>
+          h('button', { 'aria-pressed': String(kind === k), onclick: () => { kind = k; list(); } }, label)))),
+      grid);
+  }
+
+  async function detail(id) {
+    view.replaceChildren(h('div', { class: 'note' }, 'Loading…'));
+    let p;
+    try { p = await api('/api/plugins/' + encodeURIComponent(id)); }
+    catch { view.replaceChildren(h('button', { class: 'back', onclick: () => { location.hash = ''; } }, '← All plugins'), h('div', { class: 'note' }, 'This plugin is no longer in the store.')); return; }
+    const entry = p.files.find(f => f.role === 'entry');
+    const said = h('span', { class: 'said' });
+    let action = null;
+    if (p.kind === 'js' && entry) {
+      if (framed) {
+        action = h('button', { class: 'btn' }, 'Install');
+        action.addEventListener('click', () => {
+          action.disabled = true; said.className = 'said'; said.textContent = 'Asking noodleOS…';
+          waiting.set(p.id, answer => {
+            action.disabled = answer.ok;
+            said.className = 'said ' + (answer.ok ? 'ok' : 'bad');
+            said.textContent = answer.ok ? 'Installed.' : (answer.why || 'It wasn\'t installed.');
+            if (answer.ok) action.textContent = 'Installed';
+          });
+          window.parent.postMessage({ type: 'noodleos-store:install', plugin: { id: p.id, name: p.name, version: p.version, url: new URL(entry.url, location.href).href, sha256: entry.sha256, size: entry.size } }, '*');
+        });
+      } else action = h('a', { class: 'btn', href: entry.url, download: entry.path.split('/').pop() }, 'Download');
+    }
+    view.replaceChildren(
+      h('button', { class: 'back', onclick: () => { location.hash = ''; } }, '← All plugins'),
+      h('div', { class: 'detail' },
+        h('div', { class: 'head' }, iconOf(p, true),
+          h('div', { class: 'grow' }, h('h2', {}, p.name), h('p', {}, p.summary)), action, said),
+        p.kind === 'js' && !framed ? h('p', { class: 'said' }, 'To install it, open this store from noodleOS (the Plugin Store tool), or add the file in Settings → Plugins.') : null,
+        h('dl', {},
+          h('dt', {}, 'Kind'), h('dd', {}, KINDS[p.kind] ?? p.kind),
+          p.version ? [h('dt', {}, 'Version'), h('dd', {}, p.version)] : null,
+          p.author ? [h('dt', {}, 'By'), h('dd', {}, p.author)] : null,
+          p.license ? [h('dt', {}, 'License'), h('dd', {}, p.license)] : null,
+          p.homepage && /^https?:/i.test(p.homepage) ? [h('dt', {}, 'Homepage'), h('dd', {}, h('a', { href: p.homepage, target: '_blank', rel: 'noopener noreferrer' }, p.homepage))] : null,
+          p.tags?.length ? [h('dt', {}, 'Tags'), h('dd', {}, ...p.tags.map(t => h('span', { class: 'tag' }, t)))] : null),
+        p.description ? h('p', {}, p.description) : null,
+        p.kind === 'backend' ? [h('h4', {}, 'Setting it up'),
+          h('p', { class: 'said' }, 'A storage backend is a program noodleOS runs. Whoever runs the noodleOS puts it on that machine and names it in the config:'),
+          h('pre', {}, p.setup || `[[backend_plugin]]\ntype    = "${p.id}"\ncommand = ["/path/to/${p.id}"]`)] : null,
+        h('h4', {}, 'Files'),
+        h('div', { class: 'files' }, ...(p.files.length ? p.files.map(f => h('div', { class: 'file' },
+          h('div', { class: 'grow' }, h('strong', {}, f.role === 'entry' ? 'The plugin' : f.role === 'source' ? 'Source' : 'Program for ' + f.role.replace('binary:', '')),
+            h('div', {}, h('code', {}, `${f.path} · ${size(f.size)} · sha256 ${f.sha256.slice(0, 16)}…`))),
+          h('a', { class: 'btn plain', href: f.url, download: f.path.split('/').pop(), title: 'sha256 ' + f.sha256 }, 'Download'))) : [h('div', { class: 'said' }, 'It names no files that are here.')])),
+        p.readme ? [h('h4', {}, 'Read me'), h('pre', {}, p.readme)] : null));
+    window.scrollTo(0, 0);
+  }
+
+  const route = () => { const id = decodeURIComponent(location.hash.replace(/^#\/?/, '')); if (id) detail(id); else list(); };
+  window.addEventListener('hashchange', route);
+  api('/api/store').then(s => {
+    store = s;
+    document.title = s.name;
+    document.getElementById('store-name').textContent = s.name;
+    document.getElementById('store-about').textContent = s.about;
+    if (framed) window.parent.postMessage({ type: 'noodleos-store:hello', name: s.name }, '*');
+    route();
+  }).catch(() => view.replaceChildren(h('div', { class: 'note' }, 'The store couldn\'t be read. Try again in a moment.')));
+})();
+</script>
+</body>
+</html>

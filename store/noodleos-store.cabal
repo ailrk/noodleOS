@@ -1,0 +1,67 @@
+cabal-version:            3.0
+name:                     noodleos-store
+version:                  0.1.0.0
+synopsis:                 A plugin store for noodleOS: a folder of plugins, served
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+extra-source-files:       data/store.html
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.Store
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , bytestring
+                        , cryptohash-sha256
+                        , directory
+                        , file-embed
+                        , filepath
+                        , http-types
+                        , mime-types
+                        , text
+                        , wai
+
+
+executable noodleos-store
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  ghc-options:            -threaded -rtsopts
+  build-depends:          base
+                        , noodleos-store
+                        , text
+                        , warp
+
+
+test-suite noodleos-store-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , aeson
+                        , bytestring
+                        , directory
+                        , filepath
+                        , hspec
+                        , http-types
+                        , noodleos-store
+                        , text
+                        , wai
+                        , wai-extra

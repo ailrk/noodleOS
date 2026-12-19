@@ -147,4 +147,5 @@ mkBenchCtxWith lay = do
     , needsSetup       = False
     , oidcAuthProviders = error "benchCtx: oidcAuthProviders not set"
     , pluginJsFiles    = []
+    , pluginStores     = []
     }

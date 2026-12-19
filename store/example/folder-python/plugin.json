@@ -1,0 +1,12 @@
+{
+  "name": "Folder (Python)",
+  "summary": "A folder on disk as storage, served by a small Python program: the example backend plugin.",
+  "description": "The backend plugin that comes with noodleOS as an example of the protocol. It needs Python 3 on the machine noodleOS runs on.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "MIT",
+  "kind": "backend",
+  "tags": ["storage", "example"],
+  "source": "folder.py",
+  "setup": "[[backend_plugin]]\ntype    = \"folder\"\ncommand = [\"python3\", \"/path/to/folder.py\"]\n\n[[target]]\ntype = \"folder\"\nroot = \"/srv/files\""
+}

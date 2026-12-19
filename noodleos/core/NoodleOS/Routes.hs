@@ -844,6 +844,21 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Get '[HTML] (Html ())
 
+  -- The plugin stores there are to get plugins from (the config's `plugin_store`), and whether this person may install.
+  , pluginStores          :: mode
+                          :- "plugins" :> "stores"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  -- A JavaScript plugin from a store, added like one typed into Settings: {name, source}. An admin's.
+  , pluginInstall         :: mode
+                          :- "plugins" :> "install"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Post '[JSON] Aeson.Value
+
   -- The codes a plugin has had (NoodleOS.Plugin.Versions).
   , settingsJsPluginVersions :: mode
                           :- "settings" :> "js-plugins" :> Capture "name" Text :> "versions"
