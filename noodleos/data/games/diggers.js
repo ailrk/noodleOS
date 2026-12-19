@@ -145,7 +145,7 @@
         win.body.style.padding = '0';
         const body = h('div', { class: 'bg-table' });
         win.body.append(body);
-        const game = table(win, inputs, ui, { game: 'diggers', hand: 'Diggers Hand', handWidth: 400 });
+        const game = table(win, inputs, ui, { game: 'diggers', hand: 'Diggers Hand', handWidth: 400, handHeight: 290 });
         let drawn = '', told = 0;
 
         const draw = () => {

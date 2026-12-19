@@ -243,9 +243,9 @@
    *   change(f)          make it f(state): what a move does. Whoever's device the move was made on calls it.
    *   players()          the hands plugged in now: [{ id, name }] (name: who's seated at it), in the order they sat down
    *   onChange(f)        the state, or who's plugged in, changed
-   *   addPlayer()        open a hand, plugged in (`handWidth`: how wide a hand's window is, to set them side by side)
+   *   addPlayer()        open a hand, plugged in (`handWidth`, `handHeight`: a hand's window, to set them side by side)
    */
-  function table(win, inputs, ui, { game, hand, handWidth = 260, port = 'players' }) {
+  function table(win, inputs, ui, { game, hand, handWidth = 260, handHeight = 250, port = 'players' }) {
     const kept = win.state('game', null), order = win.state('order', []);
     const seen = new Map(), watchers = new Set();
     let added = order.get().length;
@@ -274,8 +274,11 @@
       onChange(f) { watchers.add(f); },
       addPlayer() {
         const n = added++, r = win.root.getBoundingClientRect();
-        // Around the table: below it, then above, left to right.
-        ui.spawn(hand, { into: { window: win.id, port }, at: { x: Math.max(8, win.root.offsetLeft + (n % 3) * (handWidth + 12) - 60), y: n % 6 < 3 ? win.root.offsetTop + r.height + 18 : Math.max(8, win.root.offsetTop - 280) } });
+        // Around the table: below it, then above, left to right; and on the screen, whatever the table's place.
+        const room = (win.root.offsetParent ?? document.body).getBoundingClientRect();
+        const x = win.root.offsetLeft + (n % 3) * (handWidth + 12) - 60;
+        const y = n % 6 < 3 ? win.root.offsetTop + r.height + 18 : win.root.offsetTop - handHeight - 50;
+        ui.spawn(hand, { into: { window: win.id, port }, at: { x: Math.max(8, Math.min(room.width - handWidth - 8, x)), y: Math.max(8, Math.min(room.height - handHeight - 48, y)) } });
       },
     };
   }
