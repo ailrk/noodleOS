@@ -14,7 +14,7 @@
 // each seat's cards and chips. A move is worked out on the device it's made
 // on, all the way to the next thing someone must decide.
 (() => {
-  const { h, art, text, cards, fx, shuffle, table, hand } = window.noodleos.games;
+  const { T, h, art, text, cards, fx, shuffle, table, hand } = window.noodleos.games;
   const STAKE = 1000, SMALL = 10, BIG = 20;
 
   // ---------------------------------------------------------------------
@@ -170,14 +170,14 @@
           const seats = (s ? s.seats : seated.map(p => ({ ...p, chips: STAKE, bet: 0 }))).map((p, i) =>
             h('div', { class: 'bg-seat' + (s && i === s.turn ? ' is-turn' : '') + (p.folded ? ' is-out' : '') },
               s && i === s.turn ? art.el('turn', { scale: 2 }) : null,
-              h('span', {}, p.name), chipsEl(p.chips, 'chips'),
-              s && i === s.dealer ? h('span', { title: 'Dealer' }, 'D') : null,
-              p.bet ? h('span', { class: 'bg-note' }, `bets ${p.bet}`) : null,
-              p.folded ? h('span', { class: 'bg-note' }, 'folded') : p.allIn && !over ? h('span', { class: 'bg-note' }, 'all in') : null,
+              h('span', {}, p.name), chipsEl(p.chips, T('chips')),
+              s && i === s.dealer ? h('span', { title: T('Dealer') }, 'D') : null,
+              p.bet ? h('span', { class: 'bg-note' }, T('bets {n}', { n: p.bet })) : null,
+              p.folded ? h('span', { class: 'bg-note' }, T('folded')) : p.allIn && !over ? h('span', { class: 'bg-note' }, T('all in')) : null,
               s?.result?.shown && !p.folded ? p.cards.map(c => cards.el(c, { scale: 1.5 })) : null));
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('POKER', { scale: 3 }), h('span', { class: 'bg-grow' }),
-              s ? h('span', { class: 'bg-row bg-big' }, 'Pot', chipsEl(potOf(s), 'the pot')) : null),
+              s ? h('span', { class: 'bg-row bg-big' }, T('Pot'), chipsEl(potOf(s), T('Pot'))) : null),
             h('div', { class: 'bg-row is-center', style: 'min-height:100px' },
               ...(s ? [0, 1, 2, 3, 4].map(i => {
                     const c = cards.el(s.board[i], { down: !s.board[i] });
@@ -220,29 +220,29 @@
           const key = JSON.stringify([s?.hand, s?.phase, s?.turn, s?.toCall, me, !!mine.table(), mine.mine()]);
           if (key === drawn) return;
           drawn = key;
-          const idle = mine.idle(me, 'a Poker Table');
+          const idle = mine.idle(me, T('a Poker Table'));
           if (idle) { body.replaceChildren(...idle); return; }
           const arriving = dealt !== s.hand;
           dealt = s.hand;
           const turn = s.phase === 'bet' && i === s.turn, owe = s.toCall - me.bet, most = me.bet + me.chips;
           const least = Math.min(most, s.toCall + s.raise);
           raiseTo = Math.max(least, Math.min(most, raiseTo));
-          const amount = h('input', { class: 'bg-input', type: 'number', min: least, max: most, step: BIG, value: raiseTo, disabled: !turn, 'aria-label': 'Raise to', oninput: e => { raiseTo = Number(e.target.value) || least; } });
+          const amount = h('input', { class: 'bg-input', type: 'number', min: least, max: most, step: BIG, value: raiseTo, disabled: !turn, 'aria-label': T('Raise to'), oninput: e => { raiseTo = Number(e.target.value) || least; } });
           const go = (what, n) => mine.table().change(st => act(st, mine.id, what, n));
           body.replaceChildren(
             h('div', { class: 'bg-row' }, ...me.cards.map((c, n) => arriving ? fx.deal(cards.el(c), n) : cards.el(c)),
               h('div', { style: 'display:flex;flex-direction:column;gap:4px;margin-left:6px' },
                 h('span', { class: 'bg-row bg-big' }, art.el('chip', { scale: 2 }), String(me.chips)),
-                me.folded ? h('span', { class: 'bg-note' }, 'Folded') : turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), 'Your turn') : h('span', { class: 'bg-note' }, s.phase === 'bet' ? 'Waiting' : 'Hand over'),
-                turn && owe > 0 ? h('span', { class: 'bg-note' }, `${owe} to call`) : null)),
+                me.folded ? h('span', { class: 'bg-note' }, T('Folded')) : turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), T('Your turn')) : h('span', { class: 'bg-note' }, s.phase === 'bet' ? T('Waiting') : T('Hand over')),
+                turn && owe > 0 ? h('span', { class: 'bg-note' }, T('{n} to call', { n: owe })) : null)),
             h('div', { class: 'bg-grow' }),
             h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn is-red', disabled: !turn, onclick: () => go('fold') }, 'Fold'),
-              h('button', { class: 'bg-btn is-green', disabled: !turn, onclick: () => go('call') }, owe > 0 ? `Call ${Math.min(owe, me.chips)}` : 'Check')),
+              h('button', { class: 'bg-btn is-red', disabled: !turn, onclick: () => go('fold') }, T('Fold')),
+              h('button', { class: 'bg-btn is-green', disabled: !turn, onclick: () => go('call') }, owe > 0 ? T('Call {n}', { n: Math.min(owe, me.chips) }) : T('Check'))),
             h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn', disabled: !turn || most <= s.toCall, onclick: () => go('raise', raiseTo) }, most <= least ? 'All in' : 'Raise to'),
+              h('button', { class: 'bg-btn', disabled: !turn || most <= s.toCall, onclick: () => go('raise', raiseTo) }, most <= least ? T('All in') : T('Raise to')),
               most > least ? amount : null,
-              most > least ? h('button', { class: 'bg-btn is-plain', disabled: !turn, onclick: () => go('raise', most) }, 'All in') : null));
+              most > least ? h('button', { class: 'bg-btn is-plain', disabled: !turn, onclick: () => go('raise', most) }, T('All in')) : null));
         };
         mine.onChange(draw);
         draw();

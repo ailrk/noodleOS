@@ -23,7 +23,7 @@
 // wins (no minimum). Winning on a discard takes 2000 from whoever discarded;
 // on your own draw, 1000 from each of the others.
 (() => {
-  const { h, art, text, drawText, fx, shuffle, table, hand } = window.noodleos.games;
+  const { T, h, art, text, drawText, fx, shuffle, table, hand } = window.noodleos.games;
   const WAIT = 2500;            // ms the others have to call before the next player may draw
   const START = 25000;
 
@@ -210,7 +210,7 @@
           };
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('MAHJONG', { scale: 3 }), h('span', { class: 'bg-grow' }),
-              s ? h('span', { class: 'bg-row', title: 'tiles left in the wall' }, tileEl(null, { scale: 1.5 }), `×${s.wall.length}`) : null),
+              s ? h('span', { class: 'bg-row', title: T('tiles left in the wall') }, tileEl(null, { scale: 1.5 }), `×${s.wall.length}`) : null),
             h('div', { class: 'bg-banner' }, s?.said || game.lobby()),
             ...(s ? s.seats.map(row) : []),
             h('div', { class: 'bg-grow' }),
@@ -249,7 +249,7 @@
           drawn = key;
           clearTimeout(timer);
           if (waiting) timer = setTimeout(draw, WAIT - (Date.now() - s.last.at) + 30);   // the wait ends: Draw comes alive
-          const idle = mine.idle(me, 'a Mahjong Table');
+          const idle = mine.idle(me, T('a Mahjong Table'));
           if (idle) { body.replaceChildren(...idle); return; }
           const go = move => mine.table().change(st => act(st, mine.id, move));
           const myTurn = s.phase === 'play' && s.stage === 'discard' && s.turn === i;
@@ -266,20 +266,20 @@
             return el;
           };
           const calls = [];
-          if (myTurn && wins(me)) calls.push(h('button', { class: 'bg-btn is-green', onclick: () => go({ tsumo: true }) }, 'Win!'));
+          if (myTurn && wins(me)) calls.push(h('button', { class: 'bg-btn is-green', onclick: () => go({ tsumo: true }) }, T('Win!')));
           if (open) {
-            if (wins(me, open)) calls.push(h('button', { class: 'bg-btn is-green', onclick: () => go({ ron: true }) }, 'Win!'));
-            if (me.tiles.filter(k => k === open).length >= 2) calls.push(h('button', { class: 'bg-btn', onclick: () => go({ pung: true }) }, 'Pung'));
-            if (next) for (const c of chows(me, open)) calls.push(h('button', { class: 'bg-btn', title: c.map(nameOf).join(', '), onclick: () => go({ chow: c }) }, 'Chow', ...c.map(t => tileEl(t, { scale: 1 }))));
-            if (next) calls.push(h('button', { class: 'bg-btn is-plain', disabled: !mayDraw, onclick: () => go({ draw: true }) }, 'Draw'));
-            else if (!passed && calls.length) calls.push(h('button', { class: 'bg-btn is-plain', onclick: () => go({ pass: true }) }, 'Pass'));
+            if (wins(me, open)) calls.push(h('button', { class: 'bg-btn is-green', onclick: () => go({ ron: true }) }, T('Win!')));
+            if (me.tiles.filter(k => k === open).length >= 2) calls.push(h('button', { class: 'bg-btn', onclick: () => go({ pung: true }) }, T('Pung')));
+            if (next) for (const c of chows(me, open)) calls.push(h('button', { class: 'bg-btn', title: c.map(nameOf).join(', '), onclick: () => go({ chow: c }) }, T('Chow'), ...c.map(t => tileEl(t, { scale: 1 }))));
+            if (next) calls.push(h('button', { class: 'bg-btn is-plain', disabled: !mayDraw, onclick: () => go({ draw: true }) }, T('Draw')));
+            else if (!passed && calls.length) calls.push(h('button', { class: 'bg-btn is-plain', onclick: () => go({ pass: true }) }, T('Pass')));
             // Nothing to call: pass without being asked, so the next player needn't wait.
             if (!next && !passed && calls.length === 0) queueMicrotask(() => go({ pass: true }));
           }
           body.replaceChildren(
             h('div', { class: 'bg-row' },
-              myTurn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), 'Your turn: discard a tile')
-                     : h('span', { class: 'bg-note' }, s.phase === 'over' ? 'Round over' : open ? `${s.seats[s.last.from].name} discarded` : `${s.seats[s.turn].name}'s turn`),
+              myTurn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), T('Your turn: discard a tile'))
+                     : h('span', { class: 'bg-note' }, s.phase === 'over' ? T('Round over') : open ? T('{name} discarded', { name: s.seats[s.last.from].name }) : T("{name}'s turn", { name: s.seats[s.turn].name })),
               open ? tileEl(open, { scale: 2 }) : null, h('span', { class: 'bg-grow' }),
               ...me.melds.map(m => h('span', { class: 'bg-row', style: 'gap:1px' }, ...m.map(t => tileEl(t, { scale: 1.5 }))))),
             h('div', { class: 'bg-row', style: 'gap:1px;flex-wrap:nowrap' }, ...rest.map(t => tile(t, false)), myTurn && s.drawn ? tile(s.drawn, true) : null),

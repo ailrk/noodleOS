@@ -93,9 +93,9 @@ function render() {
     renderBoxPanel();
     renderSidebarSummary();
     Thumbnails.scan();
-    // Tools that came since (a plugin just added) go in their group's box. After this draw, not in it: it's an edit.
+    // Tools that came since (a plugin just added) get a place to keep. After this draw, not in it: it's an edit.
     queueMicrotask(() => { if (canvasEl)
-        Items.groupNewTools(); });
+        Items.settleNewTools(); });
 }
 // ---------------------------------------------------------------------------
 // Placement: an icon is shown at its saved place, kept inside the desktop's

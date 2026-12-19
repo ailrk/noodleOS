@@ -36,7 +36,8 @@
         const frame = h('iframe', { style: 'flex:1;width:100%;border:0;background:var(--background1)', sandbox: 'allow-scripts allow-popups allow-downloads', referrerpolicy: 'no-referrer', title: T('Plugin Store') });
         const pick = h('select', { 'aria-label': T('Store'), style: 'flex:1;min-width:0' }, ...stores.map(url => h('option', { value: url }, new URL(url).host)));
         let store = stores[0];
-        const go = url => { store = url; frame.src = url; };
+        // (In the person's language, where the store has it.)
+        const go = url => { store = url; const page = new URL(url); page.searchParams.set('lang', window.noodleosI18n?.locale ?? 'en'); frame.src = page.href; };
         pick.onchange = () => go(pick.value);
         const bar = h('div', { class: 'tl-row', style: 'padding:8px 10px;border-bottom:1px solid var(--border)' },
           h('i', { class: 'bx bx-store-alt tl-muted' }), stores.length > 1 ? pick : h('span', { class: 'tl-grow tl-muted' }, new URL(store).host),

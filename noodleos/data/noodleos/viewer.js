@@ -133,6 +133,8 @@ class Viewer {
             });
             content = this.player.el;
         }
+        // (Turning a picture round and the slideshow's pace are for pictures.)
+        this.viewer.classList.toggle(`${NAMESPACE}-container--media`, this.player !== undefined);
         this.canvas.innerHTML = '';
         this.canvas.appendChild(content);
         this.title.textContent = decodeURIComponent(this.location.path).split('/').pop() ?? '';

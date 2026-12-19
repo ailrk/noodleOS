@@ -390,3 +390,9 @@
 .mp-video:not(.is-idle) video::cue { line-height: 1.4; }
 @media (max-width: 520px) { .mp-volume, .mp-pip { display: none; } }
 @media (prefers-reduced-motion: reduce) { .mp-flash.is-shown { animation-duration: 0.01s; } .mp-controls, .mp-btn { transition: none; } }
+
+/* With a video or a song, the viewer's own bar keeps only what moves between files */
+.viewer-container--media .viewer-rotate,
+.viewer-container--media .viewer-play,
+.viewer-container--media .viewer-speed,
+.viewer-container--media .viewer-screen { display: none; }

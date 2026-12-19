@@ -104,8 +104,8 @@ function render(): void {
   renderBoxPanel();
   renderSidebarSummary();
   Thumbnails.scan();
-  // Tools that came since (a plugin just added) go in their group's box. After this draw, not in it: it's an edit.
-  queueMicrotask(() => { if (canvasEl) Items.groupNewTools(); });
+  // Tools that came since (a plugin just added) get a place to keep. After this draw, not in it: it's an edit.
+  queueMicrotask(() => { if (canvasEl) Items.settleNewTools(); });
 }
 
 // ---------------------------------------------------------------------------

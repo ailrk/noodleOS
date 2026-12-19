@@ -27,19 +27,9 @@ export type Item = Leaf | { kind: 'box'; box: HomeBox; members: Leaf[] };
 export function onDesktop(): Item[] {
   const links: Leaf[] = Workspace.getHLinks().map(link => ({ kind: 'link', link }));
   const placed = Workspace.getToolIcons();
-  const width = document.getElementById('home-canvas')?.clientWidth || window.innerWidth;
-  // Tools nobody has moved yet stand in columns from the right edge: each in
-  // the first place down a column that nothing else has, and the next column
-  // to the left when one is full.
-  const height = document.getElementById('home-canvas')?.clientHeight || window.innerHeight;
+  // (A tool nobody has placed stands where there's room until `settleNewTools` gives it a place to keep.)
   const taken = Object.values(placed).filter(at => at.box === null);
-  const free = () => {
-    for (let x = Math.max(0, width - 140); ; x -= 120) {
-      for (let y = 64; y + 110 <= height || x <= 0; y += 120) {
-        if (!taken.some(at => Math.abs(at.x - x) < 100 && Math.abs(at.y - y) < 100)) return { x: Math.max(0, x), y, box: null };
-      }
-    }
-  };
+  const free = () => ({ ...freeSpot(taken), box: null });
   const tools: Leaf[] = Plugins.desktopTools().map(tool => {
     const at = placed[tool.key] ?? free();
     taken.push(at);
@@ -54,24 +44,41 @@ export function onDesktop(): Item[] {
 }
 
 /**
- * Tools that say which box they start in (`desktop.group`), and that nobody
- * has placed yet, are put in it: a box by that name, on the right. So a
- * noodleOS's tools and games come in two boxes, not twenty icons; once one
- * is moved (out of the box, or the box away) it's where the person put it.
- * The boxes stand a column in from the right edge, where loose tools are.
+ * A place on the desktop nothing of `taken` has: down a column from the right
+ * edge, and the next column to the left when one is full.
  */
-export function groupNewTools(): void {
-  const placed = Workspace.getToolIcons();
-  const fresh = Plugins.desktopTools().filter(t => t.group && !placed[t.key]);
-  if (fresh.length === 0) return;
-  const width = document.getElementById('home-canvas')?.clientWidth || window.innerWidth;
-  const groups = [...new Set(Plugins.desktopTools().map(t => t.group).filter((g): g is string => !!g))];
-  for (const group of new Set(fresh.map(t => t.group!))) {
-    const members = fresh.filter(t => t.group === group);
-    // (Where each stands if it's taken out again: beside the box.)
-    Workspace.ensureHomeBox(`${Workspace.activeWorkspace()}/group/${group}`, group, { x: Math.max(0, width - 260), y: 64 + groups.indexOf(group) * 130 },
-      members.map((t, i) => ({ ref: { kind: 'tool', key: t.key }, x: Math.max(0, width - 400 - (i % 4) * 120), y: 64 + Math.floor(i / 4) * 120 })));
+function freeSpot(taken: { x: number; y: number }[]): { x: number; y: number } {
+  const canvas = document.getElementById('home-canvas');
+  const width = canvas?.clientWidth || window.innerWidth, height = canvas?.clientHeight || window.innerHeight;
+  for (let x = Math.max(0, width - 140); ; x -= 120) {
+    for (let y = 64; y + 110 <= height || x <= 0; y += 120) {
+      if (!taken.some(at => Math.abs(at.x - x) < 100 && Math.abs(at.y - y) < 100)) return { x: Math.max(0, x), y };
+    }
   }
+}
+
+/**
+ * Give the tools nobody has placed yet (a plugin just added, a noodleOS
+ * just set up) a place to keep, so the others don't shift when one comes.
+ * One that says which box it starts in (`desktop.group`) goes in a box by
+ * that name, with the others of its group: a noodleOS's tools and games
+ * come in two boxes, not twenty icons. The rest stand where there's room.
+ * From then on each is wherever the person puts it.
+ */
+export function settleNewTools(): void {
+  const placed = Workspace.getToolIcons();
+  const fresh = Plugins.desktopTools().filter(t => !placed[t.key]);
+  if (fresh.length === 0) return;
+  const taken: { x: number; y: number }[] = [
+    ...Object.values(placed).filter(at => at.box === null), ...Workspace.getHomeBoxes(), ...Workspace.getHLinks().filter(l => l.box === null)];
+  const spot = () => { const at = freeSpot(taken); taken.push(at); return at; };
+  for (const group of new Set(fresh.map(t => t.group).filter((g): g is string => !!g))) {
+    const id = `${Workspace.activeWorkspace()}/group/${group}`;
+    // (Where each stands if it's taken out again is found then: here it only needs a place to be written with.)
+    Workspace.ensureHomeBox(id, group, Workspace.getHomeBoxes().find(b => b.id === id) ?? spot(),
+      fresh.filter(t => t.group === group).map(t => ({ ref: { kind: 'tool', key: t.key }, ...spot() })));
+  }
+  Workspace.placeHomeItems(fresh.filter(t => !t.group).map(t => ({ ref: { kind: 'tool', key: t.key }, ...spot() })));
 }
 
 /** How the workspace doc names it. */

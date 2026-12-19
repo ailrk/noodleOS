@@ -22,6 +22,9 @@
 // it like any other change. That's fast enough for turns, and it means cards
 // "hidden" in a hand are hidden by what's shown, not by where they're kept.
 (() => {
+  // What the games' windows say besides the game itself, in the person's language where there's a translation.
+  // (What happened in a game, "Ann raises to 40", is written once for everyone at the table, as it was played.)
+  const T = window.noodleos.t ?? (s => s);
   const h = (tag, attrs = {}, ...children) => {
     const el = document.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -261,7 +264,7 @@
    *   players()          the hands plugged in now: [{ id, name }] (name: who's seated at it, '' if nobody), in the order they came
    *   seated()           those of them someone sits at: who a game is dealt to
    *   onChange(f)        the state, or who's plugged in, changed
-   *   lobby(verb)        what to say before the first deal
+   *   lobby()            what to say before the first deal
    *   footer(over, …)    the row under a table: "Add a player", and (the game over, or not begun) the button that deals
    *   announce(n, rs)    a round ended: say so down the table's cable, once (n: the round; rs: [{ name, score }])
    */
@@ -301,13 +304,13 @@
     return {
       ...side, players, seated,
       onChange(f) { watchers.add(f); },
-      lobby: (verb = 'deal') => players().length
-        ? `${seated().length} seated of ${players().length} at the table. ${least === 2 ? 'Two' : least} or more to ${verb}.`
-        : `Add a player for each of you, sit at your hand, then ${verb}.`,
+      lobby: () => players().length
+        ? T('{seated} seated of {all} at the table. {least} or more are needed.', { seated: seated().length, all: players().length, least })
+        : T('Add a player for each of you, and sit at your hand.'),
       footer: (over, { first = 'Deal', again = 'Next round', deal }) => h('div', { class: 'bg-row' },
-        h('button', { class: 'bg-btn is-plain', disabled: players().length >= most, onclick: addPlayer }, '+ Add a player'),
+        h('button', { class: 'bg-btn is-plain', disabled: players().length >= most, onclick: addPlayer }, T('+ Add a player')),
         h('span', { class: 'bg-grow' }),
-        over ? h('button', { class: 'bg-btn', disabled: seated().length < least, onclick: () => side.change(before => deal(seated().slice(0, most), before)) }, kept.get() ? again : first) : null),
+        over ? h('button', { class: 'bg-btn', disabled: seated().length < least, onclick: () => side.change(before => deal(seated().slice(0, most), before)) }, T(kept.get() ? again : first)) : null),
       announce(round, results) {
         if (told === round) return;
         told = round;
@@ -330,7 +333,7 @@
   function hand({ win, output, game, cover }) {
     const watchers = new Set();
     const tell = () => { for (const f of watchers) f(); };
-    const seats = win.seats({ count: 1, conceal: (el, sitters) => { el.append(h('div', { class: 'bg-cover' }, cover(), sitters[0] ? sitters[0].name : 'Free seat: sit to play')); } });
+    const seats = win.seats({ count: 1, conceal: (el, sitters) => { el.append(h('div', { class: 'bg-cover' }, cover(), sitters[0] ? sitters[0].name : T('Free seat: sit to play'))); } });
     const hello = () => output.emit({ kind: 'json', value: { type: game + '.hand', id: win.id, name: seats.list()[0]?.name ?? '' } });
     const beat = setInterval(() => { if (!win.root.isConnected) { clearInterval(beat); linked.delete(tell); return; } hello(); }, HELLO);
     seats.subscribe(() => { hello(); tell(); });
@@ -341,8 +344,8 @@
       id: win.id, seats, table, mine,
       idle(me, where) {
         if (!mine()) return [];
-        if (!table()) return [h('div', { class: 'bg-note' }, `Cable this hand into ${where}.`)];
-        if (!me) return [h('div', { class: 'bg-note' }, table().state() ? 'You are in from the next deal.' : 'Waiting for the deal.')];
+        if (!table()) return [h('div', { class: 'bg-note' }, T('Cable this hand into {where}.', { where }))];
+        if (!me) return [h('div', { class: 'bg-note' }, table().state() ? T('You are in from the next deal.') : T('Waiting for the deal.'))];
         return null;
       },
       onChange(f) { watchers.add(f); },
@@ -350,7 +353,7 @@
   }
 
   const suitEl = (suit, scale = 3) => art.el('suit.' + suit, { scale, title: { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' }[suit] });
-  window.noodleos.games = { h, art, text, drawText, cards, suitEl, fx, shuffle, table, hand };
+  window.noodleos.games = { T, h, art, text, drawText, cards, suitEl, fx, shuffle, table, hand };
 
   // ---------------------------------------------------------------------
   // Scoreboard: cable a table's output into it. A table says, when a round
@@ -373,9 +376,9 @@
           const rows = Object.entries(total.get()).sort((a, b) => b[1].score - a[1].score);
           body.replaceChildren(h('div', { class: 'bg-row' }, art.el('coin', { scale: 3 }), text('SCORES', { scale: 2 })),
             ...(rows.length ? rows.map(([name, t], i) => h('div', { class: 'bg-row' + (i === 0 ? ' bg-big' : '') }, h('span', { class: 'bg-grow' }, name), String(t.score), h('span', { class: 'bg-note' }, `(${t.rounds})`)))
-                            : [h('div', { class: 'bg-note' }, 'Cable a game into this: it adds up the rounds.')]),
+                            : [h('div', { class: 'bg-note' }, T('Cable a game into this: it adds up the rounds.'))]),
             h('div', { class: 'bg-grow' }),
-            h('div', { class: 'bg-row' }, h('button', { class: 'bg-btn is-plain', onclick: () => { total.set({}); draw(); } }, 'Start over')));
+            h('div', { class: 'bg-row' }, h('button', { class: 'bg-btn is-plain', onclick: () => { total.set({}); draw(); } }, T('Start over'))));
         };
         inputs.on('results', async (data) => {
           const m = data?.value;

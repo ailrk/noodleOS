@@ -15,7 +15,7 @@
 // Whoever goes out scores what the others still hold: 50 for an 8, 10 for a
 // picture card or a ten, 1 for an ace, the number for the rest.
 (() => {
-  const { h, art, text, cards, suitEl, fx, shuffle, table, hand } = window.noodleos.games;
+  const { T, h, art, text, cards, suitEl, fx, shuffle, table, hand } = window.noodleos.games;
   const SUIT_NAMES = { S: 'spades', H: 'hearts', D: 'diamonds', C: 'clubs' };
 
   // ---------------------------------------------------------------------
@@ -123,18 +123,18 @@
           onTop = s ? top(s) : null;
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('CRAZY EIGHTS', { scale: 3 }), h('span', { class: 'bg-grow' }),
-              s ? h('span', { class: 'bg-row', title: 'The way the turn goes round' }, s.dir > 0 ? '↻' : '↺') : null),
+              s ? h('span', { class: 'bg-row', title: T('The way the turn goes round') }, s.dir > 0 ? '↻' : '↺') : null),
             s ? h('div', { class: 'bg-row is-center', style: 'gap:18px' },
-                  h('div', { class: 'bg-row', title: 'The deck' }, cards.el(null, { scale: 3 }), `×${s.deck.length}`),
+                  h('div', { class: 'bg-row', title: T('The deck') }, cards.el(null, { scale: 3 }), `×${s.deck.length}`),
                   pile,
-                  h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:6px' }, h('span', { class: 'bg-note' }, 'suit'), suitEl(s.suit, 4),
-                    s.owed ? fx.pop(h('span', { class: 'bg-seat is-turn' }, `+${s.owed} owed`)) : null))
+                  h('div', { style: 'display:flex;flex-direction:column;align-items:center;gap:6px' }, h('span', { class: 'bg-note' }, T('suit')), suitEl(s.suit, 4),
+                    s.owed ? fx.pop(h('span', { class: 'bg-seat is-turn' }, T('+{n} owed', { n: s.owed }))) : null))
               : h('div', { class: 'bg-row is-center', style: 'min-height:120px' }, h('div', { class: 'bg-note' }, game.lobby())),
             h('div', { class: 'bg-banner' }, s?.said || ' '),
             h('div', { class: 'bg-row is-center' }, ...(s ? s.seats : game.seated().map(p => ({ ...p, cards: [] }))).map((p, i) =>
               h('div', { class: 'bg-seat' + (playing && i === s.turn ? ' is-turn' : '') },
                 playing && i === s.turn ? art.el('turn', { scale: 2 }) : null, p.name,
-                s ? h('span', { class: 'bg-row', title: 'cards in hand' }, cards.el(null, { scale: 1 }), `×${p.cards.length}`) : null))),
+                s ? h('span', { class: 'bg-row', title: T('cards in hand') }, cards.el(null, { scale: 1 }), `×${p.cards.length}`) : null))),
             h('div', { class: 'bg-grow' }),
             game.footer(!playing, { deal }));
           if (s?.phase === 'over') game.announce(s.round, s.seats.map(p => ({ name: p.name, score: p.id === s.result.winner ? s.result.score : 0 })));
@@ -168,7 +168,7 @@
           const key = JSON.stringify([s?.round, s?.phase, s?.turn, s?.suit, s?.owed, s?.drew, s && top(s), me, !!mine.table(), mine.mine(), eight]);
           if (key === drawn) return;
           drawn = key;
-          const idle = mine.idle(me, 'an Eights Table');
+          const idle = mine.idle(me, T('an Eights Table'));
           if (idle) { body.replaceChildren(...idle); had = []; return; }
           const turn = s.phase === 'play' && s.seats[s.turn].id === mine.id;
           if (!turn) eight = null;
@@ -187,13 +187,13 @@
           had = [...me.cards];
           body.replaceChildren(
             h('div', { class: 'bg-row' },
-              turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), s.owed ? `Play a 2, or draw ${s.owed}` : 'Your turn') : h('span', { class: 'bg-note' }, s.phase === 'over' ? 'Round over' : `${s.seats[s.turn].name}'s turn`)),
+              turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), s.owed ? T('Play a 2, or draw {n}', { n: s.owed }) : T('Your turn')) : h('span', { class: 'bg-note' }, s.phase === 'over' ? T('Round over') : T("{name}'s turn", { name: s.seats[s.turn].name }))),
             h('div', { class: 'bg-row', style: 'gap:4px' }, ...fan),
             h('div', { class: 'bg-grow' }),
-            eight ? h('div', { class: 'bg-row' }, 'Call:', ...cards.SUITS.map(suit => h('button', { class: 'bg-btn is-plain', title: SUIT_NAMES[suit], onclick: () => go({ play: eight, suit }) }, suitEl(suit, 2))))
+            eight ? h('div', { class: 'bg-row' }, T('Call:'), ...cards.SUITS.map(suit => h('button', { class: 'bg-btn is-plain', title: SUIT_NAMES[suit], onclick: () => go({ play: eight, suit }) }, suitEl(suit, 2))))
                   : h('div', { class: 'bg-row' },
-                      h('button', { class: 'bg-btn', disabled: !turn || (s.drew && !s.owed), onclick: () => go({ draw: true }) }, s.owed && turn ? `Draw ${s.owed}` : 'Draw'),
-                      h('button', { class: 'bg-btn is-plain', disabled: !turn || !s.drew || s.owed > 0, onclick: () => go({ pass: true }) }, 'Pass')));
+                      h('button', { class: 'bg-btn', disabled: !turn || (s.drew && !s.owed), onclick: () => go({ draw: true }) }, s.owed && turn ? T('Draw {n}', { n: s.owed }) : T('Draw')),
+                      h('button', { class: 'bg-btn is-plain', disabled: !turn || !s.drew || s.owed > 0, onclick: () => go({ pass: true }) }, T('Pass'))));
         };
         mine.onChange(draw);
         draw();

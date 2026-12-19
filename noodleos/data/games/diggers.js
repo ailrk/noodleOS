@@ -20,7 +20,7 @@
 //
 // Your gems are yours to see: the others see how many you hold, not which.
 (() => {
-  const { h, art, text, fx, shuffle, table, hand } = window.noodleos.games;
+  const { T, h, art, text, fx, shuffle, table, hand } = window.noodleos.games;
   const KINDS = ['R', 'S', 'E', 'T', 'A'];
   const GEM = { R: ['ruby', '#e5484d', '#ffb3b5'], S: ['sapphire', '#3b82f6', '#b5d1ff'], E: ['emerald', '#22a06b', '#a6ecc9'], T: ['topaz', '#e8a11e', '#ffe3a3'], A: ['amethyst', '#a855f7', '#e3c8ff'] };
   const GOAL = 12, MOST = 12;
@@ -157,17 +157,17 @@
           market = s ? s.market.map(card => card?.id) : [];
           body.replaceChildren(
             h('div', { class: 'bg-row' }, text('GEM DIGGERS', { scale: 3 }), h('span', { class: 'bg-grow' }),
-              s ? h('span', { class: 'bg-note', title: 'plans not yet in the market' }, `${s.deck.length} plans to come`) : null),
+              s ? h('span', { class: 'bg-note', title: T('plans not yet in the market') }, T('{n} plans to come', { n: s.deck.length })) : null),
             s ? h('div', { class: 'bg-row is-center', style: 'gap:10px' }, ...s.market.map((card, i) => { const el = planEl(card); if (was.length && was[i] !== card?.id) fx.deal(el); return el; }))
-              : h('div', { class: 'bg-row is-center', style: 'min-height:90px' }, h('div', { class: 'bg-note' }, game.lobby('start'))),
+              : h('div', { class: 'bg-row is-center', style: 'min-height:90px' }, h('div', { class: 'bg-note' }, game.lobby())),
             h('div', { class: 'bg-banner' }, s?.said || ' '),
-            ...(s?.dug ? [h('div', { class: 'bg-row is-center' }, 'Turned up:', ...s.dug.map((k, i) => fx.deal(gemEl(k, 3), i)))] : []),
+            ...(s?.dug ? [h('div', { class: 'bg-row is-center' }, T('Turned up:'), ...s.dug.map((k, i) => fx.deal(gemEl(k, 3), i)))] : []),
             h('div', { class: 'bg-row is-center' }, ...(s ? s.seats : game.seated().map(p => ({ ...p, points: 0, tools: [], gems: null }))).map((p, i) =>
               h('div', { class: 'bg-seat' + (s && s.phase === 'play' && i === s.turn ? ' is-turn' : '') },
                 s && s.phase === 'play' && i === s.turn ? art.el('turn', { scale: 2 }) : null, p.name,
-                h('span', { class: 'bg-row', title: 'points' }, art.el('coin', { scale: 2 }), String(p.points)),
-                p.gems ? h('span', { class: 'bg-note', title: 'gems held' }, `${held(p)} gems`) : null,
-                p.tools.length ? h('span', { class: 'bg-row', style: 'gap:1px', title: 'tools' }, art.el('pick', { scale: 1 }), ...p.tools.map(k => gemEl(k, 1))) : null))),
+                h('span', { class: 'bg-row', title: T('points') }, art.el('coin', { scale: 2 }), String(p.points)),
+                p.gems ? h('span', { class: 'bg-note', title: T('gems held') }, T('{n} gems', { n: held(p) })) : null,
+                p.tools.length ? h('span', { class: 'bg-row', style: 'gap:1px', title: T('tools') }, art.el('pick', { scale: 1 }), ...p.tools.map(k => gemEl(k, 1))) : null))),
             h('div', { class: 'bg-grow' }),
             game.footer(!s || s.phase === 'over', { first: 'Start', again: 'New game', deal }));
           if (s?.phase === 'over') game.announce(s.game, s.seats.map(p => ({ name: p.name, score: p.points })));
@@ -201,7 +201,7 @@
           const key = JSON.stringify([s?.game, s?.phase, s?.turn, s?.dug, s?.market, me, !!mine.table(), mine.mine(), kept, give, get]);
           if (key === drawn) return;
           drawn = key;
-          const idle = mine.idle(me, 'a Diggers Table');
+          const idle = mine.idle(me, T('a Diggers Table'));
           if (idle) { body.replaceChildren(...idle); had = null; return; }
           const before = had;
           had = { ...me.gems };
@@ -213,18 +213,18 @@
             ...KINDS.map(k => h('option', { value: k, selected: k === value }, GEM[k][0])));
           body.replaceChildren(
             h('div', { class: 'bg-row' },
-              turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), s.dug ? 'Keep two of the three' : 'Your turn: dig, or build') : h('span', { class: 'bg-note' }, s.phase === 'over' ? 'Game over' : `${s.seats[s.turn].name}'s turn`),
-              h('span', { class: 'bg-grow' }), h('span', { class: 'bg-row', title: 'your points' }, art.el('coin', { scale: 2 }), String(me.points))),
+              turn ? h('span', { class: 'bg-row' }, art.el('turn', { scale: 2 }), s.dug ? T('Keep two of the three') : T('Your turn: dig, or build')) : h('span', { class: 'bg-note' }, s.phase === 'over' ? T('Game over') : T("{name}'s turn", { name: s.seats[s.turn].name })),
+              h('span', { class: 'bg-grow' }), h('span', { class: 'bg-row', title: T('your points') }, art.el('coin', { scale: 2 }), String(me.points))),
             h('div', { class: 'bg-row', style: 'gap:10px' }, ...KINDS.map(k => { const el = h('span', { class: 'bg-row bg-big' + (me.gems[k] ? '' : ' bg-dim'), style: 'gap:3px' }, gemEl(k, 3), String(me.gems[k])); if (before && me.gems[k] > before[k]) fx.pop(el); return el; }),
-              me.tools.length ? h('span', { class: 'bg-row', style: 'gap:1px;margin-left:auto', title: 'your tools: each digs one gem at the start of your turn' }, art.el('pick', { scale: 2 }), ...me.tools.map(k => gemEl(k, 2))) : null),
+              me.tools.length ? h('span', { class: 'bg-row', style: 'gap:1px;margin-left:auto', title: T('your tools: each digs one gem at the start of your turn') }, art.el('pick', { scale: 2 }), ...me.tools.map(k => gemEl(k, 2))) : null),
             s.dug && turn ? h('div', { class: 'bg-row is-center', style: 'gap:14px;min-height:60px' }, ...s.dug.map((k, i) => { const el = gemEl(k, 5); el.classList.add('bg-pick'); el.classList.toggle('is-chosen', kept.includes(i)); el.addEventListener('click', () => choose(i)); return fx.deal(el, i); }))
                           : h('div', { class: 'bg-row', style: 'gap:8px' }, ...s.market.map(card => planEl(card, { can: turn && !!card && affords(me, card), onpick: c => go({ build: c.id }) }))),
             h('div', { class: 'bg-grow' }),
             h('div', { class: 'bg-row' },
-              h('button', { class: 'bg-btn', disabled: !turn || !!s.dug, onclick: () => go({ dig: true }) }, 'Dig'),
+              h('button', { class: 'bg-btn', disabled: !turn || !!s.dug, onclick: () => go({ dig: true }) }, T('Dig')),
               h('span', { class: 'bg-grow' }),
               h('span', { class: 'bg-note' }, '3'), pickKind(give, v => { give = v; }), h('span', { class: 'bg-note' }, '→ 1'), pickKind(get, v => { get = v; }),
-              h('button', { class: 'bg-btn is-plain', disabled: !turn || !!s.dug || give === get || me.gems[give] < 3, onclick: () => go({ swap: { give, get } }) }, 'Swap')));
+              h('button', { class: 'bg-btn is-plain', disabled: !turn || !!s.dug || give === get || me.gems[give] < 3, onclick: () => go({ swap: { give, get } }) }, T('Swap'))));
         };
         mine.onChange(draw);
         draw();
