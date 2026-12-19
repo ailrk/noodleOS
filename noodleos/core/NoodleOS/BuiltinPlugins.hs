@@ -23,7 +23,7 @@ withLogins :: [PluginJsFile]
 withLogins =
   [ PluginJsFile { file = "users.js (built in)", source = Right (txt_decode $(FileEmbed.makeRelativeToProject "data/users.js" >>= FileEmbed.embedFile)) }
   , PluginJsFile { file = "chat.js (built in)",  source = Right (txt_decode $(FileEmbed.makeRelativeToProject "data/chat.js" >>= FileEmbed.embedFile)) }
-  , game "kit", game "poker"
+  , game "kit", game "poker", game "eights", game "mahjong", game "diggers"
   ]
   where
     game name = PluginJsFile

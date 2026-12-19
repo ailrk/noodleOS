@@ -243,9 +243,9 @@
    *   change(f)          make it f(state): what a move does. Whoever's device the move was made on calls it.
    *   players()          the hands plugged in now: [{ id, name }] (name: who's seated at it), in the order they sat down
    *   onChange(f)        the state, or who's plugged in, changed
-   *   addPlayer()        open a hand, plugged in
+   *   addPlayer()        open a hand, plugged in (`handWidth`: how wide a hand's window is, to set them side by side)
    */
-  function table(win, inputs, ui, { game, hand, port = 'players' }) {
+  function table(win, inputs, ui, { game, hand, handWidth = 260, port = 'players' }) {
     const kept = win.state('game', null), order = win.state('order', []);
     const seen = new Map(), watchers = new Set();
     let added = order.get().length;
@@ -275,7 +275,7 @@
       addPlayer() {
         const n = added++, r = win.root.getBoundingClientRect();
         // Around the table: below it, then above, left to right.
-        ui.spawn(hand, { into: { window: win.id, port }, at: { x: Math.max(8, win.root.offsetLeft + (n % 3) * 270 - 60), y: n % 6 < 3 ? win.root.offsetTop + r.height + 18 : Math.max(8, win.root.offsetTop - 280) } });
+        ui.spawn(hand, { into: { window: win.id, port }, at: { x: Math.max(8, win.root.offsetLeft + (n % 3) * (handWidth + 12) - 60), y: n % 6 < 3 ? win.root.offsetTop + r.height + 18 : Math.max(8, win.root.offsetTop - 280) } });
       },
     };
   }
