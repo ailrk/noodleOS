@@ -146,6 +146,8 @@
   const kid = (el, name) => kids(el, name)[0] ?? null;
   const all = (el, name) => [...(el?.getElementsByTagNameNS('*', name) ?? [])];
   const attr = (el, name) => { for (const a of el?.attributes ?? []) if (a.localName === name) return a.value; return null; };
+  /** The relationship an element names (its r:id), which is not its own id. */
+  const rid = el => { for (const a of el?.attributes ?? []) if (a.localName === 'id' && /relationships$/.test(a.namespaceURI ?? '')) return a.value; return null; };
   const EMU = 9525;       // Office's units to a pixel
 
   // ---------------------------------------------------------------------
@@ -206,7 +208,7 @@
         for (const c of p.children) {
           if (c.localName === 'r') el.append(await run(c));
           else if (c.localName === 'hyperlink') {
-            const to = safeLink(links[attr(c, 'id')]?.target ?? ''), a = h(to ? 'a' : 'span', to ? { href: to, target: '_blank', rel: 'noopener noreferrer' } : {});
+            const to = safeLink(links[rid(c)]?.target ?? ''), a = h(to ? 'a' : 'span', to ? { href: to, target: '_blank', rel: 'noopener noreferrer' } : {});
             for (const r of kids(c, 'r')) a.append(await run(r));
             el.append(a);
           }
@@ -334,7 +336,7 @@
         return (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[ymdh]/i.test((custom[id] ?? '').replace(/\[[^\]]*\]|"[^"]*"/g, ''));
       });
       const place = ref => { const m = /^([A-Z]+)(\d+)$/.exec(ref); let x = 0; for (const ch of m[1]) x = x * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]) - 1, x - 1]; };
-      const sheets = all(book, 'sheet').map(s => ({ name: attr(s, 'name'), part: parts[attr(s, 'id')]?.target }));
+      const sheets = all(book, 'sheet').map(s => ({ name: attr(s, 'name'), part: parts[rid(s)]?.target }));
       const body = h('div', { class: 'vw-body' }), tabs = h('div', { class: 'vw-tabs', role: 'tablist' });
       const show = async n => {
         [...tabs.children].forEach((t, i) => t.setAttribute('aria-selected', String(i === n)));
@@ -376,7 +378,7 @@
       const list = h('div', { class: 'vw-slides' });
       const box = el => { const off = all(el, 'off')[0], ext = all(el, 'ext')[0]; return off && ext ? { x: attr(off, 'x') / EMU, y: attr(off, 'y') / EMU, w: attr(ext, 'cx') / EMU, h: attr(ext, 'cy') / EMU } : null; };
       for (const id of all(deck, 'sldId')) {
-        const part = parts[attr(id, 'id')]?.target, slide = await zip.xml(part), links = await zip.rels(part);
+        const part = parts[rid(id)]?.target, slide = await zip.xml(part), links = await zip.rels(part);
         // Where a placeholder stands, when the slide leaves that to its layout.
         const layoutPart = Object.values(links).find(r => /slideLayout/.test(r.target))?.target;
         const layout = layoutPart ? await zip.xml(layoutPart) : null;
