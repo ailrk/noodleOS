@@ -158,6 +158,20 @@ thumbnails = describe "a thumbnail" do
     Just t <- pure (Thumbnail.make (jpeg turned 400 200))
     sizeOf t `shouldBe` (128, 256)
 
+  it "is made from the small picture a photo carries at its start, turned as the photo is" do
+    let small = plain 160 120
+        long n = bs_pack [ fromIntegral (n `div` 16777216), fromIntegral (n `div` 65536 `mod` 256), fromIntegral (n `div` 256 `mod` 256), fromIntegral (n `mod` 256 :: Int) ]
+        short n = bs_drop 2 (long n)
+        -- EXIF: a list about the photo (taken on its side: 6), then one about its small picture (where it is, how long).
+        exif = "MM\0\x2A" <> long 8
+            <> short 1 <> short 0x0112 <> short 3 <> long 1 <> short 6 <> short 0 <> long 26
+            <> short 2 <> short 0x0201 <> short 4 <> long 1 <> long 56 <> short 0x0202 <> short 4 <> long 1 <> long (bs_length small) <> long 0
+            <> small
+        photo = "\xFF\xD8\xFF\xE1" <> short (2 + 6 + bs_length exif) <> "Exif\0\0" <> exif <> "\xFF\xDA the photo itself, which isn't read"
+    Just t <- pure (Thumbnail.fromPreview photo)
+    sizeOf t `shouldBe` (120, 160)
+    isNothing (Thumbnail.fromPreview (plain 400 200)) `shouldBe` True
+
   it "isn't made of what isn't an image" do
     isNothing (Thumbnail.make "not a picture at all") `shouldBe` True
     Thumbnail.canMake "image/jpeg" `shouldBe` True

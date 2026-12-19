@@ -47,7 +47,7 @@ import Network.URI.Encode qualified as URI.Encode
 import NoodleOS.Session (SessionId(..), Session(..), Storage(..), getRoot, getTarget, TargetView (..), makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, CopyState(..), withSession, TargetSessionData(..), selectFiles, cutFiles, changeDir)
 import NoodleOS.Storage qualified as Storage
 import NoodleOS.Access (Right(Write), allows, denied)
-import NoodleOS.Target.Types (AnyTarget, TargetId)
+import NoodleOS.Target.Types (AnyTarget, TargetId, getTargetId)
 import NoodleOS.FileIndex (FileIndex(..))
 import NoodleOS.FileIndex qualified as FileIndex
 import NoodleOS.Location qualified as Location
@@ -450,10 +450,16 @@ thumbnail env sessionId _ _ = Tagged $ \req respond -> do
           Nothing -> do
             -- A few at a time: each holds an image whole in memory. One that
             -- can't be made is kept as that (no bytes), not to be tried again.
+            -- A photo that's far away (on storage whose reach is watched: not this
+            -- machine's) isn't fetched whole where its start holds a small picture of it.
+            away <- map_member (getTargetId target) <$> readTVarIO env.targetHealth
+            let photo = file.mimetype == "image/jpeg" && away && maybe False (> Thumbnail.previewWithin) file.size
+                the from = do
+                  source <- runNoodleOS env (storage.readStream file (fst <$> from) (snd <$> from)) >>= either throwIO pure
+                  lBS_toStrict <$> runResourceT (runConduit (source .| Conduit.sinkLazy))
             made <- bracket_ (waitQSem env.fileIndex.making) (signalQSem env.fileIndex.making) $ tryAny do
-              source <- runNoodleOS env (storage.readStream file Nothing Nothing) >>= either throwIO pure
-              bytes  <- lBS_toStrict <$> runResourceT (runConduit (source .| Conduit.sinkLazy))
-              evaluate (force' (Thumbnail.make bytes))
+              quick <- if photo then either (const Nothing) Thumbnail.fromPreview <$> tryAny (the (Just (0, Thumbnail.previewWithin))) else pure Nothing
+              evaluate . force' =<< maybe (Thumbnail.make <$> the Nothing) (pure . Just) quick
             let (mime, bytes) = case made of
                   Right (Just t) -> (t.mime, t.bytes)
                   _              -> ("", "")
