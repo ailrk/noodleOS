@@ -91,7 +91,8 @@ export function desktopTools(): DesktopTool[] {
               : plugin.node ? () => runNode(plugin.name)
               : null;
     if (!run) continue;   // nothing of it opens a window: it has no place on Home
-    const label = d.label ?? plugin.name;
+    // (A plugin's name, in the person's language where the catalogue has it: the built-in tools' are there.)
+    const label = tr(d.label ?? plugin.name);
     out.push({ key: `${plugin.name}/${label}`, pluginName: plugin.name, label, icon: d.icon ?? plugin.icon ?? (plugin.node ? 'bx-network-chart' : 'bx-wrench'), node: !!plugin.node && !d.run, run });
   }
   return out;
