@@ -15,6 +15,7 @@
 module NoodleOS.Sidecar.Client
   ( PluginConfig(..)
   , Plugin(..)
+  , Connection(..)
   , BackendPlugin
   , Manifest(..)
   , backendManifest
@@ -591,7 +592,7 @@ requestWrite plugin method params source = do
                   when (isNothing granted) (noAnswer plugin method)
             (do send c (JsonFrame (encodeMessage (Request rid method (params rid))))
                 runConduitRes $ source .| awaitForever \chunk ->
-                  liftIO $ for_ (pieces chunk) \p -> room p >> send c (DataFrame rid p)
+                  liftIO $ for_ (dataPieces chunk) \p -> room p >> send c (DataFrame rid p)
                 send c (DataFrame rid ""))
               `finally` atomically (modifyTVar' c.credits (Map.delete rid))
           -- All at once: a plugin that answers one request at a time reads the
@@ -599,7 +600,7 @@ requestWrite plugin method params source = do
           else withMVar c.writeLock \_ -> do
             BS.hPut c.stdinH (encodeFrame (JsonFrame (encodeMessage (Request rid method (params rid)))))
             runConduitRes $ source .| awaitForever \chunk ->
-              liftIO $ for_ (pieces chunk) \p -> BS.hPut c.stdinH (encodeFrame (DataFrame rid p))
+              liftIO $ for_ (dataPieces chunk) \p -> BS.hPut c.stdinH (encodeFrame (DataFrame rid p))
             BS.hPut c.stdinH (encodeFrame (DataFrame rid ""))
             hFlush c.stdinH
       case sent of
@@ -610,11 +611,6 @@ requestWrite plugin method params source = do
             Nothing         -> noAnswer plugin method
             Just (Left e)   -> failed plugin method e
             Just (Right x)  -> pure x
-
-    -- At most 1 MiB per frame; an empty chunk would end the stream early.
-    pieces b
-      | BS.null b = []
-      | otherwise = let (a, rest) = BS.splitAt (1024 * 1024) b in a : pieces rest
 
 
 -- | Remember a target so it's reopened if the plugin restarts.

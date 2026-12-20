@@ -4,16 +4,7 @@
 (() => {
   const T = window.noodleos.t ?? (s => s);
   /** An element: h('button', { class: 'btn', onclick: f }, 'Go'). Attributes that are false or null are left out. */
-  const h = (tag, attrs = {}, ...children) => {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'style') el.style.cssText = v;
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
-    }
-    el.append(...children.flat().filter(c => c != null && c !== false));
-    return el;
-  };
+  const { h } = window.noodleos;
   document.head.append(h('style', {}, `
     .tl { box-sizing: border-box; height: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; font-size: 13px; color: var(--frontground); overflow: auto; }
     .tl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }

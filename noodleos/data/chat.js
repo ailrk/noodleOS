@@ -12,15 +12,7 @@
 (() => {
   const T = window.noodleos.t;
   const MOST = 280;                       // characters in one bubble
-  const h = (tag, attrs = {}, ...children) => {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
-    }
-    el.append(...children.filter(c => c != null));
-    return el;
-  };
+  const { h } = window.noodleos;
 
   const STYLE = `
     .chat-bubble {

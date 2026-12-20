@@ -450,6 +450,7 @@ application env
         :. NoodleOS.Server.Handler.rateLimitUploadHandler env
         :. NoodleOS.Server.Handler.rateLimitDownloadHandler env
         :. NoodleOS.Server.Handler.rateLimitSearchHandler env
+        :. NoodleOS.Server.Handler.rateLimitSayHandler env
         :. NoodleOS.Server.Handler.rateLimitSharedLinkHandler env
         :. NoodleOS.Server.Handler.schemeHandler env
         :. EmptyContext

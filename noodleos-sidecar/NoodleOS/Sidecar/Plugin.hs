@@ -154,7 +154,7 @@ runPluginOn input output makePlugin = do
         let call = Call
               { method, params
               , send = \bytes -> case stream of
-                  Just s | not incoming -> mapM_ (sendOn s) (pieces bytes)
+                  Just s | not incoming -> mapM_ (sendOn s) (dataPieces bytes)
                   _ -> failWith "internal" (method <> " has no stream to send on")
               , receive = next
               }
@@ -235,11 +235,6 @@ runPluginOn input output makePlugin = do
         Just (Object s) -> Object (KeyMap.insert "window" (Bool True) s)
         _               -> object [ "window" .= True ]) o)
       v -> v
-
-    -- Frames of at most 1 MiB; an empty piece would end the stream early.
-    pieces bytes
-      | BS.null bytes = []
-      | otherwise     = let (a, b) = BS.splitAt (1024 * 1024) bytes in a : pieces b
 
     -- What the handler threw. Not being stopped (`cancel`): that ends the thread.
     trySync :: IO a -> IO (Either SomeException a)

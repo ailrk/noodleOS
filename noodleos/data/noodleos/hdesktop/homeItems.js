@@ -11,13 +11,14 @@ import Viewer from '../viewer.js';
 import { fileArt, toolArt } from '../fileArt.js';
 import * as Thumbnails from './thumbnails.js';
 import { tr } from '../i18n.js';
+import { freeSpot, freeSpots } from './homeSpots.js';
 /** The icons on the desktop itself. A box comes with what's in it; an empty box isn't shown. */
 export function onDesktop() {
     const links = Workspace.getHLinks().map(link => ({ kind: 'link', link }));
     const placed = Workspace.getToolIcons();
     // (A tool nobody has placed stands where there's room until `settleNewTools` gives it a place to keep.)
     const taken = Object.values(placed).filter(at => at.box === null);
-    const free = () => ({ ...freeSpot(taken), box: null });
+    const free = () => ({ ...freeSpot(taken, homeArea()), box: null });
     const tools = Plugins.desktopTools().map(tool => {
         const at = placed[tool.key] ?? free();
         taken.push(at);
@@ -30,26 +31,22 @@ export function onDesktop() {
         .filter(b => b.members.length > 0);
     return [...leaves.filter(l => boxOf(l) === null), ...boxes];
 }
-/**
- * A place on the desktop nothing of `taken` has: down a column from the right
- * edge, and the next column to the left when one is full.
- */
-function freeSpot(taken) {
+/** How big the desktop is. */
+function homeArea() {
     const canvas = document.getElementById('home-canvas');
-    const width = canvas?.clientWidth || window.innerWidth, height = canvas?.clientHeight || window.innerHeight;
-    for (let x = Math.max(0, width - 140);; x -= 120) {
-        for (let y = 64; y + 110 <= height || x <= 0; y += 120) {
-            if (!taken.some(at => Math.abs(at.x - x) < 100 && Math.abs(at.y - y) < 100))
-                return { x: Math.max(0, x), y };
-        }
-    }
+    return { width: canvas?.clientWidth || window.innerWidth, height: canvas?.clientHeight || window.innerHeight };
+}
+/** Where what's on the desktop itself stands (not what's in a box). */
+function takenOnDesktop() {
+    return [
+        ...Object.values(Workspace.getToolIcons()).filter(at => at.box === null),
+        ...Workspace.getHomeBoxes(),
+        ...Workspace.getHLinks().filter(l => l.box === null),
+    ];
 }
 /** Places on the desktop for `n` things to stand in, where there's room now: for what comes out of a box. */
 export function roomFor(n) {
-    const taken = [
-        ...Object.values(Workspace.getToolIcons()).filter(at => at.box === null), ...Workspace.getHomeBoxes(), ...Workspace.getHLinks().filter(l => l.box === null)
-    ];
-    return Array.from({ length: n }, () => { const at = freeSpot(taken); taken.push(at); return at; });
+    return freeSpots(n, takenOnDesktop(), homeArea());
 }
 /**
  * Give the tools nobody has placed yet (a plugin just added, a noodleOS
@@ -64,10 +61,8 @@ export function settleNewTools() {
     const fresh = Plugins.desktopTools().filter(t => !placed[t.key]);
     if (fresh.length === 0)
         return;
-    const taken = [
-        ...Object.values(placed).filter(at => at.box === null), ...Workspace.getHomeBoxes(), ...Workspace.getHLinks().filter(l => l.box === null)
-    ];
-    const spot = () => { const at = freeSpot(taken); taken.push(at); return at; };
+    const taken = takenOnDesktop(), area = homeArea();
+    const spot = () => { const at = freeSpot(taken, area); taken.push(at); return at; };
     for (const group of new Set(fresh.map(t => t.group).filter((g) => !!g))) {
         const id = `${Workspace.activeWorkspace()}/group/${group}`;
         const at = Workspace.getHomeBoxes().find(b => b.id === id) ?? spot();

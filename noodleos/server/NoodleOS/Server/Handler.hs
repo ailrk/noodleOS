@@ -12,6 +12,7 @@ module NoodleOS.Server.Handler
   , rateLimitUploadHandler
   , rateLimitDownloadHandler
   , rateLimitSearchHandler
+  , rateLimitSayHandler
   , rateLimitSharedLinkHandler
   , schemeHandler
   , RequestScheme(..)
@@ -24,6 +25,7 @@ module NoodleOS.Server.Handler
   , ConfirmRateLimitUpload(..)
   , ConfirmRateLimitDownload(..)
   , ConfirmRateLimitSearch(..)
+  , ConfirmRateLimitSay(..)
   , ConfirmRateLimitSharedLink(..)
   , clientIP
   )
@@ -230,6 +232,10 @@ rateLimitDownloadHandler env = mkAuthHandler \req ->
 rateLimitSearchHandler :: Env -> AuthHandler Request ConfirmRateLimitSearch
 rateLimitSearchHandler env = mkAuthHandler \req ->
   checkRL env env.rateLimiters.search req >> pure ConfirmRateLimitSearch
+
+rateLimitSayHandler :: Env -> AuthHandler Request ConfirmRateLimitSay
+rateLimitSayHandler env = mkAuthHandler \req ->
+  checkRL env env.rateLimiters.say req >> pure ConfirmRateLimitSay
 
 rateLimitSharedLinkHandler :: Env -> AuthHandler Request ConfirmRateLimitSharedLink
 rateLimitSharedLinkHandler env = mkAuthHandler \req ->

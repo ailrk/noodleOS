@@ -106,6 +106,46 @@ spec = do
       InMemory.size swept `shouldBe` 0
       map_null swept.dependents `shouldBe` True
 
+  describe "Cache.InMemory, whatever is done to it" do
+    -- Thousands of inserts (some depending on others, some expiring), lookups,
+    -- deletes and sweeps, the same each run; after each, what must hold.
+    let t0 = UTCTime (fromGregorian 2026 1 1) 0
+        key n = mkCacheKey @Int ["k", Builder.intDec n]
+        some n = SomeCacheKey (key n)
+        -- The same "random" numbers every run.
+        randoms = tail (iterate (\x -> (x * 1103515245 + 12345) `mod` 2147483648) (42 :: Int))
+        step (c, now) (r1, r2, r3) = case r1 `mod` 10 of
+          0 -> (InMemory.delete (some (r2 `mod` 40)) c, now)
+          1 -> (InMemory.sweep now c, now)
+          2 -> (maybe c snd (InMemory.lookup now (key (r2 `mod` 40)) c), addUTCTime 1 now)
+          _ -> ( InMemory.insert now (key (r2 `mod` 40)) [ some ((r3 `div` d) `mod` 40) | d <- take (r3 `mod` 4) [1, 41, 1681] ]
+                   (if even r3 then Nothing else Just (fromIntegral (r3 `mod` 20))) (r2 :: Int) c
+               , now )
+        triples (a : b : d : rest) = (a, b, d) : triples rest
+        triples _ = []
+        states = scanl step (InMemory.empty 25, t0) (take 5000 (triples randoms))
+
+    it "never holds more than its capacity" do
+      all (\(c, _) -> InMemory.size c <= 25) states `shouldBe` True
+
+    it "keeps links only for entries it holds, and none empty" do
+      let sound (c, _) = all (\ds -> not (set_null ds) && all (`elem` InMemory.keys c) (set_toList ds)) (map_elems c.dependents)
+      all sound states `shouldBe` True
+
+    it "a delete takes what depends on the key with it, on and on" do
+      let check (c, _) n =
+            let gone   = InMemory.delete (some n) c
+                deps k = maybe [] set_toList (map_lookup k c.dependents)
+                below seen [] = seen
+                below seen (k : ks) = if k `elem` seen then below seen ks else below (k : seen) (deps k <> ks)
+            in all (`notElem` InMemory.keys gone) (below [] [some n])
+      and [ check st n | (st, i) <- zip states [0 :: Int ..], i `mod` 50 == 0, n <- [0 .. 39] ] `shouldBe` True
+
+    it "nothing expired is found" do
+      let c = InMemory.insert t0 (key 1) [] (Just 5) (1 :: Int) (InMemory.empty 10)
+      fmap fst (InMemory.lookup (addUTCTime 4 t0) (key 1) c) `shouldBe` Just (Just 1)
+      fmap fst (InMemory.lookup (addUTCTime 5 t0) (key 1) c) `shouldBe` Nothing
+
   describe "CacheKey" do
     it "same segments produce equal keys" do
       mkCacheKey @Int ["foo", "bar"] `shouldBe` mkCacheKey @Int ["foo", "bar"]

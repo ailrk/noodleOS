@@ -116,6 +116,7 @@ type instance AuthServerData (AuthProtect "rate-limit-login")     = ConfirmRateL
 type instance AuthServerData (AuthProtect "rate-limit-upload")    = ConfirmRateLimitUpload
 type instance AuthServerData (AuthProtect "rate-limit-download")  = ConfirmRateLimitDownload
 type instance AuthServerData (AuthProtect "rate-limit-search")    = ConfirmRateLimitSearch
+type instance AuthServerData (AuthProtect "rate-limit-say")       = ConfirmRateLimitSay
 type instance AuthServerData (AuthProtect "rate-limit-sharedlink") = ConfirmRateLimitSharedLink
 type instance AuthServerData (AuthProtect "scheme")               = RequestScheme
 
@@ -675,6 +676,7 @@ data Api mode = Api
                           :- "workspace" :> "say"
                           :> AuthProtect "session"
                           :> AuthProtect "login"
+                          :> AuthProtect "rate-limit-say"
                           :> ReqBody '[JSON] Aeson.Value
                           :> Post '[JSON] Aeson.Value
 

@@ -38,9 +38,9 @@ import * as Presence from './presence.js';
 import { tr } from '../i18n.js';
 import { HELD } from '../widget.js';
 import type { SharedValue } from './workspace.js';
+import { seatFor, seatOf, sitDown, type Sitter } from './seatRules.js';
 
-/** Someone in a seat: enough to show them when they're not around. */
-export interface Sitter { user: string; name: string; avatar?: string | null }
+export type { Sitter } from './seatRules.js';
 
 export interface SeatsOptions {
   /** How many may use the window at once. */
@@ -86,7 +86,7 @@ export function attach(win: SeatedWindow, opts: SeatsOptions): Seats {
   let cover: HTMLElement | null = null;
 
   const list = () => kept.map(k => k.get());
-  const mine = () => { const me = Presence.me(); return me ? list().findIndex(s => s?.user === me.user) : -1; };
+  const mine = () => { const me = Presence.me(); return me ? seatOf(list(), me.user) : -1; };
   // Until the server has said who this tab is, it's nobody's: a hand isn't shown to whoever loads the page first.
   const holds = () => Presence.known() && (Presence.me() === null || mine() >= 0);
   const here = (user: string) => Presence.me()?.user === user || Presence.peers().some(p => p.user === user);
@@ -96,13 +96,11 @@ export function attach(win: SeatedWindow, opts: SeatsOptions): Seats {
     take(seat) {
       const me = Presence.me();
       if (!me) return true;
-      const now = list();
-      const free = (i: number) => now[i] === null || !here(now[i]!.user);
-      const i = seat ?? now.findIndex((_, n) => free(n));
-      if (i < 0 || i >= count || !free(i)) return false;
-      // One seat a person: sitting somewhere else is getting up from here.
-      now.forEach((s, n) => { if (s?.user === me.user && n !== i) kept[n].set(null); });
-      kept[i].set({ user: me.user, name: me.name, avatar: me.avatar ?? null });
+      const now = list(), i = seatFor(now, here, seat);
+      if (i < 0) return false;
+      // (Only the seats that change are written: each is a value of its own in the shared document.)
+      sitDown(now, { user: me.user, name: me.name, avatar: me.avatar ?? null }, i)
+        .forEach((s, n) => { if (s !== now[n]) kept[n].set(s); });
       changed();
       return true;
     },

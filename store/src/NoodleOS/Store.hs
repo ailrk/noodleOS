@@ -143,9 +143,10 @@ full store pid p = do
       let at = store.dir </> T.unpack pid </> path
       there <- doesFileExist at
       if not there then pure Nothing else do
-        size  <- getFileSize at
-        bytes <- BS.readFile at
-        pure (Just (object [ "role" .= (role :: Text), "path" .= file, "size" .= size, "sha256" .= hex (SHA256.hash bytes)
+        size <- getFileSize at
+        -- Read a piece at a time: a program for a platform can be large.
+        sum' <- SHA256.hashlazy <$> LBS.readFile at
+        pure (Just (object [ "role" .= (role :: Text), "path" .= file, "size" .= size, "sha256" .= hex sum'
                            , "url" .= ("/files/" <> pid <> "/" <> file) ]))
   readme <- either (\(_ :: SomeException) -> Nothing) (Just . TE.decodeUtf8Lenient) <$> try (BS.readFile (store.dir </> T.unpack pid </> "README.md"))
   pure $ object

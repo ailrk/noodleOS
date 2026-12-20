@@ -64,16 +64,17 @@ sweep rl = do
 sweepAll :: RateLimiters -> IO ()
 sweepAll rls = traverse_ sweep
   [ rls.login, rls.sharedLink, rls.upload
-  , rls.download, rls.search, rls.global ]
+  , rls.download, rls.search, rls.say, rls.global ]
 
 
 data RateLimiters = RateLimiters
-  { login      :: !RateLimiter  -- brute-force: 20/min
-  , sharedLink :: !RateLimiter  -- DDoS / enumeration: 300/min
-  , upload     :: !RateLimiter  -- disk / bandwidth exhaustion: 30/min
-  , download   :: !RateLimiter  -- bandwidth exhaustion: 120/min
-  , search     :: !RateLimiter  -- CPU exhaustion (recursive FS scan): 20/min
-  , global     :: !RateLimiter  -- general per-IP cap: 1000/min
+  { login      :: !RateLimiter  -- brute-force
+  , sharedLink :: !RateLimiter  -- DDoS / enumeration
+  , upload     :: !RateLimiter  -- disk / bandwidth exhaustion
+  , download   :: !RateLimiter  -- bandwidth exhaustion
+  , search     :: !RateLimiter  -- CPU exhaustion (recursive FS scan)
+  , say        :: !RateLimiter  -- a room flooded with what's said in it
+  , global     :: !RateLimiter  -- general per-IP cap
   }
 
 
@@ -84,4 +85,5 @@ newRateLimiters = RateLimiters
   <*> new 30   60   -- upload:     disk / bandwidth exhaustion
   <*> new 3000 60   -- download:   ~60 pages of thumbnails/min (50 req/page)
   <*> new 300  60   -- search:     htmx fires on each keystroke; 5/s headroom
+  <*> new 240  60   -- say:        chat and games; a roomful behind one address
   <*> new 5000 60   -- global:     headroom for thumbnail-heavy browsing sessions

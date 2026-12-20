@@ -12,7 +12,7 @@ import Data.DiskUsage (DiskUsage(..))
 import NoodleOS.Backend (Backend(..), SomeBackend(..), lookupBackend, openTarget, openTargetAtStartup, targetDisplay, targetChanges, targetStorage, targetUsage, TargetDisplay(..))
 import NoodleOS.Storage.Changes (Change(..), ChangeSource(..))
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
-import NoodleOS.Sidecar.Client (BackendPlugin, Plugin(..), PluginConfig(..), Manifest(..), Supports(..), backendManifest, startPlugin, stopPlugin)
+import NoodleOS.Sidecar.Client (BackendPlugin, Connection(..), Plugin(..), PluginConfig(..), Manifest(..), Supports(..), backendManifest, startPlugin, stopPlugin)
 import NoodleOS.Storage (Storage(..))
 import NoodleOS.Types (Env(..))
 import Log (runLogT, LogLevel(..))
@@ -274,6 +274,24 @@ spec = describe "Backend plugins" do
       again `shouldBe` Just ()
       listed <- timeout 10000000 (run env (st.ls (AbsPath "/")))
       listed `shouldBe` Just []
+
+  it "a request that's over, however it ended, leaves nothing of itself behind" do
+    env <- defaultEnv
+    withPlugin examplePlugin [] \p -> withFolder \dir -> do
+      Right t <- open env p dir
+      Just st <- pure (targetStorage t)
+      BS.writeFile (dir </> "big.bin") (BS.replicate (12 * 1024 * 1024) 1)
+      info <- run env (st.get (AbsPath "/big.bin"))
+      for_ [1 .. 20 :: Int] \n -> do
+        _ <- run env (st.ls (AbsPath "/"))                                                         -- answered
+        _ <- runNoodleOS env (st.get (AbsPath ("/missing-" <> show n)))                            -- failed
+        _ <- run env (st.readStream info Nothing Nothing >>= liftIO . runConduitRes . (.| headC))  -- given up
+        pure ()
+      Just c <- readTVarIO p.conn
+      -- (The plugin answers what was given up on in its own time: give it a moment.)
+      threadDelay 500000
+      left <- atomically ((,,) <$> (map_size <$> readTVar c.pending) <*> (map_size <$> readTVar c.streams) <*> (map_size <$> readTVar c.credits))
+      left `shouldBe` (0, 0, 0)
 
   it "a running plugin answers the heartbeat" do
     withPlugin examplePlugin [] \p -> do

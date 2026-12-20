@@ -7,7 +7,7 @@ import NoodleOS.Prelude
 import Data.ByteString qualified as B
 import Data.ByteString.Lazy qualified as LB
 import Data.ClientPath (AbsPath(..), ClientPath(..), Root(..))
-import NoodleOS.Server.Handler (ConfirmLogin(..), ConfirmReadOnly(..))
+import NoodleOS.Server.Handler (ConfirmLogin(..), ConfirmRateLimitSay(..), ConfirmReadOnly(..))
 import NoodleOS.Server.File qualified as File
 import NoodleOS.History qualified as Record
 import UnliftIO (tryAny)
@@ -396,7 +396,7 @@ spec = describe "Access" do
     ears <- for [ann, ben, cleo, dora] \sid -> do
       s <- run env (Session.withSession sid pure)
       atomically (Notifier.subscribe s.notifications)
-    let say sid tab to text = runNoodleOS env (Presence.say sid ConfirmLogin (Aeson.object
+    let say sid tab to text = runNoodleOS env (Presence.say sid ConfirmLogin ConfirmRateLimitSay (Aeson.object
           ([ "tab" Aeson..= (tab :: Text), "channel" Aeson..= ("chat" :: Text), "body" Aeson..= Aeson.object [ "text" Aeson..= (text :: Text) ] ]
            <> [ "to" Aeson..= map (authIdKey . idOf) names | Just names <- [to :: Maybe [Text]] ])))
         heard ear = atomically ((Just <$> Notifier.next ear) `orElse` pure Nothing) >>= \case

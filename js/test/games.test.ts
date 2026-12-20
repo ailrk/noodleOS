@@ -17,7 +17,7 @@ declare const structuredClone: <T>(value: T) => T;
 // The page's side of things, as far as loading a game's file needs it.
 const el = (): any => new Proxy(function () {}, { get: (_t, k) => k === 'style' ? {} : k === 'classList' ? { add() {} } : el(), apply: () => el() });
 const page = globalThis as any;
-page.window = { noodleos: { registerPlugin() {}, t: (s: string) => s } };
+page.window = { noodleos: { registerPlugin() {}, t: (s: string) => s, h: () => el() } };
 page.document = { createElement: () => el(), head: { append() {} } };
 for (const file of ['kit', 'poker', 'eights', 'mahjong', 'diggers']) {
   new Function(readFileSync(new URL(`../../noodleos/data/games/${file}.js`, import.meta.url), 'utf8'))();

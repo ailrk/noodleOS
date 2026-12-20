@@ -17,6 +17,7 @@ module Cache.InMemory
   , delete
   , sweep
   , size
+  , keys
   , Cache(..)
   , InMemoryCache(..)
   )
@@ -123,6 +124,11 @@ remove k cache = case HashPSQ.lookup k cache.queue of
     { queue      = HashPSQ.delete k cache.queue
     , dependents = foldr (Map.update (\s -> let s' = Set.delete k s in if Set.null s' then Nothing else Just s')) cache.dependents e.deps
     }
+
+
+-- | The keys of the entries it holds.
+keys :: Cache -> [SomeCacheKey]
+keys cache = [ k | (k, _, _) <- HashPSQ.toList cache.queue ]
 
 
 -- | How many entries it holds.

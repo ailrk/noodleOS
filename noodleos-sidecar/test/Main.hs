@@ -191,3 +191,11 @@ main = hspec $ describe "NoodleOS.Sidecar.Plugin" do
       -- The four go unanswered; the fifth gets its turn.
       timeout 5000000 (recvMessage c) `shouldReturn` Just (Response 5 (Right (String "after")))
 
+  it "bytes go as data frames of at most 1 MiB, none empty, together the bytes" do
+    forM_ [0, 1, 1024 * 1024 - 1, 1024 * 1024, 1024 * 1024 + 1, 5 * 1024 * 1024 + 7] \n -> do
+      let bytes  = BS.pack (map fromIntegral [0 .. n - 1])
+          pieces = dataPieces bytes
+      all (\p -> not (BS.null p) && BS.length p <= 1024 * 1024) pieces `shouldBe` True
+      BS.concat pieces `shouldBe` bytes
+      length pieces `shouldBe` (n + 1024 * 1024 - 1) `div` (1024 * 1024)
+

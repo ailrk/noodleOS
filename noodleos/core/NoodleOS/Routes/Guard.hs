@@ -12,6 +12,7 @@ module NoodleOS.Routes.Guard
   , ConfirmRateLimitUpload(..)
   , ConfirmRateLimitDownload(..)
   , ConfirmRateLimitSearch(..)
+  , ConfirmRateLimitSay(..)
   , ConfirmRateLimitSharedLink(..)
   , RequestScheme(..)
   ) where
@@ -27,6 +28,7 @@ data ConfirmRateLimitLogin      = ConfirmRateLimitLogin
 data ConfirmRateLimitUpload     = ConfirmRateLimitUpload
 data ConfirmRateLimitDownload   = ConfirmRateLimitDownload
 data ConfirmRateLimitSearch     = ConfirmRateLimitSearch
+data ConfirmRateLimitSay        = ConfirmRateLimitSay
 data ConfirmRateLimitSharedLink = ConfirmRateLimitSharedLink
 
 

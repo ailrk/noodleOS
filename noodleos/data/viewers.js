@@ -16,16 +16,7 @@
 // until asked to).
 (() => {
   const T = window.noodleos.t ?? (s => s);
-  const h = (tag, attrs = {}, ...children) => {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'style') el.style.cssText = v;
-      else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
-      else if (v !== false && v != null) el.setAttribute(k, v === true ? '' : v);
-    }
-    el.append(...children.flat().filter(c => c != null && c !== false));
-    return el;
-  };
+  const { h } = window.noodleos;
 
   document.head.append(h('style', {}, `
     .vw { display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--background2); color: var(--frontground); font-size: 13px; }
@@ -163,6 +154,21 @@
   };
   const safeLink = url => /^(https?:|mailto:)/i.test(url) ? url : null;
 
+  /**
+   * A colour that reads on the page: Word's own are kept, but text set in a
+   * pale grey (templates do it, for a look that leans on their own fonts and
+   * spacing) or in white is darkened until it stands out from the white paper.
+   */
+  const readable = hex => {
+    const rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+    const light = c => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+    // (A grey is body text made pale: it's brought down further than a colour, which is there to be one.)
+    const enough = Math.max(...rgb) - Math.min(...rgb) < 28 ? 7 : 4.5;
+    let c = rgb;
+    for (let n = 0; n < 40 && 1.05 / (light(c) + 0.05) < enough; n++) c = c.map(x => x * 0.9);
+    return '#' + c.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
+  };
+
   // ---------------------------------------------------------------------
   // Zip: the files in an archive, each read (and inflated) when asked for.
   // ---------------------------------------------------------------------
@@ -256,20 +262,6 @@
           if (kid(p, 'highlight')) f.highlight = attr(kid(p, 'highlight'), 'val') !== 'none';
         }
         return f;
-      };
-      /**
-       * A colour that reads on the page: Word's own are kept, but text set in a
-       * pale grey (templates do it, for a look that leans on their own fonts and
-       * spacing) or in white is darkened until it stands out from the white paper.
-       */
-      const readable = hex => {
-        const rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
-        const light = c => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-        // (A grey is body text made pale: it's brought down further than a colour, which is there to be one.)
-        const enough = Math.max(...rgb) - Math.min(...rgb) < 28 ? 7 : 4.5;
-        let c = rgb;
-        for (let n = 0; n < 40 && 1.05 / (light(c) + 0.05) < enough; n++) c = c.map(x => x * 0.9);
-        return '#' + c.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
       };
       const run = async (r, inherited) => {
         const own = kid(r, 'rPr'), span = h('span');
@@ -715,8 +707,12 @@
     const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)/, RULE = /^ {0,3}([-*_])( *\1){2,} *$/, FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
     const cells = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
     const startsBlock = line => /^ {0,3}(#{1,6}(\s|$)|>|```|~~~)/.test(line) || ITEM.test(line) || RULE.test(line);
-    /** The blocks of some lines: called again for what's inside a quote or a list item. */
-    const blocks = (ls) => {
+    /**
+     * The blocks of some lines: called again for what's inside a quote or a
+     * list item. `tight`: an item of a list of short things, whose first
+     * paragraph is its words, not a paragraph of them.
+     */
+    const blocks = (ls, tight = false) => {
       const out = [];
       for (let i = 0; i < ls.length; i++) {
         const line = ls[i];
@@ -766,10 +762,7 @@
           out.push(h(ordered ? 'ol' : 'ul', { start: start !== null && start !== 1 ? start : null }, ...items.map(item => {
             const task = /^\[( |x|X)\]\s+/.exec(item.lines[0]);
             if (task) item.lines[0] = item.lines[0].slice(task[0].length);
-            const inside = blocks(item.lines);
-            // A list of short things: each is its words, not a paragraph of them.
-            const content = !loose && inside[0]?.tagName === 'P' ? [...inside[0].childNodes, ...inside.slice(1)] : inside;
-            return h('li', { class: task ? 'vw-task' : null }, task ? h('input', { type: 'checkbox', disabled: true, checked: task[1] !== ' ' }) : null, ...content);
+            return h('li', { class: task ? 'vw-task' : null }, task ? h('input', { type: 'checkbox', disabled: true, checked: task[1] !== ' ' }) : null, ...blocks(item.lines, !loose));
           })));
         } else if (line.includes('|') && /^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(ls[i + 1] ?? '') && (ls[i + 1] ?? '').includes('-')) {
           const head = cells(line), align = cells(ls[i + 1]).map(c => /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : null), rows = [];
@@ -787,7 +780,10 @@
             if (startsBlock(ls[i + 1])) break;
             para.push(ls[i + 1].trimStart());
           }
-          if (para.length) out.push(h('p', {}, ...inline(para.join('\n'))));
+          if (para.length) {
+            const words = inline(para.join('\n'));
+            if (tight && out.length === 0) out.push(...words); else out.push(h('p', {}, ...words));
+          }
         }
       }
       return out;
@@ -932,5 +928,6 @@
     ],
   });
 
-  window.noodleos.viewers = { unzip, parseCsv, markdown, jsonTree };
+  // What reads the formats, for plugins that read files too (and for the tests: js/test/viewers.test.ts).
+  window.noodleos.viewers = { unzip, parseCsv, sheetCells, column, words, markdown, jsonTree, readable, safeLink, beside };
 })();

@@ -644,6 +644,12 @@ or asks you before creating one.
 A plugin's `icon` is a [Boxicons](https://boxicons.com) class name, or a picture: a URL or
 a `data:` image.
 
+What a plugin may use besides: `window.noodleos.t(text, {name: value})`, its text in the
+person's language where there's a translation (`{name}` filled in), and
+`window.noodleos.h(tag, attrs, ...children)`, an element: `style` is its CSS, an `on…`
+attribute a listener, `true` an attribute with no value, and `null`, `false` and nested
+arrays among the children are what you'd expect.
+
 Home is where plugins are: one that opens a window (it has `desktop.run`, or it's a node)
 has an icon there without asking, and `desktop: false` keeps it off (a window only another
 plugin opens). `desktop: { group: 'Games' }` starts it in a box of that name with the others

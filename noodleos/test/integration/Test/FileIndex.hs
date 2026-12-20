@@ -26,6 +26,7 @@ import Codec.Picture.Types (convertImage)
 import NoodleOS.Thumbnail (Thumbnail(..))
 import NoodleOS.Thumbnail qualified as Thumbnail
 import Test.Hspec
+import UnliftIO.Exception (evaluate, tryAny)
 import UnliftIO.Concurrent (forkIO, threadDelay)
 import Util.Env (defaultEnv, root, target, tid)
 
@@ -125,6 +126,16 @@ thumbnails = describe "a thumbnail" do
       jpeg about w h = lBS_toStrict (encodeJpegAtQualityWithMetadata 90 about (convertImage (photo w h) :: Image PixelYCbCr8))
       plain = jpeg mempty
       sizeOf t = either (const (0, 0)) (dynamicMap (\i -> (imageWidth i, imageHeight i))) (decodeImage t.bytes)
+      long n = bs_pack [ fromIntegral (n `div` 16777216), fromIntegral (n `div` 65536 `mod` 256), fromIntegral (n `div` 256 `mod` 256), fromIntegral (n `mod` 256 :: Int) ]
+      short n = bs_drop 2 (long n)
+      -- A photo carrying `small` at its start. EXIF: a list about the photo (taken on its
+      -- side: 6), then one about its small picture (where it is, how long).
+      withPreview small =
+        let exif = "MM\0\x2A" <> long 8
+              <> short 1 <> short 0x0112 <> short 3 <> long 1 <> short 6 <> short 0 <> long 26
+              <> short 2 <> short 0x0201 <> short 4 <> long 1 <> long 56 <> short 0x0202 <> short 4 <> long 1 <> long (bs_length small) <> long 0
+              <> small
+        in "\xFF\xD8\xFF\xE1" <> short (2 + 6 + bs_length exif) <> "Exif\0\0" <> exif <> "\xFF\xDA the photo itself, which isn't read"
 
 
   it "reads an index kept in a file while it's being written, and sees what was written" do
@@ -159,18 +170,19 @@ thumbnails = describe "a thumbnail" do
     sizeOf t `shouldBe` (128, 256)
 
   it "is made from the small picture a photo carries at its start, turned as the photo is" do
-    let small = plain 160 120
-        long n = bs_pack [ fromIntegral (n `div` 16777216), fromIntegral (n `div` 65536 `mod` 256), fromIntegral (n `div` 256 `mod` 256), fromIntegral (n `mod` 256 :: Int) ]
-        short n = bs_drop 2 (long n)
-        -- EXIF: a list about the photo (taken on its side: 6), then one about its small picture (where it is, how long).
-        exif = "MM\0\x2A" <> long 8
-            <> short 1 <> short 0x0112 <> short 3 <> long 1 <> short 6 <> short 0 <> long 26
-            <> short 2 <> short 0x0201 <> short 4 <> long 1 <> long 56 <> short 0x0202 <> short 4 <> long 1 <> long (bs_length small) <> long 0
-            <> small
-        photo = "\xFF\xD8\xFF\xE1" <> short (2 + 6 + bs_length exif) <> "Exif\0\0" <> exif <> "\xFF\xDA the photo itself, which isn't read"
-    Just t <- pure (Thumbnail.fromPreview photo)
+    Just t <- pure (Thumbnail.fromPreview (withPreview (plain 160 120)))
     sizeOf t `shouldBe` (120, 160)
     isNothing (Thumbnail.fromPreview (plain 400 200)) `shouldBe` True
+
+  it "of a damaged picture is none, never a crash: cut off anywhere, or any byte of its header changed" do
+    let photo = withPreview (plain 160 120)
+        picture = plain 300 200
+        cut bs = [ bs_take n bs | n <- [0, 3 .. bs_length bs] ]
+        flipped bs = [ bs_take n bs <> bs_pack [b] <> bs_drop (n + 1) bs | n <- [0 .. min 120 (bs_length bs - 1)], b <- [0, 0x7F, 0xFF] ]
+        made f bs = tryAny (evaluate (maybe 0 (bs_length . (.bytes)) (f bs)))
+    previews <- traverse (made Thumbnail.fromPreview) (cut photo <> flipped photo)
+    pictures <- traverse (made Thumbnail.make) (cut picture <> flipped picture)
+    [ show e | Left e <- previews <> pictures ] `shouldBe` []
 
   it "isn't made of what isn't an image" do
     isNothing (Thumbnail.make "not a picture at all") `shouldBe` True

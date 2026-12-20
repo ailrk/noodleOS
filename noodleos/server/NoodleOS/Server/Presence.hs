@@ -23,7 +23,7 @@ import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Workspace (documentFor, sessionsOn)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Error (NoodleOSError(..))
-import NoodleOS.Server.Handler (ConfirmLogin)
+import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitSay)
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Notification.Notifier qualified as Notifier
 import NoodleOS.Notification.Types (Notification(..))
@@ -95,8 +95,8 @@ saidAtMost = 4096
 -- everyone on its workspace document or, with `to`, only to those users (a
 -- whisper: nobody else is sent it). Each hears who said it and where they
 -- were, as presence has them. Nothing is kept.
-say :: SessionId -> ConfirmLogin -> Value -> NoodleOS Value
-say sessionId _ body = do
+say :: SessionId -> ConfirmLogin -> ConfirmRateLimitSay -> Value -> NoodleOS Value
+say sessionId _ _ body = do
   env <- ask
   s   <- withSession sessionId pure
   case s.authId of

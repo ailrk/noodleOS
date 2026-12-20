@@ -155,6 +155,12 @@ pluginLoader = txt_intercalate "\n"
   , "f._reportPlugin=f._reportPlugin||function(e){f._pluginErrors.push(e);};"
   -- A plugin's own text, in the person's language where there's a translation (as js/i18n.ts: t).
   , "f.t=function(s,v){var r=(window.noodleosMessages||{})[s]||s;for(var k in v||{})r=r.split('{'+k+'}').join(v[k]);return r;};"
+  -- An element, as plugins make theirs: h('a', { href, class: 'x', onclick: f, style: '...' }, child, [children]...).
+  , "f.h=function(tag,attrs){var el=document.createElement(tag);"
+  , "  for(var k in attrs||{}){var v=attrs[k];"
+  , "    if(k==='style')el.style.cssText=v;else if(k.slice(0,2)==='on')el.addEventListener(k.slice(2),v);"
+  , "    else if(v!==false&&v!=null)el.setAttribute(k,v===true?'':v);}"
+  , "  el.append.apply(el,[].slice.call(arguments,2).flat().filter(function(c){return c!=null&&c!==false;}));return el;};"
   , "f.registerPlugin=function(d){if(d&&typeof d==='object')d._file=f._currentPluginFile;f._jsPlugins.push(d);};"
   , "f._loadPlugin=function(file,src){"
   , "  f._currentPluginFile=file;f._sources[file]=src;"

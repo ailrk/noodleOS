@@ -22,6 +22,7 @@ module NoodleOS.Sidecar.Protocol
   , decodeFrame
   , maxJsonBody
   , maxDataBody
+  , dataPieces
     -- * Messages
   , Message(..)
   , RpcError(..)
@@ -73,6 +74,14 @@ data Frame
 maxJsonBody, maxDataBody :: Int
 maxJsonBody = 4 * 1024 * 1024
 maxDataBody = 8 * 1024 * 1024
+
+
+-- | Bytes as the data frames that carry them: at most 1 MiB each, and none
+-- empty (an empty frame ends the stream).
+dataPieces :: ByteString -> [ByteString]
+dataPieces bytes
+  | BS.null bytes = []
+  | otherwise     = let (a, rest) = BS.splitAt (1024 * 1024) bytes in a : dataPieces rest
 
 
 encodeFrame :: Frame -> ByteString
