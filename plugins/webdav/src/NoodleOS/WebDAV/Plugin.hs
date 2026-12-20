@@ -32,7 +32,9 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Time.Clock (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
+import Data.Time.Clock (NominalDiffTime)
+import NoodleOS.Sidecar.Kept (Kept, keptOr, newKept)
+import NoodleOS.Sidecar.Kept qualified as Kept
 import Network.HTTP.Client (Manager)
 import Network.HTTP.Client.TLS (newTlsManager)
 import Network.Mime (defaultMimeLookup)
@@ -51,7 +53,7 @@ data Env = Env
 
 data Target = Target
   { dav      :: Dav
-  , listings :: TVar (Map Text (UTCTime, (Entry, [Entry])))   -- ^ by folder, for `cacheFor`
+  , listings :: Kept Text (Entry, [Entry])                    -- ^ by folder, for `cacheFor`
     -- | What noodleOS has of each folder: the validator it last listed the
     -- folder at, and whether everything under it was since found to be as
     -- noodleOS has it too (then the folder needn't be looked into again
@@ -102,7 +104,7 @@ handle env host c = case c.method of
     info <$> (stat t.dav path >>= maybe (failWith "not_found" "no such file") pure)
   "list" -> within \t -> do
     path <- param "path"
-    (self, entries) <- listing env t path
+    (self, entries) <- listing t path
     -- noodleOS has the folder as of this validator, now.
     forM_ self.validator \v -> atomically $ modifyTVar' t.known \m ->
       Map.insert (normalize path) (v, maybe False (\(was, whole) -> whole && was == v) (Map.lookup (normalize path) m)) m
@@ -152,7 +154,7 @@ handle env host c = case c.method of
     Nothing            -> pure (object [])
   "changes/since" -> do
     tid <- param "target"
-    within \t -> optional "cursor" >>= changesSince env host tid t
+    within \t -> optional "cursor" >>= changesSince host tid t
   other -> failWith "unsupported" ("unknown method " <> other)
   where
     param :: FromJSON a => Text -> IO a
@@ -170,23 +172,16 @@ handle env host c = case c.method of
 
 
 -- | A folder's own entry and those in it: kept for a little while.
-listing :: Env -> Target -> Text -> IO (Entry, [Entry])
-listing env t dir = do
-  now    <- getCurrentTime
-  cached <- Map.lookup (normalize dir) <$> readTVarIO t.listings
-  case cached of
-    Just (at, found) | addUTCTime env.cacheFor at > now -> pure found
-    _ -> do
-      found <- children t.dav dir >>= maybe (failWith "not_found" "no such folder") pure
-      unless (fst found).folder (failWith "not_found" "not a folder")
-      atomically $ modifyTVar' t.listings \m ->
-        Map.insert (normalize dir) (now, found) (Map.filter (\(at, _) -> addUTCTime env.cacheFor at > now) m)
-      pure found
+listing :: Target -> Text -> IO (Entry, [Entry])
+listing t dir = keptOr t.listings (normalize dir) do
+  found <- children t.dav dir >>= maybe (failWith "not_found" "no such folder") pure
+  unless (fst found).folder (failWith "not_found" "not a folder")
+  pure found
 
 
 -- | Forget what's kept of a path and of the folder it's in, after changing it.
 forget :: Target -> Text -> IO ()
-forget t path = atomically (modifyTVar' t.listings (Map.delete (normalize path) . Map.delete (parentOf path)))
+forget t path = atomically (Kept.forget t.listings [normalize path, parentOf path])
 
 
 parentOf :: Text -> Text
@@ -208,8 +203,8 @@ info e = object $
 -- last asked, and a look for more is started (what it finds is told of the
 -- next time; noodleOS is nudged to ask as soon as there's something).
 -- Asked with no cursor, noodleOS is about to walk the target: nothing to say.
-changesSince :: Env -> Host -> Text -> Target -> Maybe Text -> IO Value
-changesSince env host tid t cursor = do
+changesSince :: Host -> Text -> Target -> Maybe Text -> IO Value
+changesSince host tid t cursor = do
   top <- stat t.dav "/" >>= maybe (failWith "unavailable" "the folder isn't there") pure
   when (top.validator == Nothing) do
     failWith "unsupported" "this server's folders don't tell when something under them changes"
@@ -239,7 +234,7 @@ changesSince env host tid t cursor = do
         _ -> do
           let listed = folder.validator /= Nothing && folder.validator == fmap fst has
           unless listed (atomically (modifyTVar' t.changed (Set.insert folder.path)))
-          (_, entries) <- listing env t folder.path
+          (_, entries) <- listing t folder.path
           below <- and <$> forM (filter (.folder) entries) look
           -- Everything under it is as noodleOS has it: until its validator moves, it needn't be looked into.
           let whole = listed && below
@@ -259,7 +254,7 @@ openTarget env params = do
   -- Look now: a wrong URL or login is said here, not on first use.
   top <- stat dav "/" >>= maybe (failWith "invalid_path" ("no such folder on the server: " <> url)) pure
   unless top.folder (failWith "invalid_path" (url <> " isn't a folder"))
-  target <- Target dav <$> newTVarIO Map.empty <*> newTVarIO Map.empty <*> newTVarIO Set.empty <*> newTVarIO False
+  target <- Target dav <$> newKept env.cacheFor <*> newTVarIO Map.empty <*> newTVarIO Set.empty <*> newTVarIO False
   atomically (modifyTVar' env.targets (Map.insert tid target))
   pure (object [ "name" .= lastSegment url, "location" .= url ])
   where

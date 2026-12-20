@@ -8,7 +8,9 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.IORef
 import Data.Text (Text)
+import NoodleOS.Sidecar.Kept (forget, held, keptOr, newKept)
 import NoodleOS.Sidecar.Plugin
+import Control.Concurrent.STM (atomically)
 import NoodleOS.Sidecar.Protocol
 import System.IO (Handle, hClose, hFlush)
 import System.Process (createPipe)
@@ -199,4 +201,29 @@ main = hspec $ describe "NoodleOS.Sidecar.Plugin" do
       all (\p -> not (BS.null p) && BS.length p <= 1024 * 1024) pieces `shouldBe` True
       BS.concat pieces `shouldBe` bytes
       length pieces `shouldBe` (n + 1024 * 1024 - 1) `div` (1024 * 1024)
+
+  describe "what's kept a little while" do
+    it "is what was made, until its time is up; then it's made again" do
+      made <- newIORef (0 :: Int)
+      kept <- newKept 0.3
+      let ask = keptOr kept ("a" :: Text) (atomicModifyIORef' made (\n -> (n + 1, n + 1)))
+      ask `shouldReturn` 1
+      ask `shouldReturn` 1
+      threadDelay 400000
+      ask `shouldReturn` 2
+
+    it "is let go of when told it's no longer so, that and nothing else" do
+      kept <- newKept 60
+      _ <- keptOr kept ("a" :: Text) (pure (1 :: Int))
+      _ <- keptOr kept "b" (pure 2)
+      atomically (forget kept ["a"])
+      keptOr kept "a" (pure 3) `shouldReturn` 3
+      keptOr kept "b" (pure 4) `shouldReturn` 2
+
+    it "holds nothing once its time is up, though nobody asks for anything" do
+      kept <- newKept 0.2
+      _ <- keptOr kept ("a" :: Text) (pure (replicate 1000 'x'))
+      held kept `shouldReturn` 1
+      threadDelay 1500000
+      held kept `shouldReturn` 0
 

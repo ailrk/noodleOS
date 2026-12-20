@@ -23,12 +23,14 @@ library
   hs-source-dirs:         .
   exposed-modules:        NoodleOS.Sidecar.Protocol
                           NoodleOS.Sidecar.Plugin
+                          NoodleOS.Sidecar.Kept
   build-depends:          base >=4.16 && <5
                         , aeson
                         , bytestring
                         , containers
                         , stm
                         , text
+                        , time
 
 
 test-suite noodleos-sidecar-test
@@ -43,4 +45,5 @@ test-suite noodleos-sidecar-test
                         , noodleos-sidecar
                         , hspec
                         , process
+                        , stm
                         , text

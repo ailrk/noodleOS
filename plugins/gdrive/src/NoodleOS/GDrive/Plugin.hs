@@ -26,6 +26,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Time.Clock (NominalDiffTime)
+import NoodleOS.Sidecar.Kept (newKept)
 import NoodleOS.GDrive.Auth
 import NoodleOS.GDrive.Changes (changesSince)
 import NoodleOS.GDrive.Files
@@ -340,9 +341,9 @@ openTarget env params = do
   let account = fromMaybe (credentialName creds) $
         parseMaybe (withObject "about" \o -> o .: "user" >>= withObject "user" (.: "emailAddress")) about
   root <- maybe (failWith "internal" "the folder can't be shown") pure (entryOf rootObj)
-  listings <- newTVarIO Map.empty
+  listings <- newKept env.cacheFor
   places   <- newTVarIO Map.empty
-  let target = Target { api, root = named "" root, drive, trash = settings.trash, chunkSize = env.chunkSize, account, cacheFor = env.cacheFor, listings, places }
+  let target = Target { api, root = named "" root, drive, trash = settings.trash, chunkSize = env.chunkSize, account, listings, places }
   atomically (modifyTVar' env.targets (Map.insert tid target))
   pure (object [ "name" .= rootObj.name, "location" .= ("gdrive://" <> account <> "/" <> rootObj.name) ])
   where

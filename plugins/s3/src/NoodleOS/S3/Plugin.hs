@@ -40,6 +40,8 @@ import Data.Set qualified as Set
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Time.Clock (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
+import NoodleOS.Sidecar.Kept (Kept, keptOr, newKept)
+import NoodleOS.Sidecar.Kept qualified as Kept
 import NoodleOS.S3.Bucket
 import NoodleOS.S3.Events qualified as Events
 import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), failWith)
@@ -58,7 +60,7 @@ data Env = Env
 
 data Target = Target
   { bucket   :: Bucket
-  , listings :: TVar (Map Text (UTCTime, [Entry]))   -- ^ by folder, for `cacheFor`
+  , listings :: Kept Text [Entry]                    -- ^ by folder, for `cacheFor`
   , size     :: TVar (Maybe (UTCTime, Integer))      -- ^ the bytes in the bucket, for a minute
     -- | What the bucket's events said, not yet handed on: the folders they
     -- were about, and what to give their source back once they are.
@@ -125,7 +127,7 @@ handle env host c = case c.method of
     info <$> (stat t.bucket path >>= maybe (failWith "not_found" "no such file") pure)
   "list" -> within \t -> do
     path <- param "path"
-    Aeson.toJSON . map info <$> listing env t path
+    Aeson.toJSON . map info <$> listing t path
   "read" -> within \t -> do
     path   <- param "path"
     offset <- fromMaybe 0 <$> optional "offset"
@@ -193,24 +195,15 @@ handle env host c = case c.method of
 
 
 -- | What's directly in a folder: kept for a little while.
-listing :: Env -> Target -> Text -> IO [Entry]
-listing env t dir = do
-  now    <- getCurrentTime
-  cached <- Map.lookup (folderOf dir) <$> readTVarIO t.listings
-  case cached of
-    Just (at', found) | addUTCTime env.cacheFor at' > now -> pure found
-    _ -> do
-      found <- list t.bucket dir
-      atomically $ modifyTVar' t.listings \m ->
-        Map.insert (folderOf dir) (now, found) (Map.filter (\(at', _) -> addUTCTime env.cacheFor at' > now) m)
-      pure found
+listing :: Target -> Text -> IO [Entry]
+listing t dir = keptOr t.listings (folderOf dir) (list t.bucket dir)
 
 
 -- | Forget what's kept of the folders a path is in (all of them: a key makes
 -- the folders above it, and its going can unmake them), and of the bucket's size.
 forget :: Target -> Text -> IO ()
 forget t path = atomically do
-  modifyTVar' t.listings (\m -> foldr Map.delete m (Events.foldersAbove (T.dropWhile (== '/') path)))
+  Kept.forget t.listings (Events.foldersAbove (T.dropWhile (== '/') path))
   writeTVar t.size Nothing
 
 
@@ -254,7 +247,7 @@ openTarget env host params = do
   let bucket = Bucket { env = aws, name = settings.bucket }
   -- Look now: a wrong name or wrong keys are said here, not on first use.
   reach bucket
-  listings <- newTVarIO Map.empty
+  listings <- newKept env.cacheFor
   size     <- newTVarIO Nothing
   told     <- newTVarIO (Set.empty, [])
   source   <- case (settings.eventsQueue, settings.cloudflareQueue) of
@@ -278,7 +271,7 @@ openTarget env host params = do
 -- | Take what the bucket's events source has, for as long as the target is
 -- open. One that can't be read is said so (in the plugin's log), and tried
 -- again in a while.
-readQueue :: Host -> Text -> Text -> Events.Source -> TVar (Map Text (UTCTime, [Entry])) -> TVar (Set Text, [Text]) -> IO ()
+readQueue :: Host -> Text -> Text -> Events.Source -> Kept Text [Entry] -> TVar (Set Text, [Text]) -> IO ()
 readQueue host tid bucket source listings told = forever do
   try source.receive >>= \case
     Left (e :: SomeException) -> do
@@ -292,11 +285,11 @@ readQueue host tid bucket source listings told = forever do
 
 -- | Some of the bucket's events: the folders each key is in are no longer
 -- what's kept of them, and noodleOS is nudged to ask what changed.
-heard :: Host -> Text -> TVar (Map Text (UTCTime, [Entry])) -> TVar (Set Text, [Text]) -> Events.Batch -> IO ()
+heard :: Host -> Text -> Kept Text [Entry] -> TVar (Set Text, [Text]) -> Events.Batch -> IO ()
 heard host tid listings told batch = unless (null batch.keys) do
   let folders = concatMap Events.foldersAbove batch.keys
   atomically do
-    modifyTVar' listings (\m -> foldr Map.delete m folders)
+    Kept.forget listings folders
     modifyTVar' told (\(fs, rs) -> (Set.union fs (Set.fromList folders), rs <> batch.receipts))
   host.changed tid
 

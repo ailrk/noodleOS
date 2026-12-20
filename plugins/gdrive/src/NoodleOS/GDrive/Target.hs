@@ -12,7 +12,8 @@ module NoodleOS.GDrive.Target
   , findIn
   ) where
 
-import Control.Concurrent.STM (TVar, atomically, modifyTVar', readTVarIO)
+import Control.Concurrent.STM (TVar, atomically, modifyTVar')
+import NoodleOS.Sidecar.Kept (Kept, forget, keptOr)
 import Data.Aeson (FromJSON(..), (.:?), withObject)
 import Data.List (find)
 import Data.Map.Strict (Map)
@@ -21,7 +22,6 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Time.Clock (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
 import NoodleOS.GDrive.Files
 import NoodleOS.GDrive.Http
 import NoodleOS.Sidecar.Plugin (failWith)
@@ -34,8 +34,7 @@ data Target = Target
   , trash     :: Bool           -- ^ delete moves to the trash
   , chunkSize :: Int
   , account   :: Text
-  , cacheFor  :: NominalDiffTime
-  , listings  :: TVar (Map Text (UTCTime, [Entry]))   -- ^ by folder id
+  , listings  :: Kept Text [Entry]                    -- ^ by folder id, for a little while
   , places    :: TVar (Map Text Place)                -- ^ where each file was when it was last listed, by id
   }
 
@@ -62,20 +61,11 @@ instance FromJSON Page where
   parseJSON = withObject "page" \o -> Page <$> (fromMaybe [] <$> o .:? "files") <*> o .:? "nextPageToken"
 
 
--- | A folder's entries: kept for `cacheFor`, unless noodleOS changes it.
+-- | A folder's entries: kept a little while, unless noodleOS changes it.
 listing :: Target -> Text -> IO [Entry]
-listing t folder = do
-  now <- getCurrentTime
-  cached <- Map.lookup folder <$> readTVarIO t.listings
-  case cached of
-    Just (at, es) | addUTCTime t.cacheFor at > now -> pure es
-    _ -> do
-      es <- entries <$> pages Nothing
-      atomically do
-        modifyTVar' t.listings \m ->
-          Map.insert folder (now, es) (Map.filter (\(at, _) -> addUTCTime t.cacheFor at > now) m)
-        modifyTVar' t.places \m -> foldr (\e -> Map.insert e.object.id (Listed folder e.name)) m es
-      pure es
+listing t folder = keptOr t.listings folder do
+  es <- entries <$> pages Nothing
+  es <$ atomically (modifyTVar' t.places \m -> foldr (\e -> Map.insert e.object.id (Listed folder e.name)) m es)
   where
     pages token = do
       idOk folder
@@ -95,7 +85,7 @@ listing t folder = do
 
 
 forgetListings :: Target -> [Text] -> IO ()
-forgetListings t folders = atomically (modifyTVar' t.listings (\m -> foldr Map.delete m folders))
+forgetListings t folders = atomically (forget t.listings folders)
 
 
 findIn :: Target -> Text -> Text -> IO (Maybe Entry)

@@ -53,7 +53,8 @@ executable noodleos-gdrive
   import:                 shared
   hs-source-dirs:         app
   main-is:                Main.hs
-  ghc-options:            -threaded -rtsopts
+  -- (Memory let go of goes back to the system at once: what the plugin is seen to use is what it uses.)
+  ghc-options:            -threaded -rtsopts "-with-rtsopts=--disable-delayed-os-memory-return"
   build-depends:          base
                         , noodleos-gdrive
                         , noodleos-sidecar
