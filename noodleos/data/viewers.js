@@ -50,13 +50,41 @@
     .vw-page code { padding: 1px 4px; } .vw-page pre { padding: 10px 12px; overflow: auto; } .vw-page pre code { padding: 0; background: none; }
     .vw-page blockquote { margin: .6em 0; padding-left: 12px; border-left: 3px solid #c9c9d1; color: #55555f; }
     .vw-page hr { border: 0; border-top: 1px solid #c9c9d1; margin: 1.2em 0; }
-    .vw-md { font-family: system-ui, sans-serif; }
-    .vw-grid { border-collapse: separate; border-spacing: 0; font: 12px/1.3 system-ui, sans-serif; background: var(--background1); }
+    .vw-page :is(h1, h2, h3, h4, h5, h6, p, li, td, th, blockquote) { color: inherit; opacity: 1; }
+    .vw-md { box-sizing: border-box; max-width: 860px; margin: 0 auto; padding: 28px 40px 56px; color: var(--frontground); font: 15px/1.65 system-ui, -apple-system, 'Segoe UI', sans-serif; overflow-wrap: anywhere; }
+    .vw-md > :first-child { margin-top: 0; }
+    .vw-md :is(h1, h2, h3, h4, h5, h6) { margin: 1.5em 0 .55em; line-height: 1.25; font-weight: 650; color: inherit; letter-spacing: -0.01em; }
+    .vw-md h1 { font-size: 1.9em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+    .vw-md h2 { font-size: 1.45em; padding-bottom: .25em; border-bottom: 1px solid var(--border); }
+    .vw-md h3 { font-size: 1.2em; } .vw-md h4 { font-size: 1.05em; } .vw-md h5 { font-size: .95em; } .vw-md h6 { font-size: .9em; color: var(--muted); }
+    .vw-md p { margin: 0 0 1em; white-space: normal; }
+    .vw-md :is(ul, ol) { margin: 0 0 1em; padding-left: 1.7em; }
+    .vw-md ul { list-style: disc outside; } .vw-md ul ul { list-style-type: circle; } .vw-md ul ul ul { list-style-type: square; }
+    .vw-md ol { list-style: decimal outside; } .vw-md ol ol { list-style-type: lower-alpha; } .vw-md ol ol ol { list-style-type: lower-roman; }
+    .vw-md strong { font-weight: 700; } .vw-md em { font-style: italic; } .vw-md s { text-decoration: line-through; }
+    .vw-md li { margin: .2em 0; } .vw-md li > :is(ul, ol) { margin: .2em 0 .2em; } .vw-md li > p { margin: .4em 0; }
+    .vw-md li.vw-task { list-style: none; margin-left: -1.4em; } .vw-md li.vw-task > input { margin: 0 .5em 0 0; vertical-align: -1px; }
+    .vw-md a { color: var(--primary); text-decoration: none; } .vw-md a:hover { text-decoration: underline; }
+    .vw-md :is(code, pre) { font: 0.88em/1.55 ui-monospace, 'Cascadia Mono', Menlo, Consolas, monospace; }
+    .vw-md code { padding: .15em .4em; border-radius: 5px; background: var(--background3); }
+    .vw-md pre { position: relative; margin: 0 0 1em; padding: 12px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--background1); overflow: auto; white-space: pre; }
+    .vw-md pre code { padding: 0; background: none; font-size: 1em; }
+    .vw-md pre[data-lang]::after { content: attr(data-lang); position: absolute; top: 6px; right: 10px; font: 600 10px system-ui, sans-serif; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+    .vw-md blockquote { margin: 0 0 1em; padding: .1em 1em; border-left: 3px solid var(--border); color: var(--muted); }
+    .vw-md blockquote > :last-child { margin-bottom: .4em; } .vw-md blockquote > :first-child { margin-top: .4em; }
+    .vw-md hr { border: 0; border-top: 1px solid var(--border); margin: 1.8em 0; }
+    .vw-md img { max-width: 100%; height: auto; border-radius: 6px; vertical-align: middle; }
+    .vw-md-table { overflow-x: auto; margin: 0 0 1em; }
+    .vw-md table { border-collapse: collapse; font-size: .95em; }
+    .vw-md :is(th, td) { padding: 6px 12px; border: 1px solid var(--border); text-align: left; vertical-align: top; }
+    .vw-md th { background: var(--background3); font-weight: 600; }
+    .vw-md tbody tr:nth-child(even) { background: color-mix(in srgb, var(--frontground) 3%, transparent); }
+    .vw-grid { min-width: 100%; border-collapse: separate; border-spacing: 0; font: 12px/1.3 system-ui, sans-serif; background: var(--background1); }
     .vw-grid th, .vw-grid td { border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); padding: 3px 8px; max-width: 360px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .vw-grid td.is-number { text-align: right; font-variant-numeric: tabular-nums; }
     .vw-grid thead th { position: sticky; top: 0; z-index: 2; background: var(--background3); font-weight: 600; text-align: left; cursor: default; user-select: none; }
     .vw-grid thead th[data-sort] { cursor: pointer; }
-    .vw-grid th.vw-n { position: sticky; left: 0; z-index: 1; min-width: 34px; background: var(--background3); color: var(--muted); font-weight: 400; text-align: right; }
+    .vw-grid th.vw-n { position: sticky; left: 0; z-index: 1; width: 1%; min-width: 34px; background: var(--background3); color: var(--muted); font-weight: 400; text-align: right; }
     .vw-grid thead th.vw-n { z-index: 3; }
     .vw-slides { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; }
     .vw-slide { position: relative; flex: none; overflow: hidden; background: #fff; color: #1c1c1f; box-shadow: var(--shadow-md); }
@@ -184,18 +212,52 @@
         const abstract = all(numbering, 'abstractNum').find(a => attr(a, 'abstractNumId') === attr(kid(num, 'abstractNumId'), 'val'));
         for (const lvl of kids(abstract, 'lvl')) formats[`${attr(num, 'numId')}/${attr(lvl, 'ilvl')}`] = attr(kid(lvl, 'numFmt'), 'val');
       }
-      const run = async r => {
-        const p = kid(r, 'rPr'), span = h('span');
-        const on = name => { const e = kid(p, name); return e && attr(e, 'val') !== '0' && attr(e, 'val') !== 'false' && attr(e, 'val') !== 'none'; };
-        if (on('b')) span.style.fontWeight = '700';
-        if (on('i')) span.style.fontStyle = 'italic';
-        if (on('u')) span.style.textDecoration = 'underline';
-        if (on('strike')) span.style.textDecoration = 'line-through';
-        const color = attr(kid(p, 'color'), 'val'), size = attr(kid(p, 'sz'), 'val'), up = attr(kid(p, 'vertAlign'), 'val');
-        if (/^[0-9a-f]{6}$/i.test(color ?? '')) span.style.color = '#' + color;
-        if (size) span.style.fontSize = Number(size) / 2 + 'pt';
-        if (kid(p, 'highlight')) span.style.background = '#fff3a3';
-        if (up === 'superscript' || up === 'subscript') { span.style.verticalAlign = up === 'superscript' ? 'super' : 'sub'; span.style.fontSize = '0.75em'; }
+      // Styles: what a paragraph or a run is said to be ("Heading 1", "Quote") says how it looks,
+      // each style on top of the one it's based on. What's written on the text itself comes last.
+      const sheet = await zip.xml('word/styles.xml');
+      const styles = Object.fromEntries(all(sheet, 'style').map(st => [attr(st, 'styleId'), st]));
+      const chain = id => { const out = []; for (let st = styles[id], n = 0; st && n < 12; st = styles[attr(kid(st, 'basedOn'), 'val')], n++) out.unshift(st); return out; };
+      const base = all(sheet, 'style').find(st => attr(st, 'type') === 'paragraph' && attr(st, 'default') === '1');
+      /** How text looks, from the run properties given, the later over the earlier. */
+      const look = (...props) => {
+        const f = {};
+        for (const p of props) {
+          if (!p) continue;
+          const on = name => { const e = kid(p, name); if (e) f[name] = !['0', 'false', 'none'].includes(attr(e, 'val') ?? ''); };
+          for (const name of ['b', 'i', 'u', 'strike', 'caps']) on(name);
+          const color = attr(kid(p, 'color'), 'val'), size = attr(kid(p, 'sz'), 'val'), up = attr(kid(p, 'vertAlign'), 'val');
+          if (color) f.color = /^[0-9a-f]{6}$/i.test(color) ? color : null;
+          if (size) f.size = Number(size) / 2;
+          if (up) f.up = up;
+          if (kid(p, 'highlight')) f.highlight = attr(kid(p, 'highlight'), 'val') !== 'none';
+        }
+        return f;
+      };
+      /**
+       * A colour that reads on the page: Word's own are kept, but text set in a
+       * pale grey (templates do it, for a look that leans on their own fonts and
+       * spacing) or in white is darkened until it stands out from the white paper.
+       */
+      const readable = hex => {
+        const rgb = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
+        const light = c => { const v = c.map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+        // (A grey is body text made pale: it's brought down further than a colour, which is there to be one.)
+        const enough = Math.max(...rgb) - Math.min(...rgb) < 28 ? 7 : 4.5;
+        let c = rgb;
+        for (let n = 0; n < 40 && 1.05 / (light(c) + 0.05) < enough; n++) c = c.map(x => x * 0.9);
+        return '#' + c.map(x => Math.round(x).toString(16).padStart(2, '0')).join('');
+      };
+      const run = async (r, inherited) => {
+        const own = kid(r, 'rPr'), span = h('span');
+        const f = look(...inherited, ...chain(attr(kid(own, 'rStyle'), 'val')).map(st => kid(st, 'rPr')), own);
+        if (f.b) span.style.fontWeight = '700';
+        if (f.i) span.style.fontStyle = 'italic';
+        if (f.u || f.strike) span.style.textDecoration = [f.u && 'underline', f.strike && 'line-through'].filter(Boolean).join(' ');
+        if (f.caps) span.style.textTransform = 'uppercase';
+        if (f.color) span.style.color = readable(f.color);
+        if (f.size) span.style.fontSize = f.size + 'pt';
+        if (f.highlight) span.style.background = '#fff3a3';
+        if (f.up === 'superscript' || f.up === 'subscript') { span.style.verticalAlign = f.up === 'superscript' ? 'super' : 'sub'; span.style.fontSize = '0.75em'; }
         for (const c of r.children) {
           if (c.localName === 't') span.append(c.textContent);
           else if (c.localName === 'tab') span.append('\t');
@@ -209,11 +271,20 @@
         return span;
       };
       const paragraph = async p => {
-        const pr = kid(p, 'pPr'), style = attr(kid(pr, 'pStyle'), 'val') ?? '';
-        const heading = /^(heading|titre|berschrift)\s*([1-6])$/i.exec(style)?.[2] ?? (/^title$/i.test(style) ? '1' : /^subtitle$/i.test(style) ? '2' : null);
+        const pr = kid(p, 'pPr'), of = chain(attr(kid(pr, 'pStyle'), 'val') ?? attr(base, 'styleId'));
+        // A heading: by its style's name (whatever language Word was in, the name is English), or by its outline level.
+        const names = of.map(st => attr(kid(st, 'name'), 'val') ?? ''), id = attr(kid(pr, 'pStyle'), 'val') ?? '';
+        const named = [...names, id].map(n => /^heading\s*([1-6])$/i.exec(n)?.[1] ?? (/^title$/i.test(n) ? '1' : /^subtitle$/i.test(n) ? '2' : null)).find(Boolean);
+        const outline = [...of.map(st => kid(st, 'pPr')), pr].map(x => attr(kid(x, 'outlineLvl'), 'val')).filter(v => v != null).pop();
+        const heading = named ?? (outline != null && Number(outline) < 6 ? String(Number(outline) + 1) : null);
         const el = h(heading ? 'h' + heading : 'p');
-        const align = attr(kid(pr, 'jc'), 'val');
-        if (align === 'center' || align === 'right') el.style.textAlign = align; else if (align === 'both') el.style.textAlign = 'justify';
+        const inherited = of.map(st => kid(st, 'rPr'));
+        const para = name => [...of.map(st => kid(kid(st, 'pPr'), name)), kid(pr, name)].filter(Boolean).pop();
+        const align = attr(para('jc'), 'val');
+        if (align === 'center' || align === 'right' || align === 'end') el.style.textAlign = align === 'end' ? 'right' : align; else if (align === 'both') el.style.textAlign = 'justify';
+        // Set in from the margin (twentieths of a point), as quotes and nested text are.
+        const inset = Number(attr(para('ind'), 'left') ?? attr(para('ind'), 'start') ?? 0);
+        if (inset > 0 && !kid(pr, 'numPr')) el.style.marginLeft = Math.min(240, inset / 15) + 'px';
         const num = kid(pr, 'numPr');
         if (num) {
           const id = attr(kid(num, 'numId'), 'val'), depth = Number(attr(kid(num, 'ilvl'), 'val') ?? 0), key = `${id}/${depth}`;
@@ -223,10 +294,10 @@
           el.append(formats[key] === 'bullet' || !formats[key] ? '•  ' : counters[key] + '.  ');
         }
         for (const c of p.children) {
-          if (c.localName === 'r') el.append(await run(c));
+          if (c.localName === 'r') el.append(await run(c, inherited));
           else if (c.localName === 'hyperlink') {
             const to = safeLink(links[rid(c)]?.target ?? ''), a = h(to ? 'a' : 'span', to ? { href: to, target: '_blank', rel: 'noopener noreferrer' } : {});
-            for (const r of kids(c, 'r')) a.append(await run(r));
+            for (const r of kids(c, 'r')) a.append(await run(r, inherited));
             el.append(a);
           }
         }
@@ -450,66 +521,155 @@
   // ---------------------------------------------------------------------
   // Markdown
   // ---------------------------------------------------------------------
-  /** Markdown as elements: headings, lists, quotes, code, tables, links and pictures, emphasis. */
+  /**
+   * Markdown as elements, the way it's commonly written (CommonMark, with the
+   * tables, task lists and struck-out text people expect): headings of both
+   * kinds, lists inside lists, quotes, code (fenced, with its language, or
+   * indented), tables with their columns' alignment, rules, links (inline, by
+   * reference, bare), pictures, emphasis, line breaks. What it doesn't take
+   * for Markdown is shown as the text it is: nothing a file says becomes markup.
+   */
   function markdown(source, params) {
+    const lines = source.replace(/\r\n?/g, '\n').replace(/\t/g, '    ').split('\n');
+    // Links named once and used by name: [text][name], with "[name]: address" somewhere.
+    const named = {};
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^ {0,3}\[([^\]]+)\]:\s*<?(\S+?)>?(?:\s+["'(].*["')])?\s*$/.exec(lines[i]);
+      if (m) { named[m[1].toLowerCase()] = m[2]; lines[i] = ''; }
+    }
+    const addressOf = url => /^(https?:|data:image\/)/i.test(url) ? url : beside(params, url);
+    const link = (url, children) => {
+      const to = safeLink(url) ?? (url.startsWith('#') ? url : null);
+      return to ? h('a', { href: to, target: to.startsWith('#') ? null : '_blank', rel: 'noopener noreferrer' }, ...children) : h('span', {}, ...children);
+    };
+    // What's inside a line: the first of these that matches, from the left; the rest is text.
+    const INLINE = new RegExp([
+      /\\(?<taken>[\\`*_{}\[\]()#+\-.!|~<>])/,                                       // a character taken as itself
+      /(?<ticks>`+)(?<code>[\s\S]+?)\k<ticks>(?!`)/,
+      /!\[(?<alt>[^\]]*)\]\(\s*<?(?<src>[^)\s>]+)>?(?:\s+["'][^"']*["'])?\s*\)/,
+      /\[(?<text>(?:[^\[\]]|\[[^\]]*\])+)\]\(\s*<?(?<href>[^)\s>]*)>?(?:\s+["'][^"']*["'])?\s*\)/,
+      /\[(?<reftext>(?:[^\[\]]|\[[^\]]*\])+)\]\[(?<ref>[^\]]*)\]/,                    // a link by name
+      /<(?<angled>(?:https?:\/\/|mailto:)[^>\s]+)>/,
+      /\b(?<bare>https?:\/\/[^\s<>]*[^\s<>.,;:!?)\]}'"])/,
+      /(?<both>\*\*\*|___)(?=\S)(?<bothtext>[\s\S]*?\S)(?<!\\)\k<both>/,              // strong and emphasised
+      /(?<strong>\*\*|__)(?=\S)(?<strongtext>[\s\S]*?\S)(?<!\\)\k<strong>/,
+      /(?<em>\*|_)(?=\S)(?<emtext>[\s\S]*?\S)(?<!\\)\k<em>(?![\w*])/,
+      /~~(?=\S)(?<struck>[\s\S]*?\S)~~/,
+      /(?<br>(?: {2,}|\\)\n|<br\s*\/?>)/,
+    ].map(r => r.source).join('|'), 'g');
     const inline = (text) => {
       const out = [];
-      const pattern = /(`+)(.+?)\1|!\[([^\]]*)\]\(([^)\s]+)[^)]*\)|\[([^\]]+)\]\(([^)\s]+)[^)]*\)|(\*\*|__)(.+?)\7|(\*|_)(.+?)\9|~~(.+?)~~|<(https?:[^>\s]+)>/g;
       let last = 0, m;
-      while ((m = pattern.exec(text))) {
+      INLINE.lastIndex = 0;
+      while ((m = INLINE.exec(text))) {
+        const g = m.groups;
+        // (An underscore inside a word is part of the word: snake_case_names.)
+        if ((g.em ?? g.strong ?? g.both ?? '')[0] === '_' && /\w/.test(text[m.index - 1] ?? '')) { INLINE.lastIndex = m.index + 1; continue; }
         if (m.index > last) out.push(text.slice(last, m.index));
-        if (m[1]) out.push(h('code', {}, m[2]));
-        else if (m[4]) out.push(h('img', { alt: m[3], src: /^(https?:|data:image\/)/i.test(m[4]) ? m[4] : beside(params, m[4]) }));
-        else if (m[6]) { const to = safeLink(m[6]); out.push(to ? h('a', { href: to, target: '_blank', rel: 'noopener noreferrer' }, ...inline(m[5])) : h('span', {}, ...inline(m[5]))); }
-        else if (m[7]) out.push(h('strong', {}, ...inline(m[8])));
-        else if (m[9]) out.push(h('em', {}, ...inline(m[10])));
-        else if (m[11]) out.push(h('s', {}, ...inline(m[11])));
-        else if (m[12]) out.push(h('a', { href: m[12], target: '_blank', rel: 'noopener noreferrer' }, m[12]));
-        last = pattern.lastIndex;
+        const at = INLINE.lastIndex;
+        if (g.taken !== undefined) out.push(g.taken);
+        else if (g.ticks) out.push(h('code', {}, g.code.replace(/\n/g, ' ').replace(/^ (.*) $/, '$1')));
+        else if (g.src !== undefined) out.push(h('img', { alt: g.alt, src: addressOf(g.src), loading: 'lazy' }));
+        else if (g.href !== undefined) out.push(link(g.href, inline(g.text)));
+        else if (g.reftext !== undefined) { const to = named[(g.ref || g.reftext).toLowerCase()]; out.push(to ? link(to, inline(g.reftext)) : m[0]); }
+        else if (g.angled) out.push(link(g.angled, [g.angled.replace(/^mailto:/, '')]));
+        else if (g.bare) out.push(link(g.bare, [g.bare]));
+        else if (g.both) out.push(h('strong', {}, h('em', {}, ...inline(g.bothtext))));
+        else if (g.strong) out.push(h('strong', {}, ...inline(g.strongtext)));
+        else if (g.em) out.push(h('em', {}, ...inline(g.emtext)));
+        else if (g.struck !== undefined) out.push(h('s', {}, ...inline(g.struck)));
+        else out.push(h('br'));
+        INLINE.lastIndex = last = at;
       }
       if (last < text.length) out.push(text.slice(last));
       return out;
     };
-    const lines = source.replace(/\r\n?/g, '\n').split('\n'), out = [];
-    const cells = line => line.replace(/^\s*\||\|\s*$/g, '').split('|').map(c => c.trim());
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-      let m;
-      if ((m = /^\s*(```|~~~)/.exec(line))) {
-        const code = [];
-        for (i++; i < lines.length && !lines[i].trimStart().startsWith(m[1]); i++) code.push(lines[i]);
-        out.push(h('pre', {}, h('code', {}, code.join('\n'))));
-      } else if ((m = /^(#{1,6})\s+(.*?)\s*#*$/.exec(line))) out.push(h('h' + m[1].length, {}, ...inline(m[2])));
-      else if (/^\s*([-*_])(\s*\1){2,}\s*$/.test(line)) out.push(h('hr'));
-      else if (/^\s*>/.test(line)) {
-        const quoted = [];
-        for (; i < lines.length && /^\s*>/.test(lines[i]); i++) quoted.push(lines[i].replace(/^\s*>\s?/, ''));
-        i--;
-        out.push(h('blockquote', {}, ...markdown(quoted.join('\n'), params)));
-      } else if (/^\s*([-*+]|\d+[.)])\s+/.test(line)) {
-        const ordered = /^\s*\d/.test(line), items = [];
-        for (; i < lines.length && (/^\s*([-*+]|\d+[.)])\s+/.test(lines[i]) || (/^\s{2,}\S/.test(lines[i]) && items.length)); i++) {
-          const item = /^\s*(?:[-*+]|\d+[.)])\s+(.*)$/.exec(lines[i]);
-          if (item) items.push(item[1]); else items[items.length - 1] += ' ' + lines[i].trim();
+
+    const ITEM = /^( *)([-*+]|\d{1,9}[.)])( +|$)/, RULE = /^ {0,3}([-*_])( *\1){2,} *$/, FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)/;
+    const cells = line => line.trim().replace(/^\||\|$/g, '').split(/(?<!\\)\|/).map(c => c.trim().replace(/\\\|/g, '|'));
+    const startsBlock = line => /^ {0,3}(#{1,6}(\s|$)|>|```|~~~)/.test(line) || ITEM.test(line) || RULE.test(line);
+    /** The blocks of some lines: called again for what's inside a quote or a list item. */
+    const blocks = (ls) => {
+      const out = [];
+      for (let i = 0; i < ls.length; i++) {
+        const line = ls[i];
+        let m;
+        if (line.trim() === '') continue;
+        if ((m = FENCE.exec(line))) {
+          const code = [], indent = line.search(/\S/);
+          for (i++; i < ls.length && !new RegExp(`^ {0,3}${m[1][0]}{${m[1].length},}\\s*$`).test(ls[i]); i++) code.push(ls[i].slice(Math.min(indent, ls[i].search(/\S|$/))));
+          out.push(h('pre', { 'data-lang': m[2] || null }, h('code', {}, code.join('\n'))));
+        } else if (/^ {4}/.test(line)) {
+          const code = [];
+          for (; i < ls.length && (/^ {4}/.test(ls[i]) || ls[i].trim() === ''); i++) code.push(ls[i].slice(4));
+          i--;
+          out.push(h('pre', {}, h('code', {}, code.join('\n').replace(/\n+$/, ''))));
+        } else if ((m = /^ {0,3}(#{1,6})(?:\s+(.*?))?(?:\s+#+)?\s*$/.exec(line))) {
+          const text = m[2] ?? '';
+          out.push(h('h' + m[1].length, { id: text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '') || null }, ...inline(text)));
+        } else if (RULE.test(line)) out.push(h('hr'));
+        else if (/^ {0,3}>/.test(line)) {
+          const quoted = [];
+          // (A quote goes on through lines that don't say they're in it, until a blank one.)
+          for (; i < ls.length && (/^ {0,3}>/.test(ls[i]) || (ls[i].trim() !== '' && quoted.length && !startsBlock(ls[i]))); i++) quoted.push(ls[i].replace(/^ {0,3}> ?/, ''));
+          i--;
+          out.push(h('blockquote', {}, ...blocks(quoted)));
+        } else if ((m = ITEM.exec(line)) && m[1].length < 4) {
+          const ordered = /\d/.test(m[2]), base = m[1].length, items = [];
+          let loose = false;
+          for (; i < ls.length; i++) {
+            const mark = ITEM.exec(ls[i]);
+            if (mark && mark[1].length <= base + 1 && /\d/.test(mark[2]) === ordered) {
+              if (mark[1].length < base) break;
+              // What belongs to the item stands as far in as its text does.
+              items.push({ inset: mark[0].length, lines: [ls[i].slice(mark[0].length)] });
+            } else if (ls[i].trim() === '') {
+              // A blank line: the item goes on only if what follows is set in under it.
+              const next = ls.slice(i + 1).find(l => l.trim() !== '');
+              if (next === undefined || next.search(/\S/) < Math.min(items[items.length - 1].inset, base + 2)) { const again = next !== undefined && ITEM.exec(next); if (!(again && again[1].length === base && /\d/.test(again[2]) === ordered)) break; loose = true; continue; }
+              items[items.length - 1].lines.push('');
+              if (!ITEM.test(next)) loose = true;
+            } else if (ls[i].search(/\S/) >= base + 2 || !startsBlock(ls[i])) {
+              const item = items[items.length - 1];
+              item.lines.push(ls[i].slice(Math.min(item.inset, ls[i].search(/\S/))));
+            } else break;
+          }
+          i--;
+          const start = ordered ? parseInt(m[2], 10) : null;
+          out.push(h(ordered ? 'ol' : 'ul', { start: start !== null && start !== 1 ? start : null }, ...items.map(item => {
+            const task = /^\[( |x|X)\]\s+/.exec(item.lines[0]);
+            if (task) item.lines[0] = item.lines[0].slice(task[0].length);
+            const inside = blocks(item.lines);
+            // A list of short things: each is its words, not a paragraph of them.
+            const content = !loose && inside[0]?.tagName === 'P' ? [...inside[0].childNodes, ...inside.slice(1)] : inside;
+            return h('li', { class: task ? 'vw-task' : null }, task ? h('input', { type: 'checkbox', disabled: true, checked: task[1] !== ' ' }) : null, ...content);
+          })));
+        } else if (line.includes('|') && /^ {0,3}\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/.test(ls[i + 1] ?? '') && (ls[i + 1] ?? '').includes('-')) {
+          const head = cells(line), align = cells(ls[i + 1]).map(c => /^:-+:$/.test(c) ? 'center' : /-:$/.test(c) ? 'right' : /^:-/.test(c) ? 'left' : null), rows = [];
+          for (i += 2; i < ls.length && ls[i].trim() !== '' && ls[i].includes('|'); i++) rows.push(cells(ls[i]));
+          i--;
+          const cell = (tag, c, n) => h(tag, { style: align[n] ? `text-align:${align[n]}` : null }, ...inline(c ?? ''));
+          out.push(h('div', { class: 'vw-md-table' }, h('table', {}, h('thead', {}, h('tr', {}, ...head.map((c, n) => cell('th', c, n)))),
+            h('tbody', {}, ...rows.map(r => h('tr', {}, ...head.map((_, n) => cell('td', r[n], n))))))));
+        } else {
+          const para = [line.trimStart()];
+          for (; i + 1 < ls.length && ls[i + 1].trim() !== ''; i++) {
+            // A line of = or - under words makes them a heading.
+            const under = /^ {0,3}(=+|-+) *$/.exec(ls[i + 1]);
+            if (under) { out.push(h(under[1][0] === '=' ? 'h1' : 'h2', {}, ...inline(para.join('\n')))); para.length = 0; i++; break; }
+            if (startsBlock(ls[i + 1])) break;
+            para.push(ls[i + 1].trimStart());
+          }
+          if (para.length) out.push(h('p', {}, ...inline(para.join('\n'))));
         }
-        i--;
-        out.push(h(ordered ? 'ol' : 'ul', {}, ...items.map(t => h('li', {}, ...inline(t.replace(/^\[( |x)\]\s/i, (_, on) => on === ' ' ? '☐ ' : '☑ '))))));
-      } else if (line.includes('|') && /^\s*\|?\s*:?-{2,}/.test(lines[i + 1] ?? '')) {
-        const head = cells(line), rows = [];
-        for (i += 2; i < lines.length && lines[i].includes('|'); i++) rows.push(cells(lines[i]));
-        i--;
-        out.push(h('table', {}, h('thead', {}, h('tr', {}, ...head.map(c => h('th', {}, ...inline(c))))), h('tbody', {}, ...rows.map(r => h('tr', {}, ...r.map(c => h('td', {}, ...inline(c))))))));
-      } else if (line.trim() !== '') {
-        const para = [line.trim()];
-        for (; i + 1 < lines.length && lines[i + 1].trim() !== '' && !/^\s*(#{1,6}\s|>|```|~~~|[-*+]\s|\d+[.)]\s)/.test(lines[i + 1]); i++) para.push(lines[i + 1].trim());
-        out.push(h('p', { style: 'white-space:normal' }, ...inline(para.join(' '))));
       }
-    }
-    return out;
+      return out;
+    };
+    return blocks(lines);
   }
   async function md(params, ui) {
     const view = frame(ui, params, { width: 780, tools: [editButton(ui, params)] });
-    try { view.body.replaceChildren(h('div', { class: 'vw-page vw-md' }, ...markdown(new TextDecoder().decode(await bytesOf(params)), params))); }
+    try { view.body.replaceChildren(h('div', { class: 'vw-md' }, ...markdown(new TextDecoder().decode(await bytesOf(params)), params))); }
     catch (e) { view.fail(e); }
   }
 
