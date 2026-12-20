@@ -229,7 +229,7 @@ function onActionClick(e) {
             break;
     }
 }
-/** The Users tool (built in where there are logins: noodleos/data/users.js), at a tab of it if said. */
+/** The Users tool (built in where there are logins: js/plugins/users.js), at a tab of it if said. */
 function openPeopleWindow(at) {
     const tool = Plugins.desktopTools().find(t => t.pluginName === 'Users');
     if (tool)

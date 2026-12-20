@@ -5,11 +5,9 @@ author: Ailrk
 maintainer:               jimmy@ailrk.com
 build-type:               Simple
 -- Compiled in (NoodleOS.BuiltinPlugins): listed so that a change rebuilds.
-extra-source-files:       data/users.js
-                          data/chat.js
-                          data/games/*.js
-                          data/tools/*.js
-                          data/viewers.js
+extra-source-files:       data/plugins/*.js
+                          data/plugins/games/*.js
+                          data/plugins/tools/*.js
                           data/messages/*.json
 data-files:               data/**/*.css
                           data/**/*.js

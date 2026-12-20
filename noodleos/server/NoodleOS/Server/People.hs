@@ -1,6 +1,6 @@
 {-# LANGUAGE NamedFieldPuns #-}
 -- | Who's here, and the rooms one may go to: what the Users tool
--- (data/users.js) shows everyone. What an admin alone may do is in
+-- (js/plugins/users.js) shows everyone. What an admin alone may do is in
 -- NoodleOS.Server.Admin.
 module NoodleOS.Server.People
   ( peopleState

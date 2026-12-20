@@ -19,9 +19,11 @@ build_gdrive:
 
 buildjs:
     #!/usr/bin/env bash
-    rm -rf noodleos/data/noodleos
+    rm -rf noodleos/data/noodleos noodleos/data/plugins
     pushd js/ && just build_with_external && popd
     mv -fT js/dist/ noodleos/data/noodleos
+    # The plugins that come with noodleOS (js/plugins) are plain scripts: taken as they are.
+    cp -r js/plugins noodleos/data/plugins
 
 
 vis:

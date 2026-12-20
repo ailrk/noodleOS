@@ -13,5 +13,5 @@
     // Lets modules use ./x.ts imports (so Node can run them in tests); emitted as ./x.js.
     "rewriteRelativeImportExtensions": true
   },
-  "exclude": ["test", "dist", "external"]
+  "exclude": ["test", "dist", "external", "plugins"]
 }

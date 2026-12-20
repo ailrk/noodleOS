@@ -863,7 +863,7 @@ each player ("Add a player" on the table opens one, cabled in). A hand has one s
 shows its back to everyone else. A table's output can be cabled into the Scoreboard.
 
 What they share is there for other games too, as `window.noodleos.games` (see
-`noodleos/data/games/kit.js`): pixel art by name that can be swapped and animated
+`js/plugins/games/kit.js`): pixel art by name that can be swapped and animated
 (`art.define('card.back', …)`), cards, and the two sides of a game (`table`, `hand`).
 
 If a plugin fails to load or throws, noodleOS shows the error instead of failing silently. Settings → Debug lists the
@@ -977,14 +977,19 @@ desktop). `nix develop` gives you GHC, cabal and TypeScript. You also need
 [just](https://github.com/casey/just), and Node.js for the frontend tests.
 
 ```sh
-just buildjs                 # compile the TypeScript into data/noodleos
+just buildjs                 # everything in js/ into noodleos/data
 just run                     # build and run with _cache/config.toml
 cabal test all               # Haskell unit and integration tests
 just test_js                 # frontend tests
 ```
 
-The built JavaScript in `noodleos/data/noodleos` is checked in, because the server embeds it at
-compile time. Run `just buildjs` after changing anything in `js/`.
+Everything written for the browser is in `js/`: the desktop itself, in TypeScript, and
+the plugins that come with noodleOS (`js/plugins`: the viewers, tools and games), which
+are plain scripts, run from their text as a plugin someone adds is. `just buildjs` puts
+both where the server takes them from at compile time: the compiled desktop in
+`noodleos/data/noodleos`, the plugins as they are in `noodleos/data/plugins`. Both are
+checked in. Run `just buildjs` after changing anything in `js/`; nothing under
+`noodleos/data` but the translations (`messages/`) is written by hand.
 
 The server is the `noodleos` package, in `noodleos/`, split into libraries by folder,
 each built only on the ones before it:

@@ -4,23 +4,26 @@
 --
 -- Always:
 --
---   * the document viewers (data/viewers.js): Word, Excel, PowerPoint, CSV,
+--   * the document viewers (viewers.js): Word, Excel, PowerPoint, CSV,
 --     Markdown, web pages, PDFs and zips, opened in a window.
---   * the desktop tools (data/tools): a calculator, notes, a clock and the
+--   * the desktop tools (tools/): a calculator, notes, a clock and the
 --     like, each an icon on Home; and, for an admin, Telemetry (how this
 --     noodleOS is doing).
 --
--- (A file added to one of the folders is taken in when this module is next
--- compiled: change something here, a word of this will do.)
+-- They're written in js/plugins, as plain scripts (a plugin is run from its
+-- text, as one someone adds in Settings is), and `just buildjs` copies them
+-- to data/plugins, from where they're taken in here. (A file added to one of
+-- the folders is taken in when this module is next compiled: change
+-- something here, a word of this will do.)
 --
 -- Where there are logins (there's someone to tell from someone else):
 --
---   * the Users tool (data/users.js): everyone sees who's here and the rooms
+--   * the Users tool (users.js): everyone sees who's here and the rooms
 --     (NoodleOS.Server.People); an admin also manages users and grants
 --     (NoodleOS.Server.Admin).
---   * chat bubbles (data/chat.js): what people in a workspace say to each
+--   * chat bubbles (chat.js): what people in a workspace say to each
 --     other, passed on by NoodleOS.Server.Presence.
---   * the board games (data/games): a table everyone sees and a hand for
+--   * the board games (games/): a table everyone sees and a hand for
 --     each player, which only they see.
 module NoodleOS.BuiltinPlugins (always, withLogins) where
 
@@ -32,16 +35,16 @@ import NoodleOS.Plugin (PluginJsFile(..))
 -- | Those of every noodleOS.
 always :: [PluginJsFile]
 always =
-  one "viewers.js" $(FileEmbed.makeRelativeToProject "data/viewers.js" >>= FileEmbed.embedFile)
-  : folder "tools" $(FileEmbed.makeRelativeToProject "data/tools" >>= FileEmbed.embedDir)
+  one "viewers.js" $(FileEmbed.makeRelativeToProject "data/plugins/viewers.js" >>= FileEmbed.embedFile)
+  : folder "tools" $(FileEmbed.makeRelativeToProject "data/plugins/tools" >>= FileEmbed.embedDir)
 
 
 -- | Those of a noodleOS people sign in to.
 withLogins :: [PluginJsFile]
 withLogins =
-  [ one "users.js" $(FileEmbed.makeRelativeToProject "data/users.js" >>= FileEmbed.embedFile)
-  , one "chat.js"  $(FileEmbed.makeRelativeToProject "data/chat.js" >>= FileEmbed.embedFile)
-  ] <> folder "games" $(FileEmbed.makeRelativeToProject "data/games" >>= FileEmbed.embedDir)
+  [ one "users.js" $(FileEmbed.makeRelativeToProject "data/plugins/users.js" >>= FileEmbed.embedFile)
+  , one "chat.js"  $(FileEmbed.makeRelativeToProject "data/plugins/chat.js" >>= FileEmbed.embedFile)
+  ] <> folder "games" $(FileEmbed.makeRelativeToProject "data/plugins/games" >>= FileEmbed.embedDir)
 
 
 one :: Text -> ByteString -> PluginJsFile

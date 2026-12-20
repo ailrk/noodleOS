@@ -2378,7 +2378,7 @@ img.icon-picture { width: 1.1em; height: 1.1em; border-radius: 22%; object-fit: 
              [data-ext="xml"]) { --kind: #2C9C9C; }
 
 /* ==========================================================================
-   Users tool (noodleos/data/users.js): people, rooms, and for admins what each may do
+   Users tool (js/plugins/users.js): people, rooms, and for admins what each may do
    ========================================================================== */
 .users-tool {
   display: flex;

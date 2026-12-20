@@ -1,5 +1,5 @@
 /*
- * Tests for how the file viewers that come with noodleOS (noodleos/data/viewers.js)
+ * Tests for how the file viewers that come with noodleOS (js/plugins/viewers.js)
  * read what they show: CSV, the cells of a spreadsheet, zip archives, Markdown,
  * the colour of Word's text. They're run without a page: the elements a
  * viewer makes come from `window.noodleos.h`, which here makes plain objects.
@@ -25,7 +25,7 @@ const h = (tag: string, attrs: Record<string, unknown> = {}, ...children: unknow
 const page = globalThis as any;
 page.window = { noodleos: { registerPlugin() {}, t: (s: string) => s, h } };
 page.document = { head: { append() {} } };
-new Function(readFileSync(new URL('../../noodleos/data/viewers.js', import.meta.url), 'utf8'))();
+new Function(readFileSync(new URL('../plugins/viewers.js', import.meta.url), 'utf8'))();
 const viewers = page.window.noodleos.viewers;
 
 const text = (n: Node | string | (Node | string)[]): string =>

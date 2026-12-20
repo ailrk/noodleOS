@@ -1,6 +1,6 @@
 /*
  * Tests for the rules of the board games that come with noodleOS
- * (noodleos/data/games): each game's rules are plain functions of its state,
+ * (js/plugins/games): each game's rules are plain functions of its state,
  * so they're run here without a page. What a game draws isn't tested here.
  *
  * The games are plain JavaScript, and their states plain objects: there are
@@ -20,7 +20,7 @@ const page = globalThis as any;
 page.window = { noodleos: { registerPlugin() {}, t: (s: string) => s, h: () => el() } };
 page.document = { createElement: () => el(), head: { append() {} } };
 for (const file of ['kit', 'poker', 'eights', 'mahjong', 'diggers']) {
-  new Function(readFileSync(new URL(`../../noodleos/data/games/${file}.js`, import.meta.url), 'utf8'))();
+  new Function(readFileSync(new URL(`../plugins/games/${file}.js`, import.meta.url), 'utf8'))();
 }
 const games = page.window.noodleos.games;
 const eq = (what: string, got: unknown, want: unknown) => assert.deepEqual(got, want, what);

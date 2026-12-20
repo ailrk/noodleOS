@@ -1,7 +1,7 @@
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TupleSections #-}
 -- | Managing users and their grants: the admin's part of the Users tool
--- (data/users.js). Every request here is an admin's, or refused.
+-- (js/plugins/users.js). Every request here is an admin's, or refused.
 module NoodleOS.Server.Admin
   ( adminState
   , adminPutUser
