@@ -25,6 +25,8 @@ import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Targets qualified as Targets
 import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Telemetry qualified as Telemetry
+import NoodleOS.Telemetry.Sample qualified as Sample
 import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Room qualified as Room
@@ -235,6 +237,8 @@ main = Log.withColoredStdoutLogger \logger -> do
       targetHealthVar  <- newTVarIO map_empty
       followersVar     <- newTVarIO map_empty
       fileIndex        <- FileIndex.open (if stateFile == ":memory:" then stateFile else stateFile <> "-index")
+      telemetry        <- liftIO if stateFile == ":memory:" then Telemetry.open stateFile []
+                            else Telemetry.open (stateFile <> "-telemetry") [("state", stateFile), ("index", stateFile <> "-index")]
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
       roomOccupantsVar <- liftIO (Room.loadOccupants (store.collection Store.RoomOccupants)) >>= newTVarIO
       avatarsVar       <- liftIO (Avatar.load (store.collection Store.Avatars)) >>= newTVarIO
@@ -292,6 +296,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , presence          = presenceVar
         , targetHealth      = targetHealthVar
         , fileIndex         = fileIndex
+        , telemetry         = telemetry
         , followers         = followersVar
         , rooms             = roomsVar
         , roomOccupants     = roomOccupantsVar
@@ -305,6 +310,9 @@ main = Log.withColoredStdoutLogger \logger -> do
 
     -- Remote targets are asked, every so often, whether they still answer.
     _health <- GC.start 15 [ void (runNoodleOS env Targets.checkHealth) ]
+
+    -- How it's doing is put down every so often (NoodleOS.Telemetry).
+    _telemetry <- GC.start Telemetry.sampleEvery [ Sample.keepSample env ]
 
     -- Every target is followed for what changes in it; one added later, from the next look on.
     _ <- runNoodleOS env Freshness.followTargets

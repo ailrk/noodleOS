@@ -39,6 +39,7 @@ import NoodleOS.Plugin (PluginJsFile, JsPluginSource, addedJsFile)
 import NoodleOS.Sidecar.Log (PluginLog)
 import NoodleOS.RateLimit (RateLimiters)
 import NoodleOS.FileIndex (FileIndex)
+import NoodleOS.Telemetry (Telemetry)
 
 
 data Env = Env
@@ -138,6 +139,8 @@ data Env = Env
   , targetHealth      :: TVar (Map TargetId Bool)
     -- Every file's name, for searching everywhere: a copy, filled by walking the targets.
   , fileIndex         :: FileIndex
+    -- What noodleOS measures of itself (NoodleOS.Telemetry).
+  , telemetry         :: Telemetry
     -- Each target being followed for changes (NoodleOS.Freshness): cancelled when the target goes.
   , followers         :: TVar (Map TargetId (Async ()))
   }

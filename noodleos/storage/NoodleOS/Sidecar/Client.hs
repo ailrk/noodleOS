@@ -29,6 +29,7 @@ module NoodleOS.Sidecar.Client
   , requestWrite
   , rememberTarget
   , answering
+  , pidOf
   ) where
 
 import NoodleOS.Prelude
@@ -46,6 +47,7 @@ import NoodleOS.Sidecar.Protocol
 import System.Environment (getEnvironment)
 import System.IO (Handle, hClose, hFlush, hSetBinaryMode, hGetLine, hIsEOF)
 import UnliftIO.Process (CreateProcess(..), StdStream(..), ProcessHandle, createProcess, proc, waitForProcess, terminateProcess)
+import System.Process (getPid)
 import System.Timeout (timeout)
 
 
@@ -274,6 +276,13 @@ answering plugin = do
   doubted <- readTVarIO plugin.doubted
   now     <- time_now
   pure (running && not doubted && maybe False (\at -> now `time_diff` at < 2.5 * fromIntegral (heartbeatEvery `div` 1000000)) heard)
+
+
+-- | The plugin's process, as the system numbers it, while it runs.
+pidOf :: Plugin m -> IO (Maybe Int)
+pidOf plugin = readTVarIO plugin.conn >>= \case
+  Nothing -> pure Nothing
+  Just c  -> fmap fromIntegral <$> getPid c.process
 
 
 stopPlugin :: Plugin m -> IO ()

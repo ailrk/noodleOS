@@ -37,6 +37,9 @@ import NoodleOS.Server.QQ qualified
 import NoodleOS.Routes (Api (..))
 import NoodleOS.Routes qualified as Routes
 import NoodleOS.Server.Admin qualified
+import NoodleOS.Server.Telemetry qualified
+import NoodleOS.Telemetry qualified as Telemetry
+import GHC.Clock (getMonotonicTimeNSec)
 import NoodleOS.Server.People qualified
 import NoodleOS.Server.File qualified
 import NoodleOS.Server.Login qualified
@@ -158,6 +161,8 @@ server env = Api
   , peopleState                = NoodleOS.Server.People.peopleState
   , putRoom                    = NoodleOS.Server.People.putRoom
   , adminPlugins               = NoodleOS.Server.Admin.adminPlugins
+  , telemetryNow               = NoodleOS.Server.Telemetry.now
+  , telemetryHistory           = NoodleOS.Server.Telemetry.history
   , adminPutRoom               = NoodleOS.Server.Admin.adminPutRoom
   , adminDeleteRoom            = NoodleOS.Server.Admin.adminDeleteRoom
   , adminRemoveFromRoom        = NoodleOS.Server.Admin.adminRemoveFromRoom
@@ -371,6 +376,23 @@ sessionMiddleware env app req respond = toIO onErr env do
 
 -- | One line per request through the app logger, so request lines never interleave
 -- with application logs. Assets are logged only when they fail or are slow.
+-- | Every request is counted (NoodleOS.Telemetry): that it's being served,
+-- and once it's answered how long it took and whether it failed. All but
+-- the one a page keeps open to be told things (/listen): that one isn't
+-- served and done with.
+measuredMiddleware :: Env -> Middleware
+measuredMiddleware env app req respond
+  | pathInfo req == ["listen"] = app req respond
+  | otherwise = do
+      start  <- getMonotonicTimeNSec
+      status <- newIORef (500 :: Int)       -- (what it is if nothing is answered)
+      Telemetry.began env.telemetry
+      app req (\res -> writeIORef status (statusCode (responseStatus res)) >> respond res) `finally` do
+        end  <- getMonotonicTimeNSec
+        code <- readIORef status
+        Telemetry.ended env.telemetry (code >= 500) (fromIntegral ((end - start) `div` 1000))
+
+
 requestLogMiddleware :: Env -> Middleware
 requestLogMiddleware env app req respond = do
   start <- time_now
@@ -431,6 +453,7 @@ application :: Env -> Application
 application env
   = Wai.Middleware.gzip Wai.Middleware.defaultGzipSettings
   . (if env.enableWAILog then requestLogMiddleware env else id)
+  . measuredMiddleware env
   . stripCookiesForStatic
   . Wai.Middleware.exposeHeaders
   . rateLimitMiddleware env

@@ -18,6 +18,10 @@ import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Foldable (toList)
 import Data.List (sort)
 import NoodleOS.Server.Admin qualified as Admin
+import NoodleOS.Server.Telemetry qualified as Telemetry.Api
+import NoodleOS.Telemetry (Requests(..))
+import NoodleOS.Telemetry qualified as Telemetry
+import NoodleOS.Telemetry.Sample qualified as Sample
 import Data.Aeson.Key qualified as Key
 import NoodleOS.Auth.Simple qualified as Auth.Simple
 import NoodleOS.Room qualified as Room
@@ -357,6 +361,50 @@ spec = describe "Access" do
     -- Taken off it: back on her own, as she left it.
     run env (Room.moveTo (idOf "ann") Nothing)
     workspacesOf <$> get ann `shouldReturn` ["anns"]
+
+  it "telemetry: what's counted is in the sample kept, which an admin reads and nobody else" do
+    (env, admin) <- setup
+    someone <- sessionOf env "someone" []
+    root' <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    -- Three requests, two of them at once, one failing and one slow; and something counted by name.
+    let t = env.telemetry
+    Telemetry.began t >> Telemetry.began t
+    Telemetry.ended t False 2000 >> Telemetry.ended t True 9000
+    Telemetry.began t >> Telemetry.ended t False 1000
+    Telemetry.count t "thumbnails.made" >> Telemetry.count t "thumbnails.made"
+    Sample.keepSample env
+    let at path = \case
+          Aeson.Object o | k : ks <- path -> KeyMap.lookup k o >>= at ks
+          v | null path -> Just v
+          _ -> Nothing
+        refused = \case { Left (HTTPError _) -> True; Left (NoodleOSError PermissionDenied _) -> True; _ -> False }
+    refused <$> runNoodleOS env (Telemetry.Api.now someone ConfirmLogin) `shouldReturn` True
+    refused <$> runNoodleOS env (Telemetry.Api.history someone ConfirmLogin Nothing) `shouldReturn` True
+    now <- run env (Telemetry.Api.now root' ConfirmLogin)
+    map (\path -> at ("sample" : path) now)
+        [ ["requests", "served"], ["requests", "failed"], ["requests", "mostInFlight"], ["requests", "inFlight"], ["requests", "totalMs"], ["requests", "slowestMs"], ["counts", "thumbnails.made"] ]
+      `shouldBe` map (Just . Aeson.Number) [3, 1, 2, 0, 12, 9, 2]
+    -- What's measured is there too: the files it keeps, what the cache holds.
+    isJust (at ["sample", "storage", "index", "names"] now) `shouldBe` True
+    isJust (at ["sample", "cache", "held"] now) `shouldBe` True
+    -- Counting starts again with each sample.
+    (again, _) <- Telemetry.taken t
+    (again.served, again.mostInFlight) `shouldBe` (0, 0)
+    Aeson.Object h <- run env (Telemetry.Api.history root' ConfirmLogin (Just 1))
+    fmap (\case { Aeson.Array samples -> length samples; _ -> 0 }) (KeyMap.lookup "samples" h) `shouldBe` Just 1
+
+  it "telemetry: samples put together add up what was counted, keep the most, and are otherwise the later one" do
+    let sample served most slowest rss made = Aeson.object
+          [ "requests" Aeson..= Aeson.object [ "served" Aeson..= (served :: Int), "mostInFlight" Aeson..= (most :: Int), "slowestMs" Aeson..= (slowest :: Int), "inFlight" Aeson..= (1 :: Int) ]
+          , "memory" Aeson..= Aeson.object [ "rss" Aeson..= (rss :: Int) ]
+          , "counts" Aeson..= Aeson.object [ "thumbnails.made" Aeson..= (made :: Int) ] ]
+    Telemetry.Api.together (sample 10 7 30 100 2) (sample 5 3 90 200 4) `shouldBe` sample 15 7 90 200 6
+    -- Something counted in one only is still counted.
+    Telemetry.Api.together (Aeson.object [ "counts" Aeson..= Aeson.object [ "a" Aeson..= (1 :: Int) ] ]) (Aeson.object [ "counts" Aeson..= Aeson.object [ "b" Aeson..= (2 :: Int) ] ])
+      `shouldBe` Aeson.object [ "counts" Aeson..= Aeson.object [ "a" Aeson..= (1 :: Int), "b" Aeson..= (2 :: Int) ] ]
 
   it "a plugin from a store: an admin installs it, under the checks of one typed in; nobody else does" do
     (env0, admin) <- setup

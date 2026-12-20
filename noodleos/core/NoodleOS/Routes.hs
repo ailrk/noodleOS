@@ -722,6 +722,20 @@ data Api mode = Api
                           :> AuthProtect "login"
                           :> Get '[JSON] Aeson.Value
 
+  -- How noodleOS is doing, for an admin (NoodleOS.Server.Telemetry).
+  , telemetryNow          :: mode
+                          :- "telemetry" :> "now"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  , telemetryHistory      :: mode
+                          :- "telemetry" :> "history"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> QueryParam "hours" Double
+                          :> Get '[JSON] Aeson.Value
+
   -- Make a room, or change what it grants.
   , adminPutRoom          :: mode
                           :- "admin" :> "rooms"

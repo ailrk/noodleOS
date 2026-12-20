@@ -16,6 +16,7 @@ import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env (Env(..))
 import NoodleOS.History qualified as History
 import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Telemetry qualified as Telemetry
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.RateLimit qualified as RateLimit
 import NoodleOS.Sidecar.Log qualified as Sidecar.Log
@@ -51,6 +52,7 @@ defaultEnv = do
   presenceVar    <- newTVarIO mempty
   targetHealthVar <- newTVarIO mempty
   fileIndex      <- FileIndex.open ":memory:"
+  telemetry      <- Telemetry.open ":memory:" []
   followersVar   <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
@@ -100,6 +102,7 @@ defaultEnv = do
           , presence          = presenceVar
           , targetHealth      = targetHealthVar
           , fileIndex         = fileIndex
+          , telemetry         = telemetry
           , followers         = followersVar
           , rooms             = roomsVar
           , roomOccupants     = roomOccupantsVar

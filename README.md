@@ -793,6 +793,24 @@ device), Clock (with a stopwatch and a timer), Calendar, Unit Converter, Colour 
 Password Generator, Text Toolbox (Base64, URLs, JSON, case, lines, SHA-256), Sketch Pad,
 Compare Texts, and the Plugin Store.
 
+### Telemetry
+
+noodleOS measures itself, for whoever runs it. Every 15 seconds it puts down a sample:
+the memory it and its plugins take, its processor time, the requests it served (how many,
+how many at once, how many failed, how long they took), how its cache in memory and its
+thumbnails on disk did, who's signed in, and what its own files take. Samples are kept for
+48 hours, in a file of their own beside the state file (`<state>-telemetry`).
+
+An admin sees it drawn in the Telemetry tool on Home. It's read through one part of the
+API, also for other tools to use (admins only):
+
+| | |
+|---|---|
+| `GET /telemetry/now` | the latest sample |
+| `GET /telemetry/history?hours=N` | the samples of the last N hours (1 if not said, 48 at most), oldest first; over many hours neighbours are put together (counts added up, peaks kept), each saying how many seconds it's of (`span`) |
+
+Memory and processor time are read from `/proc`, so they're there on Linux only.
+
 ### Plugin stores
 
 A plugin store is a site plugins are got from. noodleOS's **Plugin Store** tool shows the

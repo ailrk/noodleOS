@@ -7,7 +7,11 @@
 --   * the document viewers (data/viewers.js): Word, Excel, PowerPoint, CSV,
 --     Markdown, web pages, PDFs and zips, opened in a window.
 --   * the desktop tools (data/tools): a calculator, notes, a clock and the
---     like, each an icon on Home.
+--     like, each an icon on Home; and, for an admin, Telemetry (how this
+--     noodleOS is doing).
+--
+-- (A file added to one of the folders is taken in when this module is next
+-- compiled: change something here, a word of this will do.)
 --
 -- Where there are logins (there's someone to tell from someone else):
 --

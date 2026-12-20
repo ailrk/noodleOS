@@ -24,6 +24,7 @@ module NoodleOS.FileIndex
   , Entry(..)
   , open
   , replaceFolder
+  , sizes
   , withPixels
   , stampsAfter
   , isStamped
@@ -224,6 +225,16 @@ replaceFolder idx at stamp files = withMVar idx.conn \c -> Sqlite.withTransactio
     parent = plain (Location.pathOf at)
     plain = plainPath
     posix = truncate . utcTimeToPOSIXSeconds :: UTCTime -> Int
+
+
+-- | What's kept here, for whoever measures it: how many names, how many
+-- folders' stamps, how many thumbnails and the bytes they take.
+sizes :: FileIndex -> IO (Int, Int, Int, Int)
+sizes idx = reading idx \c -> do
+  [Only names]   <- Sqlite.query_ c "SELECT COUNT(*) FROM files"
+  [Only folders] <- Sqlite.query_ c "SELECT COUNT(*) FROM folders"
+  [(thumbs, bytes)] <- Sqlite.query_ c "SELECT COUNT(*), COALESCE(SUM(LENGTH(bytes)), 0) FROM thumbnails"
+  pure (names, folders, thumbs, bytes)
 
 
 -- | The folders of a target listed with a stamp, and the stamp of each:

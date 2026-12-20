@@ -50,6 +50,7 @@ import NoodleOS.Access (Right(Write), allows, denied)
 import NoodleOS.Target.Types (AnyTarget, TargetId, getTargetId)
 import NoodleOS.FileIndex (FileIndex(..))
 import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Telemetry qualified as Telemetry
 import NoodleOS.Location qualified as Location
 import NoodleOS.Thumbnail (Thumbnail(..))
 import NoodleOS.Thumbnail qualified as Thumbnail
@@ -447,7 +448,7 @@ thumbnail env sessionId _ _ = Tagged $ \req respond -> do
       Just at | Thumbnail.canMake file.mimetype, maybe False (<= Thumbnail.sourceAtMost) file.size -> do
         let version = txt_pack (File.version file)
         FileIndex.thumbnailOf env.fileIndex at version >>= \case
-          Just (mime, bytes) -> kept mime bytes
+          Just (mime, bytes) -> Telemetry.count env.telemetry "thumbnails.kept" >> kept mime bytes
           Nothing -> do
             -- A few at a time: each holds an image whole in memory. One that
             -- can't be made is kept as that (no bytes), not to be tried again.
@@ -466,6 +467,7 @@ thumbnail env sessionId _ _ = Tagged $ \req respond -> do
             let (mime, bytes) = case made of
                   Right (Just t) -> (t.mime, t.bytes)
                   _              -> ("", "")
+            Telemetry.count env.telemetry (if bs_null bytes then "thumbnails.failed" else "thumbnails.made")
             _ <- tryAny (FileIndex.keepThumbnail env.fileIndex at version mime bytes)
             kept mime bytes
       _ -> itself

@@ -18,6 +18,7 @@ module Cache.InMemory
   , sweep
   , size
   , keys
+  , counted
   , Cache(..)
   , InMemoryCache(..)
   )
@@ -59,6 +60,9 @@ data Cache = Cache
   , queue      :: HashPSQ SomeCacheKey Priority Entry
     -- | Each key some entry depends on, and the entries that do.
   , dependents :: Map SomeCacheKey (Set SomeCacheKey)
+    -- | How often what was looked up was there, and wasn't (see `counted`).
+  , hits       :: Int
+  , misses     :: Int
   }
 
 
@@ -69,7 +73,7 @@ new capacity = InMemoryCache <$> newIORef (empty capacity)
 empty :: Int -> Cache
 empty capacity
   | capacity < 1 = error "cache capacity < 1"
-  | otherwise = Cache { capacity, held = 0, tick = 0, queue = HashPSQ.empty, dependents = Map.empty }
+  | otherwise = Cache { capacity, held = 0, tick = 0, queue = HashPSQ.empty, dependents = Map.empty, hits = 0, misses = 0 }
 
 
 -- | Insert a value, replacing what the key held. If the cache is then over
@@ -133,6 +137,12 @@ remove k cache = case HashPSQ.lookup k cache.queue of
 -- | The keys of the entries it holds.
 keys :: Cache -> [SomeCacheKey]
 keys cache = [ k | (k, _, _) <- HashPSQ.toList cache.queue ]
+
+
+-- | How often a lookup found what it looked for and how often not, since
+-- this was last asked (which starts the count again); and how many entries are held.
+counted :: Cache -> ((Int, Int, Int), Cache)
+counted cache = ((cache.hits, cache.misses, cache.held), cache { hits = 0, misses = 0 })
 
 
 -- | How many entries it holds.

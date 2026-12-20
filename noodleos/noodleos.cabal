@@ -196,6 +196,7 @@ library noodleos-storage
                           uri-encode,
                           unix,
                           deepseq,
+                          process,
                           stm,
                           resourcet,
                           conduit,
@@ -315,6 +316,8 @@ library noodleos-core
                           NoodleOS.Store.SQLite
                           NoodleOS.FileIndex
                           NoodleOS.Freshness
+                          NoodleOS.Telemetry
+                          NoodleOS.Telemetry.Sample
                           NoodleOS.Thumbnail
                           NoodleOS.Display
                           NoodleOS.Env
@@ -403,6 +406,7 @@ library noodleos-server
                           NoodleOS.Server.Workspace
                           NoodleOS.Server.Presence
                           NoodleOS.Server.Admin
+                          NoodleOS.Server.Telemetry
                           NoodleOS.Server.People
                           NoodleOS.Server.Handler
                           NoodleOS.Server.Task
@@ -447,8 +451,8 @@ executable noodleos
   -- Runtime options may be given (+RTS ... -RTS, or GHCRTS): a memory cap (-M), say.
   -- Memory the runtime lets go of goes back to the system at once (not when
   -- the system gets round to taking it), so what the process is seen to use
-  -- is what it uses.
-  ghc-options:            -rtsopts "-with-rtsopts=--disable-delayed-os-memory-return"
+  -- is what it uses. -T: it counts what its heap holds, for the telemetry.
+  ghc-options:            -rtsopts "-with-rtsopts=--disable-delayed-os-memory-return -T"
   build-depends:          noodleos,
                           noodleos:noodleos-prelude
 
