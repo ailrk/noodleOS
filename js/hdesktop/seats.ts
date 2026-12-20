@@ -11,6 +11,8 @@
  * else watches: they see it, and can't click or type in it. The seats are in
  * the titlebar, where a free one is taken with a click and one's own is given
  * up the same way. A seat whose holder has left the room can be taken over.
+ * While someone is seated, the window is theirs to place too: those watching
+ * can't move, resize, minimise or close it (it's one window, for everyone).
  *
  *   seats.mine()        which seat is mine (-1: none, I'm watching)
  *   seats.list()        who's in each seat (null: free)
@@ -34,6 +36,7 @@
 
 import * as Presence from './presence.js';
 import { tr } from '../i18n.js';
+import { HELD } from '../widget.js';
 import type { SharedValue } from './workspace.js';
 
 /** Someone in a seat: enough to show them when they're not around. */
@@ -159,6 +162,8 @@ export function attach(win: SeatedWindow, opts: SeatsOptions): Seats {
 
     // Watching: it's seen, not used. Concealed: what's seen is the cover.
     win.root.classList.toggle('is-watching', watching);
+    // Others are seated, and I'm not: where the window stands, and whether it's open, is theirs.
+    win.root.classList.toggle(HELD, watching && now.some(s => s !== null));
     win.body.toggleAttribute('inert', watching);
     const concealed = watching && !!opts.conceal;
     win.body.classList.toggle('is-concealed', concealed);

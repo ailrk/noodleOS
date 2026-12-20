@@ -89,7 +89,10 @@
     .vw-slides { display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 16px; }
     .vw-slide { position: relative; flex: none; overflow: hidden; background: #fff; color: #1c1c1f; box-shadow: var(--shadow-md); }
     .vw-slide > div { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
-    .vw-shape { position: absolute; box-sizing: border-box; overflow: hidden; font-family: system-ui, sans-serif; display: flex; flex-direction: column; }
+    .vw-shape { position: absolute; box-sizing: border-box; padding: 4px 8px; font-family: system-ui, sans-serif; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+    .vw-slide-table { position: absolute; border-collapse: collapse; font: 16px system-ui, sans-serif; background: #fff; }
+    .vw-slide-table td { border: 1px solid #c9c9d1; padding: 4px 8px; vertical-align: top; }
+    .vw-slide-table p { margin: 0; }
     .vw-shape p { margin: 0 0 .25em; white-space: pre-wrap; }
     .vw-frame { flex: 1; width: 100%; border: 0; background: #fff; }
     .vw-switch { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--background3); }
@@ -121,12 +124,33 @@
     const root = h('div', { class: 'vw' }, bar, body);
     win.body.append(root);
     win.show();
-    return { win, root, bar, body, fail: e => body.replaceChildren(h('div', { class: 'vw-note' }, T("This file couldn't be shown: {why}", { why: e?.message ?? String(e) }))) };
+    const note = body.firstChild;
+    return { win, root, bar, body,
+      /** Say how the opening is going, while the first note is still what's shown. */
+      waiting: words => { if (note.isConnected) note.textContent = words; },
+      fail: e => body.replaceChildren(h('div', { class: 'vw-note' }, T("This file couldn't be shown: {why}", { why: e?.message ?? String(e) }))) };
   }
-  const bytesOf = async params => {
+  /**
+   * The file's bytes. `view` (a viewer's frame) says how much has come while
+   * they do: a file that's far away (a drive on the internet) can take a
+   * while, and shouldn't look stuck.
+   */
+  const bytesOf = async (params, view) => {
     const res = await fetch(params.url);
-    if (!res.ok) throw new Error(`${res.status}`);
-    return new Uint8Array(await res.arrayBuffer());
+    if (!res.ok) throw new Error((await res.text().catch(() => '')).slice(0, 200) || T('the storage answered {status}', { status: res.status }));
+    if (!res.body || !view) return new Uint8Array(await res.arrayBuffer());
+    const parts = [], reader = res.body.getReader();
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value); size += value.length;
+      view.waiting(T('Opening… {size}', { size: size < 1048576 ? Math.round(size / 1024) + ' KB' : (size / 1048576).toFixed(1) + ' MB' }));
+    }
+    const all = new Uint8Array(size);
+    let at = 0;
+    for (const part of parts) { all.set(part, at); at += part.length; }
+    return all;
   };
   /** A button that opens the file as text, in whichever editor there is. */
   const editButton = (ui, params) => h('button', { class: 'btn btn-sm', title: T('Edit as text'), onclick: () => ui.open('edit-file', { targetId: params.targetId, path: params.filePath, name: params.fileName }) },
@@ -201,7 +225,7 @@
   async function docx(params, ui) {
     const view = frame(ui, params);
     try {
-      const zip = await unzip(await bytesOf(params));
+      const zip = await unzip(await bytesOf(params, view));
       const doc = await zip.xml('word/document.xml');
       if (!doc) throw new Error(T('not a Word document'));
       const links = await zip.rels('word/document.xml');
@@ -326,7 +350,9 @@
   // ---------------------------------------------------------------------
   // Tables: what a sheet and a CSV both are
   // ---------------------------------------------------------------------
-  const MOST_ROWS = 5000;
+  // A table is drawn a part at a time, the next when the last is scrolled to:
+  // a sheet of a hundred thousand rows opens as fast as one of ten.
+  const ROWS_AT_ONCE = 200, MOST_COLUMNS = 300;
   const letters = n => { let s = ''; for (n++; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + (n - 1) % 26) + s; return s; };
   const numeric = v => typeof v === 'number' || (typeof v === 'string' && v.trim() !== '' && !isNaN(Number(v)));
   /**
@@ -337,19 +363,30 @@
    */
   function grid(rows, { header = false, spans = {} } = {}) {
     const head = header ? rows[0] ?? [] : null, data = header ? rows.slice(1) : rows;
-    const width = Math.max(1, ...rows.map(r => r.length));
+    const width = Math.min(MOST_COLUMNS, rows.reduce((most, r) => Math.max(most, r.length), 1));
     const table = h('table', { class: 'vw-grid' }), tbody = h('tbody');
-    let order = data.map((_, i) => i), sorted = null, words = [];
+    let order = data.map((_, i) => i), sorted = null, words = [], more = null;
     const covered = new Set();
     for (const [at, [r, c]] of Object.entries(spans)) { const [y, x] = at.split('/').map(Number); for (let i = 0; i < r; i++) for (let j = 0; j < c; j++) if (i || j) covered.add(`${y + i}/${x + j}`); }
+    const row = i => h('tr', {}, h('th', { class: 'vw-n' }, String(i + 1)),
+      ...Array.from({ length: width }, (_, x) => {
+        if (covered.has(`${i}/${x}`)) return null;
+        const v = data[i][x] ?? '', span = spans[`${i}/${x}`];
+        return h('td', { class: numeric(v) ? 'is-number' : null, title: String(v).length > 40 ? String(v) : null, rowspan: span?.[0], colspan: span?.[1] }, String(v));
+      }));
     const draw = () => {
-      const shown = order.filter(i => words.every(w => data[i].some(v => String(v ?? '').toLowerCase().includes(w)))).slice(0, MOST_ROWS);
-      tbody.replaceChildren(...shown.map(i => h('tr', {}, h('th', { class: 'vw-n' }, String(i + 1)),
-        ...Array.from({ length: width }, (_, x) => {
-          if (covered.has(`${i}/${x}`)) return null;
-          const v = data[i][x] ?? '', span = spans[`${i}/${x}`];
-          return h('td', { class: numeric(v) ? 'is-number' : null, title: String(v).length > 40 ? String(v) : null, rowspan: span?.[0], colspan: span?.[1] }, String(v));
-        }))));
+      const shown = words.length ? order.filter(i => words.every(w => data[i].some(v => String(v ?? '').toLowerCase().includes(w)))) : order;
+      more?.disconnect();
+      tbody.replaceChildren();
+      let drawn = 0;
+      // The last row drawn is watched: when it comes into view, the next part is drawn under it.
+      const part = () => {
+        tbody.append(...shown.slice(drawn, drawn + ROWS_AT_ONCE).map(row));
+        drawn = Math.min(shown.length, drawn + ROWS_AT_ONCE);
+        more?.disconnect();
+        if (drawn < shown.length) { more = new IntersectionObserver(seen => { if (seen.some(e => e.isIntersecting)) part(); }, { rootMargin: '600px' }); more.observe(tbody.lastElementChild); }
+      };
+      part();
       return shown.length;
     };
     const top = h('tr', {}, h('th', { class: 'vw-n' }), ...Array.from({ length: width }, (_, x) => {
@@ -396,7 +433,7 @@
     const search = h('input', { type: 'search', class: 'form-control', placeholder: T('Filter rows'), 'aria-label': T('Filter rows') });
     const view = frame(ui, params, { tools: [count, search, editButton(ui, params)] });
     try {
-      const rows = parseCsv(new TextDecoder().decode(await bytesOf(params)).replace(/^\uFEFF/, ''), /\.tsv$/i.test(params.fileName) ? '\t' : undefined);
+      const rows = parseCsv(new TextDecoder().decode(await bytesOf(params, view)).replace(/^\uFEFF/, ''), /\.tsv$/i.test(params.fileName) ? '\t' : undefined);
       const g = grid(rows, { header: true });
       const say = shown => { count.textContent = shown < g.rows ? T('{shown} of {rows} rows', { shown, rows: g.rows }) : T('{rows} rows', { rows: g.rows }); };
       search.addEventListener('input', () => say(g.filter(search.value)));
@@ -411,7 +448,7 @@
   async function xlsx(params, ui) {
     const view = frame(ui, params, { width: 920 });
     try {
-      const zip = await unzip(await bytesOf(params));
+      const zip = await unzip(await bytesOf(params, view));
       const book = await zip.xml('xl/workbook.xml');
       if (!book) throw new Error(T('not an Excel workbook'));
       const parts = await zip.rels('xl/workbook.xml');
@@ -430,18 +467,26 @@
         [...tabs.children].forEach((t, i) => t.setAttribute('aria-selected', String(i === n)));
         const sheet = await zip.xml(sheets[n].part);
         const rows = [];
-        for (const c of all(sheet, 'c')) {
-          const [y, x] = place(attr(c, 'r')), type = attr(c, 't'), raw = kid(c, 'v')?.textContent ?? '';
-          let value = type === 's' ? strings[Number(raw)] ?? '' : type === 'inlineStr' ? all(c, 't').map(t => t.textContent).join('') : type === 'b' ? (raw === '1' ? 'TRUE' : 'FALSE') : raw;
-          if (!type && raw !== '' && !isNaN(Number(raw))) {
-            const n2 = Number(raw);
-            // A date is days since the end of 1899; a time, a part of a day.
-            if (isDate[Number(attr(c, 's') ?? 0)]) { const d = new Date(Math.round((n2 - 25569) * 86400000)); value = n2 < 1 ? d.toISOString().slice(11, 19) : d.toISOString().slice(0, n2 % 1 ? 16 : 10).replace('T', ' '); }
-            else value = n2;
+        let y = -1;
+        for (const rowEl of all(sheet, 'row')) {
+          y = attr(rowEl, 'r') ? Number(attr(rowEl, 'r')) - 1 : y + 1;
+          let x = -1;
+          for (const c of kids(rowEl, 'c')) {
+            x = attr(c, 'r') ? place(attr(c, 'r'))[1] : x + 1;
+            const type = attr(c, 't'), raw = kid(c, 'v')?.textContent ?? '';
+            // (A cell with nothing in it is only formatting: sheets have those far past their last value.)
+            if ((raw === '' && type !== 'inlineStr') || x >= MOST_COLUMNS) continue;
+            let value = type === 's' ? strings[Number(raw)] ?? '' : type === 'inlineStr' ? all(c, 't').map(t => t.textContent).join('') : type === 'b' ? (raw === '1' ? 'TRUE' : 'FALSE') : raw;
+            if (!type && raw !== '' && !isNaN(Number(raw))) {
+              const n2 = Number(raw);
+              // A date is days since the end of 1899; a time, a part of a day.
+              if (isDate[Number(attr(c, 's') ?? 0)]) { const d = new Date(Math.round((n2 - 25569) * 86400000)); value = n2 < 1 ? d.toISOString().slice(11, 19) : d.toISOString().slice(0, n2 % 1 ? 16 : 10).replace('T', ' '); }
+              else value = n2;
+            }
+            (rows[y] ??= [])[x] = value;
           }
-          (rows[y] ??= [])[x] = value;
         }
-        for (let y = 0; y < rows.length; y++) rows[y] ??= [];
+        for (let r = 0; r < rows.length; r++) rows[r] ??= [];
         const spans = {};
         for (const m of all(sheet, 'mergeCell')) { const [a, b] = attr(m, 'ref').split(':').map(place); if (b) spans[`${a[0]}/${a[1]}`] = [b[0] - a[0] + 1, b[1] - a[1] + 1]; }
         body.replaceChildren(rows.length ? grid(rows, { spans }).table : h('div', { class: 'vw-note' }, T('This sheet is empty.')));
@@ -458,7 +503,7 @@
   async function pptx(params, ui) {
     const view = frame(ui, params, { width: 900, height: 640 });
     try {
-      const zip = await unzip(await bytesOf(params));
+      const zip = await unzip(await bytesOf(params, view));
       const deck = await zip.xml('ppt/presentation.xml');
       if (!deck) throw new Error(T('not a PowerPoint presentation'));
       const parts = await zip.rels('ppt/presentation.xml');
@@ -479,39 +524,91 @@
         };
         const inner = h('div', { style: `width:${W}px;height:${H}px` });
         let flow = 40;      // for what says nowhere where it stands: one under the other
-        for (const el of all(slide, 'spTree')[0]?.children ?? []) {
-          if (el.localName === 'pic') {
-            const at = box(kid(el, 'spPr')), src = await zip.picture(links[attr(all(el, 'blip')[0], 'embed')]?.target ?? '');
-            if (at && src) inner.append(h('img', { src, alt: '', style: `position:absolute;left:${at.x}px;top:${at.y}px;width:${at.w}px;height:${at.h}px` }));
-          } else if (el.localName === 'sp' && kid(el, 'txBody')) {
-            const kind = attr(all(el, 'ph')[0], 'type'), title = kind === 'title' || kind === 'ctrTitle';
-            const at = box(kid(el, 'spPr')) ?? fromLayout(el) ?? { x: 48, y: flow, w: W - 96, h: null };
-            const shape = h('div', { class: 'vw-shape', style: `left:${at.x}px;top:${at.y}px;width:${at.w}px;${at.h ? `height:${at.h}px;` : ''}font-size:${title ? 40 : 22}px;${title ? 'font-weight:600;justify-content:center;' : ''}` });
-            for (const p of kids(kid(el, 'txBody'), 'p')) {
-              const line = h('p'), depth = Number(attr(kid(p, 'pPr'), 'lvl') ?? 0), align = attr(kid(p, 'pPr'), 'algn');
-              if (align === 'ctr' || kind === 'ctrTitle' || kind === 'subTitle') line.style.textAlign = 'center'; else if (align === 'r') line.style.textAlign = 'right';
-              if (depth) line.style.paddingLeft = depth * 28 + 'px';
-              for (const r of p.children) {
-                if (r.localName === 'br') { line.append(h('br')); continue; }
-                if (r.localName !== 'r' && r.localName !== 'fld') continue;
-                const pr = kid(r, 'rPr'), span = h('span', {}, kid(r, 't')?.textContent ?? '');
-                const sz = attr(pr, 'sz'), color = attr(all(pr, 'srgbClr')[0], 'val');
-                if (sz) span.style.fontSize = Number(sz) / 100 * (96 / 72) + 'px';
-                if (attr(pr, 'b') === '1') span.style.fontWeight = '700';
-                if (attr(pr, 'i') === '1') span.style.fontStyle = 'italic';
-                if (attr(pr, 'u') && attr(pr, 'u') !== 'none') span.style.textDecoration = 'underline';
-                if (/^[0-9a-f]{6}$/i.test(color ?? '')) span.style.color = '#' + color;
-                line.append(span);
-              }
-              shape.append(line);
+        /** The words of a text body, a paragraph each. `scale`: PowerPoint shrank the text by this to fit its box. */
+        const words = (body, into, scale, centred) => {
+          for (const p of kids(body, 'p')) {
+            const line = h('p'), depth = Number(attr(kid(p, 'pPr'), 'lvl') ?? 0), align = attr(kid(p, 'pPr'), 'algn');
+            if (align === 'ctr' || (!align && centred)) line.style.textAlign = 'center'; else if (align === 'r') line.style.textAlign = 'right';
+            if (depth) line.style.paddingLeft = depth * 28 + 'px';
+            for (const r of p.children) {
+              if (r.localName === 'br') { line.append(h('br')); continue; }
+              if (r.localName !== 'r' && r.localName !== 'fld') continue;
+              const pr = kid(r, 'rPr'), span = h('span', {}, kid(r, 't')?.textContent ?? '');
+              const sz = attr(pr, 'sz'), color = attr(all(kid(pr, 'solidFill'), 'srgbClr')[0], 'val');
+              if (sz) span.style.fontSize = Number(sz) / 100 * (96 / 72) * scale + 'px';
+              if (attr(pr, 'b') === '1') span.style.fontWeight = '700';
+              if (attr(pr, 'i') === '1') span.style.fontStyle = 'italic';
+              if (attr(pr, 'u') && attr(pr, 'u') !== 'none') span.style.textDecoration = 'underline';
+              if (/^[0-9a-f]{6}$/i.test(color ?? '')) span.style.color = '#' + color;
+              line.append(span);
             }
-            if (shape.textContent.trim()) { inner.append(shape); if (!at.h) flow += 60 + 30 * shape.children.length; }
+            into.append(line);
           }
-        }
-        list.append(h('div', { class: 'vw-slide', 'data-w': W, 'data-h': H }, inner));
+        };
+        /**
+         * Put one thing of the slide on it. `at` turns where it says it is into where that is
+         * on the slide: what's in a group says so in the group's own measure.
+         */
+        const put = async (el, at) => {
+          if (el.localName === 'grpSp') {
+            // A group: its place and size on the slide, and the measure its children use inside it.
+            const x = kid(kid(el, 'grpSpPr'), 'xfrm'), n = name => kid(x, name);
+            const [off, ext, chOff, chExt] = [n('off'), n('ext'), n('chOff'), n('chExt')];
+            const inside = !off || !chExt || !Number(attr(chExt, 'cx')) || !Number(attr(chExt, 'cy')) ? at : b => {
+              const kx = attr(ext, 'cx') / attr(chExt, 'cx'), ky = attr(ext, 'cy') / attr(chExt, 'cy');
+              return at({ x: attr(off, 'x') / EMU + (b.x - attr(chOff, 'x') / EMU) * kx, y: attr(off, 'y') / EMU + (b.y - attr(chOff, 'y') / EMU) * ky, w: b.w * kx, h: b.h * ky });
+            };
+            for (const child of el.children) await put(child, inside);
+          } else if (el.localName === 'pic') {
+            const b = box(kid(el, 'spPr')), src = await zip.picture(links[attr(all(el, 'blip')[0], 'embed')]?.target ?? '');
+            if (b && src) { const p = at(b); inner.append(h('img', { src, alt: '', style: `position:absolute;left:${p.x}px;top:${p.y}px;width:${p.w}px;height:${p.h}px` })); }
+          } else if (el.localName === 'graphicFrame' && all(el, 'tbl')[0]) {
+            // A table: its rows and cells, where its frame is.
+            const b = box(el) ?? { x: 48, y: flow, w: W - 96, h: null }, p = at(b);
+            const table = h('table', { class: 'vw-slide-table', style: `left:${p.x}px;top:${p.y}px;width:${p.w}px` });
+            for (const tr of all(el, 'tr')) {
+              const row = h('tr');
+              for (const tc of kids(tr, 'tc')) {
+                if (attr(tc, 'hMerge') === '1' || attr(tc, 'vMerge') === '1') continue;
+                const fill = attr(all(kid(kid(tc, 'tcPr'), 'solidFill'), 'srgbClr')[0], 'val');
+                const cell = h('td', { colspan: attr(tc, 'gridSpan'), rowspan: attr(tc, 'rowSpan'), style: /^[0-9a-f]{6}$/i.test(fill ?? '') ? `background:#${fill}` : null });
+                words(kid(tc, 'txBody'), cell, 1, false);
+                row.append(cell);
+              }
+              table.append(row);
+            }
+            inner.append(table);
+          } else if (el.localName === 'sp' || el.localName === 'cxnSp') {
+            const pr = kid(el, 'spPr'), body = kid(el, 'txBody');
+            const kind = attr(all(el, 'ph')[0], 'type'), title = kind === 'title' || kind === 'ctrTitle';
+            const fill = attr(all(kid(pr, 'solidFill'), 'srgbClr')[0], 'val'), line = attr(all(kid(pr, 'ln'), 'srgbClr')[0], 'val');
+            const b = box(pr) ?? fromLayout(el);
+            if (!body?.textContent.trim() && !(b && (fill || line))) return;       // nothing of it shows
+            const p = at(b ?? { x: 48, y: flow, w: W - 96, h: null });
+            // Where the text stands in its box, top to bottom; and how far PowerPoint shrank it to fit.
+            const bodyPr = kid(body, 'bodyPr'), anchor = attr(bodyPr, 'anchor') ?? (title ? 'ctr' : 't');
+            const scale = Number(attr(kid(bodyPr, 'normAutofit'), 'fontScale') ?? 100000) / 100000;
+            const shape = h('div', { class: 'vw-shape', style: `left:${p.x}px;top:${p.y}px;width:${p.w}px;${p.h ? `min-height:${p.h}px;` : ''}font-size:${(title ? 40 : 22) * scale}px;`
+              + `${title ? 'font-weight:600;' : ''}justify-content:${anchor === 'ctr' ? 'center' : anchor === 'b' ? 'flex-end' : 'flex-start'};`
+              + (/^[0-9a-f]{6}$/i.test(fill ?? '') ? `background:#${fill};` : '') + (/^[0-9a-f]{6}$/i.test(line ?? '') ? `border:1px solid #${line};` : '') + (attr(kid(pr, 'prstGeom'), 'prst') === 'ellipse' ? 'border-radius:50%;' : '') });
+            if (body) words(body, shape, scale, kind === 'ctrTitle' || kind === 'subTitle');
+            inner.append(shape);
+            if (!b) flow += 60 + 30 * shape.children.length;
+          }
+        };
+        for (const el of all(slide, 'spTree')[0]?.children ?? []) await put(el, b => b);
+        list.append(h('div', { class: 'vw-slide' }, inner));
       }
-      // Each slide as wide as the window lets it be, what's on it scaled with it.
-      const fit = () => { for (const s of list.children) { const w = Math.min(W, view.body.clientWidth - 32), k = w / W; s.style.width = w + 'px'; s.style.height = H * k + 'px'; s.firstChild.style.transform = `scale(${k})`; } };
+      // Each slide as wide as the window lets it be, what's on it scaled with it; and as tall
+      // as what's on it, where that runs past the slide's own foot (text that was too long for its box).
+      const fit = () => {
+        for (const s of list.children) {
+          const w = Math.min(W, view.body.clientWidth - 32), k = w / W, inner = s.firstChild;
+          const tall = Math.max(H, ...[...inner.children].map(c => c.offsetTop + c.offsetHeight));
+          s.style.width = w + 'px'; s.style.height = tall * k + 'px';
+          inner.style.transform = `scale(${k})`;
+        }
+      };
       view.body.replaceChildren(list.children.length ? list : h('div', { class: 'vw-note' }, T('This presentation has no slides.')));
       fit();
       new ResizeObserver(fit).observe(view.body);
@@ -669,7 +766,7 @@
   }
   async function md(params, ui) {
     const view = frame(ui, params, { width: 780, tools: [editButton(ui, params)] });
-    try { view.body.replaceChildren(h('div', { class: 'vw-md' }, ...markdown(new TextDecoder().decode(await bytesOf(params)), params))); }
+    try { view.body.replaceChildren(h('div', { class: 'vw-md' }, ...markdown(new TextDecoder().decode(await bytesOf(params, view)), params))); }
     catch (e) { view.fail(e); }
   }
 
@@ -730,7 +827,7 @@
     const all = h('button', { class: 'btn btn-icon btn-sm', title: T('Open everything'), 'aria-label': T('Open everything') }, h('i', { class: 'bx bx-expand-vertical' }));
     const view = frame(ui, params, { width: 720, tools: [says, all, pick, editButton(ui, params)] });
     try {
-      const source = new TextDecoder().decode(await bytesOf(params)).replace(/^\uFEFF/, '');
+      const source = new TextDecoder().decode(await bytesOf(params, view)).replace(/^\uFEFF/, '');
       let value, wrong = null;
       try { value = JSON.parse(source); } catch (e) { wrong = e.message; }
       const original = h('pre', { class: 'vw-json-original' }, source);
@@ -762,7 +859,7 @@
     const scripts = h('button', { class: 'btn btn-sm', title: T('The page\'s own scripts are off: turn them on') }, h('i', { class: 'bx bx-code-block' }), ' ', T('Run scripts'));
     const view = frame(ui, params, { width: 920, height: 660, tools: [scripts, editButton(ui, params)] });
     try {
-      const source = new TextDecoder().decode(await bytesOf(params));
+      const source = new TextDecoder().decode(await bytesOf(params, view));
       const show = (withScripts) => {
         const page = h('iframe', { class: 'vw-frame', sandbox: withScripts ? 'allow-scripts allow-forms allow-popups' : '', referrerpolicy: 'no-referrer', title: params.fileName });
         page.srcdoc = source;
@@ -781,7 +878,7 @@
     const count = h('span', { style: 'color:var(--muted)' });
     const view = frame(ui, params, { width: 640, height: 520, tools: [count] });
     try {
-      const files = [...(await unzip(await bytesOf(params))).files.values()].filter(f => !f.name.endsWith('/'));
+      const files = [...(await unzip(await bytesOf(params, view))).files.values()].filter(f => !f.name.endsWith('/'));
       const kb = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
       count.textContent = T('{n} files', { n: files.length });
       view.body.replaceChildren(grid([[T('Name'), T('Size')], ...files.map(f => [f.name, kb(f.size)])], { header: true }).table);

@@ -22,7 +22,7 @@
  * Each window's titlebar badge says which of these it is: local to the tab,
  * synced, synced with shared plugin state (CRDT), or synced but offline.
  */
-import { createWindow } from '../widget.js';
+import { createWindow, isHeld } from '../widget.js';
 import { i18n, tr } from '../i18n.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as ContextMenu from './contextmenu.js';
@@ -430,7 +430,9 @@ export function openWindow(pluginName, opts = {}) {
     }
     // Moves end with dragend; CSS resizes only with a mouseup. Both write the
     // geometry, which is a no-op unless it changed (a plain click changes nothing).
-    const writeGeometry = () => writeWindowField(id, 'geometry', readGeometry(handle.root));
+    // (Not a window that's someone else's to place: see `isHeld`.)
+    const writeGeometry = () => { if (!isHeld(handle.root))
+        writeWindowField(id, 'geometry', readGeometry(handle.root)); };
     handle.root.addEventListener('noodleos:windowdragend', writeGeometry);
     handle.root.addEventListener('mouseup', writeGeometry, true);
     handle.root.addEventListener('noodleos:windowshown', () => { mw.shown = true; writeOpened(id); }, { once: true });
@@ -564,6 +566,8 @@ export function toggleMinimizeAllWindows() {
     const active = [...windows.values()].filter(mw => mw.workspaceId === activeWorkspaceId);
     const allMinimized = active.length > 0 && active.every(mw => mw.minimized);
     for (const mw of active) {
+        if (isHeld(mw.handle.root))
+            continue; // someone else's to place
         if (allMinimized)
             restoreWindow(mw.handle.id);
         else
@@ -1042,7 +1046,8 @@ function createChip(mw, id) {
     closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
     closeBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        mw.handle.close();
+        if (!isHeld(mw.handle.root))
+            mw.handle.close();
     });
     chip.appendChild(icon);
     chip.appendChild(label);
@@ -1050,6 +1055,12 @@ function createChip(mw, id) {
     chip.addEventListener('click', (e) => {
         if (e.target.closest('.noodleos-taskbar-chip-close'))
             return;
+        // Someone else's to place: it's brought to the front here, and that's all.
+        if (isHeld(mw.handle.root)) {
+            if (!mw.minimized)
+                mw.handle.restore();
+            return;
+        }
         if (mw.minimized) {
             restoreWindow(id);
         }

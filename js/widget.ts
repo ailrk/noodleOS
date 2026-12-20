@@ -222,6 +222,16 @@ export interface WindowBadge {
   tone?: 'normal' | 'warning' | 'live';
 }
 
+/**
+ * A window that's someone else's to place (seats.ts: others are seated at it,
+ * and this person isn't) has this class: it isn't moved, resized, minimised
+ * or closed from here. Where it stands is everyone's, so it's its holders'.
+ */
+export const HELD = 'is-held';
+
+/** Is this window someone else's to place? */
+export function isHeld(root: HTMLElement): boolean { return root.classList.contains(HELD); }
+
 export interface WindowHandle {
   readonly id: string;
   readonly root: HTMLElement;
@@ -277,7 +287,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
   minBtn.className = 'noodleos-window-btn';
   minBtn.setAttribute('aria-label', tr('Minimize'));
   minBtn.innerHTML = `<i class="bx bx-minus"></i>`;
-  minBtn.addEventListener('click', () => handle.minimize());
+  minBtn.addEventListener('click', () => { if (!isHeld(win)) handle.minimize(); });
 
   type SavedGeom = { left: string; top: string; width: string; height: string };
   let saved: SavedGeom | null = null;
@@ -306,7 +316,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
   closeBtn.className = 'noodleos-window-btn';
   closeBtn.setAttribute('aria-label', tr('Close'));
   closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
-  closeBtn.addEventListener('click', () => handle.close());
+  closeBtn.addEventListener('click', () => { if (!isHeld(win)) handle.close(); });
 
   controls.appendChild(minBtn);
   controls.appendChild(maxBtn);
@@ -332,7 +342,7 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
 
   titlebar.addEventListener('mousedown', (e: MouseEvent) => {
     if ((e.target as Element).closest('button')) return;
-    if (win.classList.contains('noodleos-window-maximized')) return;
+    if (win.classList.contains('noodleos-window-maximized') || isHeld(win)) return;
     e.preventDefault();
 
     const ox = e.clientX - win.offsetLeft;

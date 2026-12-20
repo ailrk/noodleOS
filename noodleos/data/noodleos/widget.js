@@ -202,6 +202,14 @@ function placeBehindFront(el) {
     if (_front?.isConnected && _front !== el)
         stackOnTop(_front);
 }
+/**
+ * A window that's someone else's to place (seats.ts: others are seated at it,
+ * and this person isn't) has this class: it isn't moved, resized, minimised
+ * or closed from here. Where it stands is everyone's, so it's its holders'.
+ */
+export const HELD = 'is-held';
+/** Is this window someone else's to place? */
+export function isHeld(root) { return root.classList.contains(HELD); }
 export function createWindow(opts = {}) {
     const id = opts.id ?? uid();
     const win = document.createElement('div');
@@ -221,7 +229,8 @@ export function createWindow(opts = {}) {
     minBtn.className = 'noodleos-window-btn';
     minBtn.setAttribute('aria-label', tr('Minimize'));
     minBtn.innerHTML = `<i class="bx bx-minus"></i>`;
-    minBtn.addEventListener('click', () => handle.minimize());
+    minBtn.addEventListener('click', () => { if (!isHeld(win))
+        handle.minimize(); });
     let saved = null;
     const maxBtn = document.createElement('button');
     maxBtn.className = 'noodleos-window-btn';
@@ -249,7 +258,8 @@ export function createWindow(opts = {}) {
     closeBtn.className = 'noodleos-window-btn';
     closeBtn.setAttribute('aria-label', tr('Close'));
     closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
-    closeBtn.addEventListener('click', () => handle.close());
+    closeBtn.addEventListener('click', () => { if (!isHeld(win))
+        handle.close(); });
     controls.appendChild(minBtn);
     controls.appendChild(maxBtn);
     controls.appendChild(closeBtn);
@@ -270,7 +280,7 @@ export function createWindow(opts = {}) {
     titlebar.addEventListener('mousedown', (e) => {
         if (e.target.closest('button'))
             return;
-        if (win.classList.contains('noodleos-window-maximized'))
+        if (win.classList.contains('noodleos-window-maximized') || isHeld(win))
             return;
         e.preventDefault();
         const ox = e.clientX - win.offsetLeft;

@@ -877,6 +877,10 @@ body.has-taskbar #index {
 .noodleos-seat.is-mine { box-shadow: 0 0 0 2px var(--primary); }
 .noodleos-seat.is-away { opacity: 0.45; filter: saturate(0.4); }
 .noodleos-seat-watching { display: inline-flex; margin: 0 2px; font-size: 0.9rem; color: var(--muted); }
+/* Someone else's to place (widget.ts: HELD): no moving it, no resizing, no closing */
+.noodleos-window.is-held { resize: none; }
+.noodleos-window.is-held > .noodleos-window-titlebar { cursor: default; }
+.noodleos-window.is-held .noodleos-window-btn:is([aria-label]):not(:nth-child(2)) { opacity: 0.3; cursor: default; }
 /* Concealed: the cover is what's seen */
 .noodleos-window-body.is-concealed { display: none; }
 .noodleos-window-cover {
