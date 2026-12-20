@@ -10,12 +10,14 @@ import NoodleOS.FileIndex (Entry(..))
 import NoodleOS.FileIndex qualified as FileIndex
 import NoodleOS.Location (Location)
 import NoodleOS.Location qualified as Location
+import Data.List (sort)
 import Data.Maybe (fromJust)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Target.Types qualified as Target
-import System.Directory (createDirectoryIfMissing, getTemporaryDirectory, removePathForcibly)
+import System.Directory (createDirectoryIfMissing, createDirectoryLink, getTemporaryDirectory, removePathForcibly)
+import NoodleOS.Storage.File qualified as File
 import Control.Concurrent.MVar (withMVar)
 import System.Timeout (timeout)
 import Codec.Picture (DynamicImage(..), Image(..), PixelRGB8(..), PixelRGBA8(..), PixelYCbCr8, decodeImage, dynamicMap, encodePng, generateImage)
@@ -95,7 +97,30 @@ spec = describe "the index of file names" do
     eventually ["made-outside.txt"]
     removePathForcibly (dir <> "made-outside.txt")
     eventually []
+    -- A folder made later is watched as well: what's put in it afterwards is known.
+    createDirectoryIfMissing True (dir <> "later/deeper")
+    threadDelay 1500000
+    writeFile (dir <> "later/deeper/made-outside-too.txt") "x"
+    eventually ["made-outside-too.txt"]
     readTVarIO env.followers >>= traverse_ cancel
+
+  it "watches a tree a folder at a time: never through a link, and no more folders than it's allowed" do
+    let dir = root <> "watched/"
+    removePathForcibly dir
+    for_ ["a/b/c", "a/d", "e"] \d -> createDirectoryIfMissing True (dir <> d)
+    writeFile (dir <> "a/file.txt") "x"
+    -- Links that would go round, and out of the tree.
+    createDirectoryLink dir (dir <> "a/b/round")
+    createDirectoryLink "/" (dir <> "e/out")
+    let folders most = do
+          seen <- newIORef []
+          whole <- File.eachFolder most dir (\d -> modifyIORef' seen (d :))
+          found <- readIORef seen
+          pure (whole, sort (map (drop (length dir)) found))
+    folders 100 `shouldReturn` (True, ["", "a", "a/b", "a/b/c", "a/d", "e"])
+    (whole, some) <- folders 3
+    (whole, length some) `shouldBe` (False, 3)
+    removePathForcibly dir
 
 
 -- | NoodleOS.Location: a place in a target, which can't be outside it.

@@ -44,11 +44,11 @@ import System.FilePath ((</>), makeRelative, takeDirectory, takeFileName, dropTr
 import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
-import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
+import UnliftIO (withFile, IOMode (..), hClose, tryAny, withTempFile)
 import UnliftIO.Async (pooledForConcurrentlyN)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
-import Control.Monad (forever)
+import Control.Monad (filterM, forever)
 
 
 -- | Whether a path, with every symlink resolved, is inside the root. This is
@@ -440,22 +440,59 @@ ls path = do
 
 
 -- | Tell of every change under a folder, however it's made, for as long as
--- this runs (the system watches the folder and all under it). What was kept
--- of a changed path is forgotten first: the listing that follows is the
--- folder as it is.
+-- this runs. What was kept of a changed path is forgotten first: the listing
+-- that follows is the folder as it is.
+--
+-- The system watches a folder at a time, so each folder under `root` is
+-- watched by itself, and one that appears, as it does. That's a watch a
+-- folder, out of what the system lets one user have, and kept in its memory:
+-- a tree of more than `watchAtMost` folders (someone's whole home) isn't
+-- watched. This then throws, and whoever follows the target walks it now and
+-- then instead (NoodleOS.Storage.Follow).
 watch :: MonadStorage m => FilePath -> (Change -> m ()) -> m ()
 watch root tell = withRunInIO \run -> FSNotify.withManager \manager -> do
-  _ <- FSNotify.watchTree manager root (const True) \event -> run do
-    let path = FSNotify.eventPath event
-        dir  = takeDirectory path
-    cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)))
-    for_ [dir, path] \p -> cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 p)))
-    tell (Dirty (AbsPath dir))
-    -- A folder that appears may come with things in it (moved in whole).
-    case event of
-      FSNotify.Added _ _ FSNotify.IsDirectory -> tell (Below (AbsPath path))
-      _                                       -> pure ()
+  let watchFolder dir = void (tryAny (FSNotify.watchDir manager dir (const True) heed))
+      heed event = run do
+        let path = FSNotify.eventPath event
+            dir  = takeDirectory path
+        cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)))
+        for_ [dir, path] \p -> cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 p)))
+        tell (Dirty (AbsPath dir))
+        -- A folder that appears may come with things in it (moved in whole):
+        -- they're watched too, and all of it is looked at.
+        case event of
+          FSNotify.Added _ _ FSNotify.IsDirectory -> do
+            _ <- liftIO (eachFolder watchAtMost path watchFolder)
+            tell (Below (AbsPath path))
+          _ -> pure ()
+  whole <- eachFolder watchAtMost root watchFolder
+  unless whole do
+    let why = "more than " <> show watchAtMost <> " folders under " <> root <> ": too many to watch"
+    run (logAttention_ (txt_pack ("[fw7n2k] " <> why <> ". It's looked through every half hour instead, and whenever someone opens a folder of it.")))
+    throwIO (NoodleOSError TargetError why)
   forever (threadDelay maxBound)
+
+
+-- | The most folders of one target that are watched.
+watchAtMost :: Int
+watchAtMost = 16384
+
+
+-- | Every folder at and under `root`, handed to `each` as it's found, `most`
+-- of them at most. False: there are more than that. Links aren't followed
+-- (they'd go round, or out of the tree), and a folder that can't be read is
+-- passed over. Nothing is kept of the tree but the way back up.
+eachFolder :: Int -> FilePath -> (FilePath -> IO ()) -> IO Bool
+eachFolder most root each = go most [root]
+  where
+    go _ [] = pure True
+    go 0 _  = pure False
+    go left (dir : rest) = do
+      each dir
+      names <- either (const []) id <$> tryAny (listDirectory dir)
+      below <- filterM isFolder (map (dir </>) names)
+      go (left - 1) (below <> rest)
+    isFolder p = either (const False) id <$> tryAny ((&&) <$> (not <$> pathIsSymbolicLink p) <*> doesDirectoryExist p)
 
 
 -- | Callers check the path against the root (see NoodleOS.Session).

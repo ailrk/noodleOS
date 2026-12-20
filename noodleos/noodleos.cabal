@@ -444,7 +444,10 @@ executable noodleos
   main-is:                Main.hs
   hs-source-dirs:         app
   -- Runtime options may be given (+RTS ... -RTS, or GHCRTS): a memory cap (-M), say.
-  ghc-options:            -rtsopts
+  -- Memory the runtime lets go of goes back to the system at once (not when
+  -- the system gets round to taking it), so what the process is seen to use
+  -- is what it uses.
+  ghc-options:            -rtsopts "-with-rtsopts=--disable-delayed-os-memory-return"
   build-depends:          noodleos,
                           noodleos:noodleos-prelude
 
