@@ -50,7 +50,7 @@ instance FromHttpApiData SortFileBy where
 byFileNamewithDirFirst :: FileInfo -> (Down FileType, String)
 byFileNamewithDirFirst file =
   ( Down file.content              -- Regular < Dir, so Down Dir < Down Regular → Dir sorts first
-  , coerce takeFileName file.path
+  , takeFileName file.path.unAbsPath
   )
 
 

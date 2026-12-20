@@ -1,10 +1,11 @@
+{-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE ExistentialQuantification #-}
 {-# LANGUAGE RankNTypes #-}
-module Cache.Key (SomeCacheKey(..), CacheKey(..), mkCacheKey) where
+module Cache.Key (SomeCacheKey(..), CacheKey(..), mkCacheKey, keyOf) where
 
-import Data.ByteString (ByteString)
-import Data.ByteString qualified as BS
+import Data.ByteString.Short (ShortByteString)
+import Data.ByteString.Short qualified as Short
 import Data.ByteString.Builder (Builder)
 import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy (toStrict)
@@ -22,7 +23,7 @@ instance Ord      SomeCacheKey where compare = compare `on` toRep
 instance Hashable SomeCacheKey where hashWithSalt salt = hashWithSalt salt . toRep
 
 
-newtype SomeCacheKeyRep = SomeCacheKeyRep ByteString
+newtype SomeCacheKeyRep = SomeCacheKeyRep ShortByteString
   deriving (Show, Eq, Ord)
   deriving newtype (Hashable)
 
@@ -31,18 +32,27 @@ toRep :: SomeCacheKey -> SomeCacheKeyRep
 toRep (SomeCacheKey (CacheKey bs)) = SomeCacheKeyRep bs
 
 
-newtype CacheKey a = CacheKey ByteString
+-- | A key's bytes, short and free to be moved: keys are kept in number, and
+-- one that had to stay where it was made (as a `ByteString` does) would keep
+-- the block of memory around it from being given back.
+newtype CacheKey a = CacheKey ShortByteString
   deriving (Show, Eq, Ord, Generic)
   deriving newtype (Hashable)
 
 
--- | Copied out of the Builder's buffer: that's 4 KiB however short the key,
--- and a key kept would keep all of it.
+-- | A key of these parts, with ':' between them: for keys made in number
+-- (one a file listed), of bytes already at hand.
+keyOf :: [ShortByteString] -> CacheKey a
+keyOf = CacheKey . mconcat . intersperse ":"
+
+
+-- | A key of parts that are written out. (Copied out of the Builder's buffer,
+-- which is 4 KiB however short the key.)
 mkCacheKey :: [Builder] -> CacheKey a
 mkCacheKey =
   intersperse (Builder.charUtf8 ':')
   >>> mconcat
   >>> Builder.toLazyByteString
   >>> toStrict
-  >>> BS.copy
+  >>> Short.toShort
   >>> CacheKey

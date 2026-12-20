@@ -61,7 +61,7 @@ sharedPage link target files mCurrentPath = do
       span_ [ class_ "field shared-title" ] do
         i_ [ class_ "bx bxs-share-alt" ] mempty
         span_ [ class_ "shared-link-name" ] do
-          toHtml $ (txt_pack . takeFileName . coerce) link.file.path
+          toHtml $ (txt_pack . takeFileName) link.file.path.unAbsPath
       when link.readonly do
         span_ [ class_ "shared-readonly-badge" ] "read-only"
     parentPath (ClientPath cp) =
@@ -263,7 +263,7 @@ linkRow link =
   where
     SharedLinkHash hashText = link.hash
     rowId = "link-row-" <> hashText
-    displayName = takeFileName (coerce link.file.path)
+    displayName = takeFileName link.file.path.unAbsPath
     typeLabel = case link.linkType of
       SingleUse  -> tr "Single-use"
       Indefinite -> tr "Indefinite"
@@ -336,6 +336,6 @@ linkEditModal link =
             button_ [ class_ "btn btn-accent", type_ "submit" ] (say_ "Save")
   where
     SharedLinkHash hashText = link.hash
-    displayName = takeFileName (coerce link.file.path)
+    displayName = takeFileName link.file.path.unAbsPath
     isExpiry (Expiry _) = True
     isExpiry _          = False

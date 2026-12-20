@@ -77,7 +77,7 @@ createPasteTasks mode sessionId toDir to selections = do
   toStorage <- makeStorageForTarget sessionId to
   fmap (catMaybes . concat) . for selections $ \(from, files) ->
     for files \file -> do
-      let wanted = toDir <./> AbsPath (coerce takeFileName file.path)
+      let wanted = toDir <./> AbsPath (takeFileName file.path.unAbsPath)
       if mode == Moving && from == to && wanted == file.path
         then pure Nothing
         else do
@@ -92,7 +92,7 @@ createPasteTasks mode sessionId toDir to selections = do
           storage    <- makeStorage targetView
           children   <- storage.ls file.path
           subTasks   <- for children \child ->
-            tasksFor env from child (dst <./> AbsPath (coerce takeFileName child.path))
+            tasksFor env from child (dst <./> AbsPath (takeFileName child.path.unAbsPath))
           pure (Just (CreateDir to dst (catMaybes subTasks)))
       _ | canHoldLinks to -> pure (Just (PasteLink to file.path dst))
         | otherwise -> do
@@ -109,7 +109,7 @@ freePath storage path = do
   taken <- storage.doesExist path
   if not taken then pure path else go (1 :: Int)
   where
-    (base, ext) = splitExtension (coerce path)
+    (base, ext) = splitExtension path.unAbsPath
     go n = do
       let candidate = AbsPath (base <> " (" <> show n <> ")" <> ext)
       taken <- storage.doesExist candidate
@@ -191,7 +191,7 @@ paste sessionId _ _ mTargetId = withTask sessionId \Task { taskId, notifications
       -- What's pasted here is one entry in the history: done, or not.
       recorded selections act = do
         currentDir' <- readTVarIO sdata.currentDir
-        let fileNames = [ txt_pack (takeFileName (coerce f.path))
+        let fileNames = [ txt_pack (takeFileName f.path.unAbsPath)
                         | (_, files) <- selections, f <- files ]
             dstCP = ClientPath.toClientPath (targetRoot pasteTo) currentDir'
         withHistory sessionId (OpPaste (getTargetId pasteTo) dstCP fileNames) act
@@ -234,7 +234,7 @@ paste sessionId _ _ mTargetId = withTask sessionId \Task { taskId, notifications
         for_ selections \(from, files) -> do
           storage <- makeStorageForTarget sessionId from
           for_ files \file -> do
-            let dstPath = AbsPath (coerce currentDir' </> takeFileName (coerce file.path))
+            let dstPath = AbsPath (currentDir'.unAbsPath </> takeFileName file.path.unAbsPath)
             unless (from == pasteTo && dstPath == file.path) $
               storage.delete file.path
         pure result

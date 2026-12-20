@@ -143,7 +143,7 @@ entry file = do
   root                  <- asks (.root)
   selected              <- asks (.selected)
 
-  let fileName = txt_pack (coerce takeFileName file.path)
+  let fileName = txt_pack (takeFileName file.path.unAbsPath)
       mtimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.mtime
       atimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.atime
       sizeStr  = txt_pack (show (fromMaybe 0 file.size))

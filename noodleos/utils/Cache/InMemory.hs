@@ -53,6 +53,8 @@ data Entry = Entry
 
 data Cache = Cache
   { capacity   :: Int
+    -- | How many entries the queue holds. Kept here: asking the queue is counting them all.
+  , held       :: Int
   , tick       :: Priority
   , queue      :: HashPSQ SomeCacheKey Priority Entry
     -- | Each key some entry depends on, and the entries that do.
@@ -67,7 +69,7 @@ new capacity = InMemoryCache <$> newIORef (empty capacity)
 empty :: Int -> Cache
 empty capacity
   | capacity < 1 = error "cache capacity < 1"
-  | otherwise = Cache { capacity, tick = 0, queue = HashPSQ.empty, dependents = Map.empty }
+  | otherwise = Cache { capacity, held = 0, tick = 0, queue = HashPSQ.empty, dependents = Map.empty }
 
 
 -- | Insert a value, replacing what the key held. If the cache is then over
@@ -75,16 +77,17 @@ empty capacity
 insert :: forall a . Typeable a => UTCTime -> CacheKey a -> [SomeCacheKey] -> Maybe NominalDiffTime -> a -> Cache -> Cache
 insert now key deps mTTL value cache0 =
   trim cache
-    { tick       = cache.tick + 1
+    { held       = cache.held + 1
+    , tick       = cache.tick + 1
     , queue      = HashPSQ.insert k cache.tick Entry { val = toDyn value, expiryAt = (`addUTCTime` now) <$> mTTL, deps } cache.queue
     , dependents = foldr (Map.alter (Just . maybe (Set.singleton k) (Set.insert k))) cache.dependents deps
     }
   where
     k     = SomeCacheKey key
     cache = remove k cache0
-    trim c = case HashPSQ.minView c.queue of
-      Just (old, _, _, _) | HashPSQ.size c.queue > c.capacity -> trim (remove old c)
-      _ -> c
+    trim c
+      | c.held > c.capacity, Just (old, _, _) <- HashPSQ.findMin c.queue = trim (remove old c)
+      | otherwise = c
 
 
 -- | A cached value, if it's there and not expired (an expired one goes). A
@@ -121,7 +124,8 @@ remove :: SomeCacheKey -> Cache -> Cache
 remove k cache = case HashPSQ.lookup k cache.queue of
   Nothing     -> cache
   Just (_, e) -> cache
-    { queue      = HashPSQ.delete k cache.queue
+    { held       = cache.held - 1
+    , queue      = HashPSQ.delete k cache.queue
     , dependents = foldr (Map.update (\s -> let s' = Set.delete k s in if Set.null s' then Nothing else Just s')) cache.dependents e.deps
     }
 
@@ -133,7 +137,7 @@ keys cache = [ k | (k, _, _) <- HashPSQ.toList cache.queue ]
 
 -- | How many entries it holds.
 size :: Cache -> Int
-size cache = HashPSQ.size cache.queue
+size cache = cache.held
 
 
 expired :: UTCTime -> Entry -> Bool

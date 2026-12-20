@@ -57,7 +57,7 @@ isDir :: FileInfo -> Bool
 isDir f = f.content == Dir
 
 fileName :: FileInfo -> String
-fileName f = coerce takeFileName f.path
+fileName f = takeFileName f.path.unAbsPath
 
 allSortOrders :: [SortFileBy]
 allSortOrders = [ByNameUp, ByNameDown, ByModifiedUp, ByModifiedDown, BySizeUp, BySizeDown]

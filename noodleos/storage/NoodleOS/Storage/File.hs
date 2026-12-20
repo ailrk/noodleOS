@@ -1,3 +1,4 @@
+{-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE AllowAmbiguousTypes #-}
 {-# LANGUAGE ConstraintKinds #-}
 {-# LANGUAGE KindSignatures #-}
@@ -23,24 +24,22 @@ import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import UnliftIO.STM (checkSTM)
 import System.Posix.Files qualified as Posix
+import Control.DeepSeq (($!!))
 import System.FSNotify qualified as FSNotify
-import Cache.Key (CacheKey, SomeCacheKey (..))
+import Cache.Key (CacheKey, SomeCacheKey (..), keyOf)
 import Data.Zip qualified as Zip
 import Conduit (ConduitT, ResourceT, (.|), runResourceT)
 import Conduit qualified
 import Control.Service.Cache (MonadCache(..))
 import Control.Service.LockManager qualified as LockManager
 import Data.ByteString qualified as B
-import Data.ByteString.Builder (Builder)
-import Data.ByteString.Builder qualified as BB
-import Data.ClientPath (AbsPath(..), Root(..), withinRoot)
+import Data.ClientPath (AbsPath(..), Root(..), packed, withinRoot)
 import Data.ClientPath (validateAbsPath)
 import Data.Conduit.Binary qualified as Conduit
 import Data.File (File (..), FileInfo, FileType (..), FileWithContent, FileContent (..), IsLink (..))
 import Data.List (sort)
 import NoodleOS.Error (NoodleOSError(..), Error' (..))
 import NoodleOS.Storage (MonadStorage, invalidFileName)
-import NoodleOS.Storage.CacheKey (CacheKind, storageKey)
 import Log (logAttention, logAttention_)
 import Network.Mime (defaultMimeLookup)
 import Prelude hiding (read, writeFile)
@@ -48,7 +47,7 @@ import System.FilePath ((</>), makeRelative, takeDirectory, takeFileName, dropTr
 import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
-import UnliftIO (withFile, IOMode (..), hClose, tryAny, withTempFile)
+import UnliftIO (withFile, IOMode (..), evaluate, hClose, tryAny, withTempFile)
 import UnliftIO.Async (pooledForConcurrentlyN)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
@@ -90,21 +89,26 @@ validateFileName name = for_ (invalidFileName name) \why -> throwIO (NoodleOSErr
 
 
 
--- | Keyed by absolute path alone (see NoodleOS.Storage.CacheKey).
-createCacheKey :: forall s a . CacheKind s a => Builder -> CacheKey a
-createCacheKey = storageKey @s "fs" []
+-- | What's cached of a path: what it is, and (a folder) what it holds.
+-- Keyed by the path alone, its own bytes: it's the same file whichever
+-- target shows it.
+fileKey :: AbsPath -> CacheKey FileInfo
+fileKey path = keyOf ["st", "fs", "f", packed path]
+
+listingKey :: AbsPath -> CacheKey [FileInfo]
+listingKey path = keyOf ["st", "fs", "d", packed path]
 
 
 -- | A file's type: by its name, else by how it starts. `plain`: it's a
 -- plain file. Nothing else is opened: a pipe waits for someone to write to
 -- it, a device does what it does when read.
-getMimetype :: MonadIO m => AbsPath -> Bool -> m ByteString
+getMimetype :: MonadIO m => FilePath -> Bool -> m ByteString
 getMimetype path plain = do
-  let ext = defaultMimeLookup (txt_pack (coerce path))
+  let ext = defaultMimeLookup (txt_pack (takeFileName path))
   if ext /= "application/octet-stream" || not plain
     then pure ext
     else do
-      header <- liftIO $ tryIO $ withFile (coerce path) ReadMode (`B.hGet` 512)
+      header <- liftIO $ tryIO $ withFile path ReadMode (`B.hGet` 512)
       pure $ case header of
         Left  _  -> ext
         Right bs -> sniffMimetype bs `orElse` ext
@@ -156,42 +160,46 @@ sniffMimetype bs
 
 
 get :: MonadStorage m => AbsPath -> m FileInfo
-get path = do
-  mCached <- cacheLookup cacheKey
-  case mCached of
-    Just cached -> do
-      pure cached
-    Nothing -> do
-      -- Asked of the system once, and once more for what a link leads to.
-      itself <- liftIO (tryIO (Posix.getSymbolicLinkStatus (coerce path)))
-      led    <- case itself of
-        Right st | Posix.isSymbolicLink st -> liftIO (tryIO (Posix.getFileStatus (coerce path)))
-        other                              -> pure other
-      file <- case (itself, led) of
-        (Right link, Right st) -> do
-          mimetype <- getMimetype path (Posix.isRegularFile st)
-          pure File
-            { path     = path
-            , size     = Just (fromIntegral (Posix.fileSize st))
-            , mtime    = Just (time_posixToUTC (Posix.modificationTimeHiRes st))
-            , atime    = Just (time_posixToUTC (Posix.accessTimeHiRes st))
-            , mimetype = mimetype
-            , isLink   = if Posix.isSymbolicLink link then Link else NotLink
-            , content  = if Posix.isDirectory st then Dir else Regular
-            }
-        -- A link that leads nowhere.
-        (Right _, Left _) -> pure File
-          { path = path, size = Nothing, mtime = Nothing, atime = Nothing
-          , mimetype = "inode/symlink", isLink = BrokenLink, content = Regular }
-        (Left _, _) -> do
-          logAttention_ (txt_pack ("[97zcsm] get: invalid path" ++ show path))
-          throwIO (NoodleOSError InvalidPath "get: invalid path")
-      cacheInsert cacheKey cacheDeps cacheTTL file
-      pure file
+get path = stat (listingKey (AbsPath (takeDirectory path.unAbsPath))) path
+
+
+-- | `get`, for one who has the key of the listing of the folder the path is
+-- in (whoever lists a folder of many files makes that key once).
+stat :: MonadStorage m => CacheKey [FileInfo] -> AbsPath -> m FileInfo
+stat folder path = cacheLookup key >>= \case
+  Just cached -> pure cached
+  Nothing -> do
+    let name = path.unAbsPath      -- (read off once: a path is kept packed)
+    -- Asked of the system once, and once more for what a link leads to.
+    itself <- liftIO (tryIO (Posix.getSymbolicLinkStatus name))
+    led    <- case itself of
+      Right st | Posix.isSymbolicLink st -> liftIO (tryIO (Posix.getFileStatus name))
+      other                              -> pure other
+    file <- case (itself, led) of
+      (Right link, Right st) -> do
+        mimetype <- getMimetype name (Posix.isRegularFile st)
+        -- (Worked out now, all the way: left for later, each would hold on to all the system said of the file.)
+        pure File
+          { path     = path
+          , size     = Just $!! fromIntegral (Posix.fileSize st)
+          , mtime    = Just $!! time_posixToUTC (Posix.modificationTimeHiRes st)
+          , atime    = Just $!! time_posixToUTC (Posix.accessTimeHiRes st)
+          , mimetype = mimetype
+          , isLink   = if Posix.isSymbolicLink link then Link else NotLink
+          , content  = if Posix.isDirectory st then Dir else Regular
+          }
+      -- A link that leads nowhere.
+      (Right _, Left _) -> pure File
+        { path = path, size = Nothing, mtime = Nothing, atime = Nothing
+        , mimetype = "inode/symlink", isLink = BrokenLink, content = Regular }
+      (Left _, _) -> do
+        logAttention_ (txt_pack ("[97zcsm] get: invalid path" ++ show path))
+        throwIO (NoodleOSError InvalidPath "get: invalid path")
+    -- It's of its folder: forgotten when the folder's listing is.
+    cacheInsert key [SomeCacheKey folder] (Just (time_fromSeconds 10)) file
+    pure file
   where
-    cacheKey  = createCacheKey @"file" @FileInfo (coerce BB.string8 path)
-    cacheDeps = [ SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory path))) ]
-    cacheTTL  = Just (time_fromSeconds 10)
+    key = fileKey path
 
 
 isDirectory :: MonadStorage m => AbsPath -> m Bool
@@ -201,16 +209,16 @@ isDirectory filePath = do
     Just (File { content = Dir }) -> pure True
     Just _                        -> pure False
     Nothing -> do
-      pathExists <- doesPathExist (coerce filePath)
-      dirExists  <- doesDirectoryExist (coerce filePath)
+      pathExists <- doesPathExist filePath.unAbsPath
+      dirExists  <- doesDirectoryExist filePath.unAbsPath
       result     <- if not pathExists then pure False else pure dirExists
       pure result
   where
-    cacheKey = createCacheKey @"file" @FileInfo (coerce BB.string8 filePath)
+    cacheKey = fileKey filePath
 
 
 doesExist :: MonadStorage m => AbsPath -> m Bool
-doesExist filePath = liftIO $ doesPathExist (coerce filePath)
+doesExist filePath = liftIO $ doesPathExist filePath.unAbsPath
 
 
 
@@ -221,13 +229,13 @@ readStream File{ path = AbsPath path } mOffset mCount = pure $ Conduit.sourceFil
 
 newFolder :: MonadStorage m => AbsPath -> m FileInfo
 newFolder path = do
-  let dir = coerce takeDirectory path
-  exists <- doesFileExist (coerce path)
+  let dir = takeDirectory path.unAbsPath
+  exists <- doesFileExist path.unAbsPath
   when exists do
     logAttention "[vd9fdz] path doesn't exists:" path
     throwIO (NoodleOSError FileExists "Folder already exists")
 
-  createDirectoryIfMissing True (coerce path)
+  createDirectoryIfMissing True path.unAbsPath
 
   forgetListing dir
 
@@ -238,12 +246,12 @@ newFolder path = do
 
 new :: MonadStorage m => AbsPath -> m FileInfo
 new path = do
-  let dir = coerce takeDirectory path
-  exists   <- doesFileExist (coerce path)
+  let dir = takeDirectory path.unAbsPath
+  exists   <- doesFileExist path.unAbsPath
   when exists do
     logAttention "[9sc453] path doesn't exists:" path
     throwIO (NoodleOSError FileExists "File already exists")
-  withFile (coerce path) ReadWriteMode (\_ -> pure ())
+  withFile path.unAbsPath ReadWriteMode (\_ -> pure ())
 
   forgetListing dir
 
@@ -273,7 +281,7 @@ write File{ content, path = path } = do
     go performWrite = do
       LockManager.withLock (LockManager.mkLockKey path) do
         isLink <- isSymlink path
-        real   <- if isLink then canonicalizePath (coerce path) else pure (coerce path)
+        real   <- if isLink then canonicalizePath path.unAbsPath else pure path.unAbsPath
         fileExists <- doesFileExist real
         unless fileExists do
           liftIO (B.writeFile real "")
@@ -283,7 +291,7 @@ write File{ content, path = path } = do
           _ <- performWrite tempFile h
           copyPermissions real tempFile
           renameFile tempFile real
-        for_ [coerce path, real] forget
+        for_ [path.unAbsPath, real] forget
 
 
 mv :: MonadStorage m => [(AbsPath, AbsPath)] -> m ()
@@ -297,20 +305,20 @@ mv cpPairs = do
     LockManager.withLocks locks do
       -- A rename moves files, folders and symlinks as they are. Only across
       -- filesystems (where rename can't work) do we copy and delete.
-      moved <- tryIO (renamePath (coerce src) (coerce dst))
+      moved <- tryIO (renamePath src.unAbsPath dst.unAbsPath)
       case moved of
         Right () -> pure ()
         Left e | isUnsupportedOperation e -> do
           copyEntry src dst
           delete' src
         Left e -> throwIO e
-      for_ [src, dst] (forgetListing . coerce takeDirectory)
+      for_ [src, dst] (forgetListing . takeDirectory . (.unAbsPath))
 
 
 rename :: MonadStorage m => AbsPath -> String -> m ()
 rename oldPath newName = do
-  let dir     = coerce takeDirectory oldPath
-      oldName = coerce takeFileName oldPath
+  let dir     = takeDirectory oldPath.unAbsPath
+      oldName = takeFileName oldPath.unAbsPath
 
   when (oldName == newName) do
     throwIO (NoodleOSError FileExists "Can't rename to itself")
@@ -322,15 +330,15 @@ rename oldPath newName = do
     LockManager.withLock (LockManager.mkLockKey newPath) do
       oldExists <- entryExists oldPath
       when (not oldExists) do
-        throwIO (NoodleOSError InvalidPath ("Can't find <redacted>/" <> coerce oldName))
+        throwIO (NoodleOSError InvalidPath ("Can't find <redacted>/" <> oldName))
 
       newExists <- entryExists newPath
       when newExists do
-        throwIO (NoodleOSError FileExists ("<redacted>/" <> coerce newName <> " already exists"))
+        throwIO (NoodleOSError FileExists ("<redacted>/" <> newName <> " already exists"))
 
-      for_ [newPath, oldPath] (forget . coerce)
+      for_ [newPath, oldPath] (forget . (.unAbsPath))
 
-      renamePath (coerce oldPath) (coerce newPath)
+      renamePath oldPath.unAbsPath newPath.unAbsPath
 
 
 -- | Copy a file, folder or symlink to dst. Folders are copied recursively;
@@ -340,13 +348,13 @@ rename oldPath newName = do
 copyEntry :: MonadStorage m => AbsPath -> AbsPath -> m ()
 copyEntry src dst = do
   isLink <- isSymlink src
-  isDir  <- doesDirectoryExist (coerce src)
+  isDir  <- doesDirectoryExist src.unAbsPath
   if | isLink    -> copyLink src dst
      | isDir     -> do
-         createDirectoryIfMissing True (coerce dst)
-         names <- listDirectory (coerce src)
-         for_ names \name -> copyEntry (AbsPath (coerce src </> name)) (AbsPath (coerce dst </> name))
-     | otherwise -> copyFile (coerce src) (coerce dst)
+         createDirectoryIfMissing True dst.unAbsPath
+         names <- listDirectory src.unAbsPath
+         for_ names \name -> copyEntry (AbsPath (src.unAbsPath </> name)) (AbsPath (dst.unAbsPath </> name))
+     | otherwise -> copyFile src.unAbsPath dst.unAbsPath
 
 
 -- | Make dst a symlink with the same target as the symlink src.
@@ -365,7 +373,7 @@ isSymlink (AbsPath p) = pathIsSymbolicLink p `catch` \(_ :: IOException) -> pure
 
 -- | Whether anything is at the path, including a broken symlink.
 entryExists :: MonadStorage m => AbsPath -> m Bool
-entryExists path = (||) <$> doesPathExist (coerce path) <*> isSymlink path
+entryExists path = (||) <$> doesPathExist path.unAbsPath <*> isSymlink path
 
 
 delete :: MonadStorage m => AbsPath -> m ()
@@ -375,17 +383,17 @@ delete path = LockManager.withLock (LockManager.mkLockKey path) do delete' path
 delete' :: MonadStorage m => AbsPath -> m ()
 delete' path = do
   isLink     <- isSymlink path
-  fileExists <- doesFileExist (coerce path)
-  dirExists  <- doesDirectoryExist (coerce path)
+  fileExists <- doesFileExist path.unAbsPath
+  dirExists  <- doesDirectoryExist path.unAbsPath
   if
      -- A symlink (even a broken one, or one to a folder) is removed itself;
      -- its target is never touched.
-     | isLink && dirExists -> withRetry (removeDirectoryLink (coerce path))
-     | isLink              -> withRetry (removeFile (coerce path))
-     | fileExists          -> withRetry (removeFile (coerce path))
-     | dirExists           -> withRetry (removeDirectoryRecursive (coerce path))
+     | isLink && dirExists -> withRetry (removeDirectoryLink path.unAbsPath)
+     | isLink              -> withRetry (removeFile path.unAbsPath)
+     | fileExists          -> withRetry (removeFile path.unAbsPath)
+     | dirExists           -> withRetry (removeDirectoryRecursive path.unAbsPath)
      | otherwise           -> pure ()
-  forget (coerce path)
+  forget path.unAbsPath
   where
     withRetry action = go (0 :: Int)
       where
@@ -406,20 +414,22 @@ ls path = do
   case mCached of
     Just cached -> pure cached
     Nothing -> do
-      exists <- doesDirectoryExist (coerce path)
+      exists <- doesDirectoryExist path.unAbsPath
       unless exists do
         logAttention "[idvdxa] dir doesn't exists:" path
         throwIO (NoodleOSError InvalidDir "Can't list, not a directory")
       -- (Not withCurrentDirectory: the working directory is shared by every
       -- thread of the server.)
-      names <- listDirectory (coerce path)
+      let dir = path.unAbsPath
+      -- Each name made a path at once (packed): the names as they came are let go of before the files are looked at.
+      paths <- listDirectory dir >>= traverse (\name -> evaluate (AbsPath (dir </> name)))
       -- A few at a time: a thread for each of a folder's 100,000 files is 100,000 stacks.
-      files <- pooledForConcurrentlyN 16 names \name -> get (AbsPath (coerce path </> name))
+      files <- pooledForConcurrentlyN 16 paths (stat cacheKey)
       -- (Nothing it depends on is named: what changes a file forgets its folder's listing, see `forget`.)
       cacheInsert cacheKey [] cacheTTL files
       pure files
   where
-    cacheKey = createCacheKey @"dir" @[FileInfo] (coerce BB.string8 path)
+    cacheKey = listingKey path
     cacheTTL = Just (time_fromSeconds 10)
 
 
@@ -479,12 +489,12 @@ stamp (AbsPath dir) = do
 -- depends on it).
 forget :: MonadStorage m => FilePath -> m ()
 forget path = do
-  cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)))
+  cacheDelete (SomeCacheKey (fileKey (AbsPath path)))
   for_ [path, takeDirectory path] forgetListing
 
 
 forgetListing :: MonadStorage m => FilePath -> m ()
-forgetListing dir = cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
+forgetListing dir = cacheDelete (SomeCacheKey (listingKey (AbsPath dir)))
 
 
 -- | Callers check the path against the root (see NoodleOS.Session).
@@ -506,7 +516,7 @@ download path = do
         pure p
 
       onException
-        (liftIO $ Zip.packDir zipPath (coerce path))
+        (liftIO $ Zip.packDir zipPath path.unAbsPath)
         (removeFile zipPath)
 
       pure $

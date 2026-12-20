@@ -111,7 +111,7 @@ zipFolder storage folder = do
         createDirectoryIfMissing True local
         entries <- storage.ls (AbsPath dir)
         pooledForConcurrentlyN_ 4 entries \entry -> do
-          let local' = local </> takeFileName (coerce entry.path)
+          let local' = local </> takeFileName entry.path.unAbsPath
           case entry.content of
             Dir     -> fetch entry.path local'
             Regular -> do

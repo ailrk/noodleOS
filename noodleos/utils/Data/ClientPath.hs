@@ -1,3 +1,7 @@
+{-# LANGUAGE BangPatterns #-}
+{-# LANGUAGE PatternSynonyms #-}
+{-# LANGUAGE ViewPatterns #-}
+{-# LANGUAGE DataKinds #-}
 -- |
 -- Maintainer  :  jimmy@ailrk.com
 -- Copyright   :  (c) 2025-present Jinyang yao
@@ -15,7 +19,8 @@
 module Data.ClientPath
   ( ClientPath(..)
   , RawClientPath(..)
-  , AbsPath(..)
+  , AbsPath(AbsPath)
+  , packed
   , Root(..)
   , (<./>)
   , newAbsPath
@@ -34,7 +39,14 @@ module Data.ClientPath
 import Control.Monad.IO.Class (MonadIO)
 import Data.Aeson (ToJSON(..))
 import Data.Coerce (coerce)
+import Data.Bits (shiftL, shiftR, (.&.), (.|.))
+import Data.ByteString.Char8 qualified as Char8
+import Data.ByteString.Short (ShortByteString)
+import Data.ByteString.Short qualified as Short
+import Data.Char (chr, ord)
 import Data.Hashable (Hashable(..))
+import Data.Word (Word8)
+import GHC.Records (HasField(..))
 import Data.List (stripPrefix, isPrefixOf)
 import Network.URI.Encode qualified as URI.Encode
 import Servant (FromHttpApiData (..), ToHttpApiData (..))
@@ -47,9 +59,71 @@ newtype Root = Root AbsPath
   deriving newtype (Debug, Hashable, ToJSON)
 
 
-newtype AbsPath = AbsPath { unAbsPath :: FilePath }
-  deriving (Show, Ord, Eq)
-  deriving newtype (Debug, Hashable, ToJSON)
+-- | A path as its storage knows it. Kept packed (its text as bytes): there
+-- are as many of these as files listed, and a path as a list of characters
+-- takes some twenty times the room. It's made from a `FilePath` and read as
+-- one, with the pattern `AbsPath`, or as `path.unAbsPath`.
+newtype AbsPath = Packed ShortByteString
+  deriving (Ord, Eq)             -- (as the paths' own: the bytes are in the order of the characters)
+  deriving newtype Hashable
+
+pattern AbsPath :: FilePath -> AbsPath
+pattern AbsPath path <- (unAbsPath -> path)
+  where AbsPath path = let !packed = pack path in Packed packed   -- (packed now: not a promise to, holding the characters)
+{-# COMPLETE AbsPath #-}
+
+unAbsPath :: AbsPath -> FilePath
+unAbsPath (Packed packed) = unpack packed
+
+instance HasField "unAbsPath" AbsPath FilePath where
+  getField = unAbsPath
+
+instance Show AbsPath where
+  showsPrec d (AbsPath path) = showParen (d >= 11) (showString "AbsPath {unAbsPath = " . shows path . showString "}")
+
+instance ToJSON AbsPath where
+  toJSON = toJSON . unAbsPath
+
+instance Debug AbsPath where
+  debug = debug . unAbsPath
+
+
+-- | The path as it's kept: its characters as bytes (see `pack`). For keys made of paths.
+packed :: AbsPath -> ShortByteString
+packed (Packed bytes) = bytes
+
+
+-- | A path's characters as bytes, the way UTF-8 has them; and every
+-- character has a way, so that a name the system gave that isn't proper
+-- text (its odd bytes come as characters of their own) is given back as it came.
+pack :: FilePath -> ShortByteString
+pack path
+  | all (< '\x80') path = Short.toShort (Char8.pack path)       -- nearly every path there is: a byte a character, written straight down
+  | otherwise           = Short.pack (concatMap (bytes . ord) path)
+  where
+    bytes c
+      | c < 0x80    = [byte c]
+      | c < 0x800   = [byte (0xC0 .|. c `shiftR` 6), more c]
+      | c < 0x10000 = [byte (0xE0 .|. c `shiftR` 12), more (c `shiftR` 6), more c]
+      | otherwise   = [byte (0xF0 .|. c `shiftR` 18), more (c `shiftR` 12), more (c `shiftR` 6), more c]
+    more c = byte (0x80 .|. c .&. 0x3F)
+    byte = fromIntegral :: Int -> Word8
+
+
+-- | What `pack` packed: read off the bytes as it's asked for, nothing else made on the way.
+unpack :: ShortByteString -> FilePath
+unpack bytes = from 0
+  where
+    end = Short.length bytes
+    at i = fromIntegral (Short.index bytes i) :: Int
+    low i = at i .&. 0x3F
+    from i
+      | i >= end  = []
+      | a < 0x80  = chr a : from (i + 1)
+      | a < 0xE0  = chr ((a .&. 0x1F) `shiftL` 6 .|. low (i + 1)) : from (i + 2)
+      | a < 0xF0  = chr ((a .&. 0x0F) `shiftL` 12 .|. low (i + 1) `shiftL` 6 .|. low (i + 2)) : from (i + 3)
+      | otherwise = chr ((a .&. 0x07) `shiftL` 18 .|. low (i + 1) `shiftL` 12 .|. low (i + 2) `shiftL` 6 .|. low (i + 3)) : from (i + 4)
+      where a = at i
 
 
 (<./>) :: AbsPath -> AbsPath -> AbsPath
@@ -97,7 +171,8 @@ toClientPath (Root (AbsPath prefix)) (AbsPath path) =
 fromClientPath :: Root -> ClientPath -> AbsPath
 fromClientPath prefix (ClientPath cp) =
   let decoded = URI.Encode.decode cp
-   in AbsPath (fromRawClientPath (coerce prefix) (RawClientPath decoded))
+      Root (AbsPath top) = prefix
+   in AbsPath (fromRawClientPath top (RawClientPath decoded))
 {-# INLINE fromClientPath #-}
 
 

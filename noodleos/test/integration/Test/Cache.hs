@@ -125,8 +125,8 @@ spec = do
         triples _ = []
         states = scanl step (InMemory.empty 25, t0) (take 5000 (triples randoms))
 
-    it "never holds more than its capacity" do
-      all (\(c, _) -> InMemory.size c <= 25) states `shouldBe` True
+    it "never holds more than its capacity, and knows how many it holds" do
+      all (\(c, _) -> InMemory.size c <= 25 && InMemory.size c == length (InMemory.keys c)) states `shouldBe` True
 
     it "keeps links only for entries it holds, and none empty" do
       let sound (c, _) = all (\ds -> not (set_null ds) && all (`elem` InMemory.keys c) (set_toList ds)) (map_elems c.dependents)

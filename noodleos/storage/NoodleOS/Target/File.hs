@@ -16,12 +16,12 @@ data FileSys
 
 
 instance Debug (Target FileSys) where
-  debug FileBackend { targetId, targetName, root} =
+  debug FileBackend { targetId, targetName, root = Root (AbsPath top) } =
     mconcat
       [ "[<FileBackend>, "
       , debug targetId, ", "
       , show targetName, ", "
-      , coerce root
+      , top
       , "]"
       ]
 
@@ -52,7 +52,8 @@ targetNs = UUID.generateNamed UUID.namespaceDNS (bs_unpack $ txt_encode (txt_pac
 
 initialize :: (MonadLog m, MonadIO m) => Config FileSys -> m (Target FileSys)
 initialize opt = do
-  root     <- (Root . AbsPath) <$> makeAbsolute opt.root
-  let targetId = TargetId $ UUID.generateNamed targetNs (bs_unpack $ txt_encode (txt_pack (coerce root)))
+  top      <- makeAbsolute opt.root
+  let root     = Root (AbsPath top)
+      targetId = TargetId $ UUID.generateNamed targetNs (bs_unpack $ txt_encode (txt_pack top))
   logInfo_ [i|[99s5fd] Initialized: #{targetId} - FS #{root}|]
   pure $ FileBackend targetId Nothing root

@@ -139,7 +139,7 @@ createSharedLink file tgtId linkType readonly mPasscode = do
   now <- liftIO time_now
   salt <- liftIO UUID.nextRandom
   passcode <- traverse hashPasscode mPasscode
-  let hash = mkSharedLinkHash (coerce bs_packChars file.path <> bs_packChars (show salt))
+  let hash = mkSharedLinkHash (bs_packChars file.path.unAbsPath <> bs_packChars (show salt))
   pure SharedLink
     { file        = file
     , hash        = hash

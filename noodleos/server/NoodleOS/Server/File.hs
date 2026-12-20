@@ -133,7 +133,7 @@ newFile' sessionId targetId name create = do
   let nameStr = txt_unpack name
   when (null nameStr || '/' `elem` nameStr || '\0' `elem` nameStr || nameStr == "..") do
     throwIO (NoodleOSError InvalidPath "Invalid filename")
-  path    <- validateAbsPath (coerce dir </> nameStr) (NoodleOSError InvalidPath ("<redacted>/" <> show name))
+  path    <- validateAbsPath (dir.unAbsPath </> nameStr) (NoodleOSError InvalidPath ("<redacted>/" <> show name))
   already <- storage.doesExist path
   when already do
     throwIO (NoodleOSError FileExists ("Already exists: " <> show name))
@@ -165,7 +165,7 @@ newFile sessionId _ _ mTargetId (NewFile name) = do
     root            <- getRoot env s targetId
     dir             <- readTVar td.currentDir
     pure (root, dir)
-  let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack name))
+  let clientPath = ClientPath.toClientPath root (AbsPath (dir.unAbsPath </> txt_unpack name))
   withHistory sessionId (OpNewFile targetId clientPath) do
     newFile' sessionId targetId name storage.new
 
@@ -180,7 +180,7 @@ newFolder sessionId _ _ mTargetId (NewFolder name) = do
     root            <- getRoot env s targetId
     dir             <- readTVar td.currentDir
     pure (root, dir)
-  let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack name))
+  let clientPath = ClientPath.toClientPath root (AbsPath (dir.unAbsPath </> txt_unpack name))
   withHistory sessionId (OpNewFolder targetId clientPath) do
     newFile' sessionId targetId name storage.newFolder
 
@@ -255,18 +255,18 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = withTask sessionId \_ -> do
     when (srcPath == tgtPath)  do
       throwIO (NoodleOSError InvalidDir "Can't move to the same directory")
 
-    let srcStr = coerce srcPath :: FilePath
-        tgtStr = coerce tgtPath :: FilePath
+    let srcStr = srcPath.unAbsPath
+        tgtStr = tgtPath.unAbsPath
 
     if | (srcStr ++ "/") `isPrefixOf` (tgtStr ++ "/") -> do
            logAttention_ [i|[k4zm9x] move: circular move detected, skipping #{show srcPath}|]
            pure Nothing
-       | coerce takeDirectory srcPath == tgtPath -> do
+       | takeDirectory srcStr == tgtStr -> do
            logAttention_ [i|[k4zm9x] move: skipping #{show srcPath}, already in target directory|]
            pure Nothing
        | otherwise -> do
            let
-               fileName = coerce takeFileName srcPath
+               fileName = AbsPath (takeFileName srcStr)
                dstPath = tgtPath <./> fileName
 
            exists <- storage.doesExist dstPath
@@ -280,7 +280,7 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = withTask sessionId \_ -> do
   let work = do
         withHistory sessionId (OpMove targetId src tgt) do
           unless (null checkedSrcPaths) do
-            storage.mv [ (srcPath, tgtPath <./> coerce takeFileName srcPath) | srcPath <- checkedSrcPaths ]
+            storage.mv [ (srcPath, tgtPath <./> AbsPath (takeFileName srcPath.unAbsPath)) | srcPath <- checkedSrcPaths ]
         Just <$> runUIPartialUpdate sessionId targetId [UpdateView]
 
   UI.clear sessionId
@@ -310,7 +310,7 @@ download sessionId _ _ mTargetId clientPaths = do
 
       conduit <- storage.download absPath
 
-      let name = takeFileName (dropTrailingPathSeparator (coerce absPath))
+      let name = takeFileName (dropTrailingPathSeparator absPath.unAbsPath)
           disposition = case file.content of
             Dir -> contentDisposition "attachment" (name <> ".zip")
             _   -> contentDisposition "attachment" name
@@ -337,7 +337,8 @@ download sessionId _ _ mTargetId clientPaths = do
       entries <- for files \file -> do
         conduit <- storage.readStream file Nothing Nothing
         chunks  <- liftIO . runResourceT . runConduit $ conduit .| sinkList
-        pure Zip.Entry { entryName = coerce makeRelative root file.path, entryBytes = mconcat chunks }
+        let Root (AbsPath top) = root
+        pure Zip.Entry { entryName = makeRelative top file.path.unAbsPath, entryBytes = mconcat chunks }
       liftIO $ Zip.writeZip zipPath entries
 
       tag <- txt_pack <$> replicateM 8 (randomRIO ('a', 'z'))
@@ -372,7 +373,7 @@ upload sessionId _ _ _ mTargetId multipart = withTask sessionId \task -> do
         atomically (progressed 0)
         storage <- makeStorageForTargetId sessionId targetId
         forConcurrently_ multipart.files \filedata -> do
-          let clientPath = ClientPath.toClientPath root (AbsPath (coerce dir </> txt_unpack filedata.fdFileName))
+          let clientPath = ClientPath.toClientPath root (AbsPath (dir.unAbsPath </> txt_unpack filedata.fdFileName))
           withHistory sessionId (OpUpload targetId clientPath) (Storage.upload storage dir filedata)
           atomically do
             modifyTVar' uploadCounter (+ 1)

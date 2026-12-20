@@ -14,6 +14,7 @@ import Test.QuickCheck
 spec :: Spec
 spec = do
   resolveDotsSpec
+  packedSpec
   describe "ClientPath (property-based)" do
     it "fromClientPath . toClientPath = id" do
       property $ \(RelPath p) -> do
@@ -106,3 +107,27 @@ resolveDotsSpec = describe "resolveDots" do
         path = ClientPath.fromClientPath root (ClientPath "..%2Fetc%2Fpasswd")
     path `shouldBe` AbsPath "/srv/etc/passwd"
     ClientPath.withinRoot root path `shouldBe` False
+
+
+-- | A path is kept packed (as bytes): whatever it's made from is what's read
+-- back, and nothing about it shows.
+packedSpec :: Spec
+packedSpec = describe "AbsPath, kept packed" do
+  -- Any characters at all: also those that aren't text (the system gives a
+  -- name's odd bytes as characters of their own, U+DC80 and up).
+  let anyPath = listOf (toEnum <$> frequency [(6, choose (0x20, 0x7E)), (2, choose (0, 0x10FFFF)), (1, choose (0xDC80, 0xDCFF))]) :: Gen String
+
+  it "gives back the path it was made from, whatever is in it" do
+    forAll anyPath \path -> (AbsPath path).unAbsPath === path
+
+  it "matches as the path it was made from" do
+    forAll anyPath \path -> let AbsPath got = AbsPath path in got === path
+
+  it "is in the order, and the same, as the paths themselves" do
+    forAll ((,) <$> anyPath <*> anyPath) \(a, b) ->
+      (compare (AbsPath a) (AbsPath b), AbsPath a == AbsPath b) === (compare a b, a == b)
+
+  it "shows as it always did" do
+    show (AbsPath "/srv/a b") `shouldBe` "AbsPath {unAbsPath = \"/srv/a b\"}"
+    show (Just (AbsPath "/")) `shouldBe` "Just (AbsPath {unAbsPath = \"/\"})"
+

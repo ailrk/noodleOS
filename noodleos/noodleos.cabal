@@ -195,6 +195,7 @@ library noodleos-storage
                           filepath,
                           uri-encode,
                           unix,
+                          deepseq,
                           stm,
                           resourcet,
                           conduit,
@@ -213,7 +214,6 @@ library noodleos-storage
                           NoodleOS.Sidecar.Shapes
                           NoodleOS.Storage
                           NoodleOS.Location
-                          NoodleOS.Storage.CacheKey
                           NoodleOS.Storage.Changes
                           NoodleOS.Storage.Follow
                           NoodleOS.Storage.File

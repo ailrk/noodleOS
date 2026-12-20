@@ -134,6 +134,18 @@ spec = describe "the index of file names" do
       `shouldBe` Just (Right [("a-file", "text/plain"), ("a-pipe", "application/octet-stream")])
     removePathForcibly dir
 
+  it "keeps what it knows of two files apart, though their names differ only past the Latin letters" do
+    let dir = root <> "names"
+    removePathForcibly dir
+    createDirectoryIfMissing True dir
+    -- (Two characters whose numbers end in the same byte.)
+    writeFile (dir <> "/\x4e2d.txt") "one"
+    writeFile (dir <> "/\x4f2d.txt") "three"
+    env <- defaultEnv
+    sizes <- runNoodleOS env (traverse (fmap (.size) . File.get . AbsPath . ((dir <> "/") <>)) ["\x4e2d.txt", "\x4f2d.txt"])
+    sizes `shouldBe` Right [Just 3, Just 5]
+    removePathForcibly dir
+
   it "watches a folder while someone has it open, and not before or after" do
     let dir = root <> "open"
     removePathForcibly dir

@@ -152,14 +152,15 @@ pathBreadcrumb = do
   currentDir <- asks (.currentDir)
   root       <- asks (.root)
   pure do
-    let breadcrumbItems =
-          coerce currentDir
+    let Root (AbsPath top) = root
+        breadcrumbItems =
+          currentDir.unAbsPath
           & splitPath
           & scanl1 (++)
           & (\path -> if null path then ["/"] else path)
           & fmap newAbsPath
           & catMaybes
-          & filter (\(AbsPath path) -> length (splitPath path) >= length (splitPath (coerce root)))
+          & filter (\(AbsPath path) -> length (splitPath path) >= length (splitPath top))
           & fmap (\path ->
             let clientPath@(ClientPath cp) = (ClientPath.toClientPath root path)
                 mkLi                       = li_ (asHtmx @"cd" hxGet (Just clientPath)
@@ -167,7 +168,7 @@ pathBreadcrumb = do
                                               , class_ "dir "
                                               , term "hx-indicator" "#global-spinner"
                                               ])
-             in  (mkLi . toHtml . pathShow) (coerce path))
+             in  (mkLi . toHtml . pathShow) path.unAbsPath)
           & Seq.fromList
           & (\path -> Seq.adjust (`with` [class_ " active"]) (length path - 1) path)
           & sequence_
@@ -187,7 +188,7 @@ pathBreadcrumb = do
 
 search :: SearchWord -> [FileInfo] -> ([FileInfo] -> Template (Html ())) -> Template (Html ())
 search (SearchWord searchWord) files table = do
-  let scored = Fuzzy.filter searchWord files (\f -> txt_pack (takeFileName (coerce f.path))) False
+  let scored = Fuzzy.filter searchWord files (\f -> txt_pack (takeFileName f.path.unAbsPath)) False
       sorted = sortBy (comparing (Down . Fuzzy.score)) scored
   table (map Fuzzy.original sorted)
 
@@ -411,7 +412,7 @@ fileNameElement file withIcon = do
 -- | What a file is called in the UI: the last part of its path. S3 keys are
 -- paths too, now that buckets are browsed by folder.
 fileDisplayName :: FileInfo -> String
-fileDisplayName file = takeFileName (dropTrailingPathSeparator (coerce file.path))
+fileDisplayName file = takeFileName (dropTrailingPathSeparator file.path.unAbsPath)
 
 
 sizeElement :: FileInfo -> Html ()

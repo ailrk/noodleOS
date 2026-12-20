@@ -185,6 +185,7 @@ main = hspec $ describe "NoodleOS.Sidecar.Plugin" do
     withPlugin \c _ -> do
       -- Every hand busy with a request that never ends; a fifth waits behind them.
       forM_ [1 .. 4] \rid -> sendRequest c rid "hang" Null
+      threadDelay 100000   -- (they have the hands before the fifth asks for one)
       sendRequest c 5 "echo" (String "after")
       timeout 300000 (recvMessage c) `shouldReturn` Nothing
       forM_ [1 .. 4] \rid -> sendFrame c (JsonFrame (encodeMessage (Notification "cancel" (object [ "id" .= (rid :: Int) ]))))

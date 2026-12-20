@@ -74,7 +74,7 @@ editorModal sessionId mTargetId mClientPath mFileTargetId = do
   p            <- fromClientPathChecked root clientPath
   file         <- storage.get p
   content      <- readAll storage file
-  let filename = coerce takeFileName p
+  let filename = takeFileName p.unAbsPath
   pure $ runTemplate ctx (Template.Mobile.editorModal (clientPath, filename) content)
 
 

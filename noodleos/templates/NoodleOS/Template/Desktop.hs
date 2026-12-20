@@ -348,7 +348,7 @@ entry file = do
   selected            <- asks (.selected)
 
   let ClientPathView { clientPath, hashPath } = asClientPathView root file.path
-      fileName = txt_pack (coerce takeFileName file.path)
+      fileName = txt_pack (takeFileName file.path.unAbsPath)
       mtimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.mtime
       atimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.atime
       sizeStr  = txt_pack (show (fromMaybe 0 file.size))
@@ -405,7 +405,7 @@ thumbnail file = do
   selected            <- asks (.selected)
 
   let ClientPathView { clientPath, hashPath } = asClientPathView root file.path
-      fileName = txt_pack (coerce takeFileName file.path)
+      fileName = txt_pack (takeFileName file.path.unAbsPath)
       mtimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.mtime
       atimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.atime
       sizeStr  = txt_pack (show (fromMaybe 0 file.size))
