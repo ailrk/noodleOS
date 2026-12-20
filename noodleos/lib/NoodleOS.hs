@@ -314,6 +314,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       [ Session.sweepPool env.sessionPool env.activeUsers
       , SharedLink.gcSweep env.sharedLinkPool
       , RateLimit.sweepAll env.rateLimiters
+      , env.cache.sweep
       ]
 
     (go env `catch` handler) `finally` SharedLink.flushSharedLinks env.sharedLinkPool

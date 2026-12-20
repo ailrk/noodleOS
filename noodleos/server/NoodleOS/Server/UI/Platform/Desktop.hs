@@ -1,7 +1,8 @@
 {-# LANGUAGE PartialTypeSignatures #-}
 {-# LANGUAGE NamedFieldPuns #-}
 module NoodleOS.Server.UI.Platform.Desktop
-  ( index
+  ( page
+  , index
   , view
   , toolBar
   , pluginsDataEl
@@ -16,7 +17,7 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Plugin (PluginJsFile(..))
 import Data.Aeson qualified as Aeson
 import Data.ByteString.Lazy (toStrict)
-import NoodleOS.Session (lsCurrentDir, sessionIsAdmin, withSession, Session(..))
+import NoodleOS.Session (lsCurrentDir, pluginJsFiles, sessionIsAdmin, withSession, Session(..))
 import NoodleOS.Auth.Types (authIdKey)
 import NoodleOS.Workspace (documentFor)
 import NoodleOS.Server.UI.Platform.Common (sideBar)
@@ -28,6 +29,13 @@ import NoodleOS.Types (Env(..), SessionId(..))
 import Control.Monad.Reader (ask)
 import Lucid
 import NoodleOS.Target.Types (TargetId, handleTarget, targetHandler, AnyTarget(..), Home)
+
+
+-- | The whole desktop: #index, and the plugins' code beside it. Plugins are
+-- loaded once a page, not with #index (changing target swaps that): their
+-- code is sent again only when it changes (UpdatePlugins).
+page :: SessionId -> TargetId -> NoodleOS (Html ())
+page sessionId targetId = (<>) <$> index sessionId targetId <*> (pluginsDataEl <$> pluginJsFiles)
 
 
 index :: SessionId -> TargetId -> NoodleOS (Html ())
@@ -47,7 +55,7 @@ index sessionId targetId = do
   admin    <- sessionIsAdmin sessionId
   let i18nScript = script_ [type_ "text/javascript"] $
         i18nPayload ctx.readOnly ctx.noLogin admin document room ctx.locale
-  pure $ runTemplate ctx (Template.Desktop.index (i18nScript <> pluginsDataEl ctx.pluginJsFiles) sideBar' view' toolBar' controlPanel')
+  pure $ runTemplate ctx (Template.Desktop.index i18nScript sideBar' view' toolBar' controlPanel')
 
 
 -- | What the page's code needs to know of the session, and its text: the

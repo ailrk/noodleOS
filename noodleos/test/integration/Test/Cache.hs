@@ -5,6 +5,10 @@ import Test.Hspec
 import NoodleOS.Monad (runNoodleOS, NoodleOS)
 import Util.Env (defaultEnv)
 import Cache.Key (mkCacheKey, SomeCacheKey(..))
+import Cache.InMemory (Cache(..))
+import Cache.InMemory qualified as InMemory
+import Data.ByteString.Builder qualified as Builder
+import Data.Time (UTCTime(..), addUTCTime, fromGregorian)
 import Control.Service.Cache (MonadCache(..))
 import NoodleOS.Env (Env)
 import UnliftIO.Concurrent (threadDelay)
@@ -78,6 +82,29 @@ spec = do
         r2 <- cacheLookup key
         liftIO (r2 `shouldBe` Nothing)
 
+
+  describe "Cache.InMemory" do
+    let t0 = UTCTime (fromGregorian 2026 1 1) 0
+        file n = mkCacheKey @Int ["file", n]
+        dir    = mkCacheKey @Int ["dir"]
+        links c = sum (map set_size (map_elems c.dependents))
+        filled n = foldl' (\c i -> InMemory.insert t0 (file (Builder.intDec i)) [SomeCacheKey dir] Nothing i c) (InMemory.empty n) [1 .. 1000 :: Int]
+
+    it "what's evicted takes its links with it: a cache that's full stays its size" do
+      let c = filled 10
+      InMemory.size c `shouldBe` 10
+      links c `shouldBe` 10
+
+    it "deleting a key deletes what depends on it, and their links" do
+      let c = InMemory.delete (SomeCacheKey dir) (filled 10)
+      InMemory.size c `shouldBe` 0
+      map_null c.dependents `shouldBe` True
+
+    it "a sweep lets go of what's expired, and its links" do
+      let c = InMemory.insert t0 (file "x") [SomeCacheKey dir] (Just 1) (1 :: Int) (InMemory.empty 10)
+          swept = InMemory.sweep (addUTCTime 2 t0) c
+      InMemory.size swept `shouldBe` 0
+      map_null swept.dependents `shouldBe` True
 
   describe "CacheKey" do
     it "same segments produce equal keys" do

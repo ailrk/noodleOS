@@ -22,9 +22,9 @@ module NoodleOS.Sidecar.Plugin
   , runPluginOn
   ) where
 
-import Control.Concurrent (forkIO, newMVar, withMVar, newQSem, signalQSem, waitQSem)
+import Control.Concurrent (ThreadId, forkIO, forkIOWithUnmask, killThread, newEmptyMVar, newMVar, putMVar, readMVar, withMVar, newQSem, signalQSem, waitQSem)
 import Control.Concurrent.STM (TBQueue, atomically, check, newTBQueueIO, readTBQueue, writeTBQueue, newTVarIO, readTVar, readTVarIO, modifyTVar')
-import Control.Exception (Exception, SomeException, bracket_, displayException, finally, fromException, throwIO, try)
+import Control.Exception (AsyncException, Exception, SomeException, bracket_, displayException, finally, fromException, mask_, throwIO, try)
 import Control.Monad (unless, void, when)
 import Data.Aeson (Value(..), object, (.=))
 import Data.Foldable (for_)
@@ -105,6 +105,8 @@ runPluginOn input output makePlugin = do
   -- noodleOS counts them at all (an older one doesn't, and isn't held to it).
   credits <- newTVarIO (Map.empty :: Map.Map Int Int)
   windows <- newIORef False
+  -- The thread answering each request: noodleOS may give up on one (`cancel`).
+  running <- newTVarIO (Map.empty :: Map.Map Int ThreadId)
   let emit frame = withMVar outLock \_ -> BS.hPut output (encodeFrame frame) >> hFlush output
       respond rid r = emit (JsonFrame (encodeMessage (Response rid r)))
       tell method params = emit (JsonFrame (encodeMessage (Notification method params)))
@@ -164,21 +166,28 @@ runPluginOn input output makePlugin = do
               -- noodleOS asking whether the plugin is there: answered at once, however busy.
               "ping"       -> pure Null
               _            -> limited (plugin.handle call)
-        void $ forkIO do
-          r <- try answer
-          -- The rest of the file still arrives after a failed write: take it, so
-          -- noodleOS isn't left blocked sending it.
-          drain `finally` for_ stream \s -> atomically do
-            modifyTVar' streams (Map.delete s)
-            modifyTVar' credits (Map.delete s)
-          case r of
-            Right v -> do
-              case stream of
-                Just s | not incoming -> emit (DataFrame s "")
-                _ -> pure ()
-              respond rid (Right v)
-            -- An error mid-read goes without the empty frame: the bytes so far aren't the file.
-            Left e -> respond rid (Left (toRpcError e))
+            work = do
+              r <- trySync answer
+              -- The rest of the file still arrives after a failed write: take it, so
+              -- noodleOS isn't left blocked sending it.
+              drain
+              case r of
+                Right v -> do
+                  case stream of
+                    Just s | not incoming -> emit (DataFrame s "")
+                    _ -> pure ()
+                  respond rid (Right v)
+                -- An error mid-read goes without the empty frame: the bytes so far aren't the file.
+                Left e -> respond rid (Left (toRpcError e))
+            forget = atomically do
+              modifyTVar' running (Map.delete rid)
+              for_ stream \s -> modifyTVar' streams (Map.delete s) >> modifyTVar' credits (Map.delete s)
+        -- The thread is on the list before it starts (it waits at the gate),
+        -- and off it however it ends: a `cancel` finds it, or nothing.
+        gate <- newEmptyMVar
+        tid <- mask_ (forkIOWithUnmask \unmask -> unmask (readMVar gate >> work) `finally` forget)
+        atomically (modifyTVar' running (Map.insert rid tid))
+        putMVar gate ()
 
       loop buf = case decodeFrame buf of
         Left e -> do
@@ -190,15 +199,21 @@ runPluginOn input output makePlugin = do
           unless (BS.null more) (loop (buf <> more))
 
       route = \case
-        DataFrame s bytes -> do
-          q <- Map.lookup s <$> readTVarIO streams
-          -- Blocks while the writer is behind: noodleOS's pipe pushes back.
-          mapM_ (\q' -> atomically (writeTBQueue q' (if BS.null bytes then Nothing else Just bytes))) q
+        -- Blocks while the writer is behind: noodleOS's pipe pushes back. Looked
+        -- up in the same transaction, so a write that's stopped (`cancel`) lets
+        -- go of this at once: the rest of its bytes are dropped.
+        DataFrame s bytes -> atomically do
+          q <- Map.lookup s <$> readTVar streams
+          for_ q \q' -> writeTBQueue q' (if BS.null bytes then Nothing else Just bytes)
         JsonFrame body -> case messageFromJSON body of
           Right (Request rid method params) -> serve rid method params
           -- noodleOS took this much more of a stream we're sending.
           Right (Notification "window" v) | Just s <- streamOf v, Just (Number n) <- fieldOf "bytes" v ->
             atomically (modifyTVar' credits (Map.adjust (+ truncate n) s))
+          -- noodleOS no longer waits for this request: stop working on it. (Killed
+          -- from another thread: reading goes on meanwhile.)
+          Right (Notification "cancel" v) | Just (Number n) <- fieldOf "id" v ->
+            Map.lookup (truncate n) <$> readTVarIO running >>= mapM_ (void . forkIO . killThread)
           Right _                           -> pure ()   -- other notifications, responses: nothing to do
           Left e -> hPutStrLn stderr ("noodleos-sidecar: ignored a message: " <> T.unpack e)
 
@@ -225,6 +240,12 @@ runPluginOn input output makePlugin = do
     pieces bytes
       | BS.null bytes = []
       | otherwise     = let (a, b) = BS.splitAt (1024 * 1024) bytes in a : pieces b
+
+    -- What the handler threw. Not being stopped (`cancel`): that ends the thread.
+    trySync :: IO a -> IO (Either SomeException a)
+    trySync io = try io >>= \case
+      Left e | Just (_ :: AsyncException) <- fromException e -> throwIO e
+      r -> pure r
 
     toRpcError :: SomeException -> RpcError
     toRpcError e = case fromException e of

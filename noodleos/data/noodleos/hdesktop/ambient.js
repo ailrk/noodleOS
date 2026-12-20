@@ -67,8 +67,18 @@ export function sync() {
 }
 function run(def) {
     const undo = [];
+    /** Undone when it stops, whether or not the plugin does it itself. */
+    const kept = (off) => { undo.push(off); return off; };
+    const base = createPluginUI(def.name);
     const ui = {
-        ...createPluginUI(def.name),
+        ...base,
+        // What it listens to is let go of when it stops, as what it draws is: a
+        // listener left behind would keep the stopped plugin, and all it made.
+        onPeople: cb => kept(base.onPeople(cb)),
+        channel(name) {
+            const said = base.channel(name);
+            return { ...said, on: cb => kept(said.on(cb)) };
+        },
         layer() {
             const el = document.createElement('div');
             el.className = 'noodleos-ambient-layer';
@@ -91,9 +101,7 @@ function run(def) {
                 PluginLog.guard(def.name, pressed);
             };
             document.addEventListener('keydown', onKey);
-            const off = () => document.removeEventListener('keydown', onKey);
-            undo.push(off);
-            return off;
+            return kept(() => document.removeEventListener('keydown', onKey));
         },
         taskbarButton(opts) {
             const btn = document.createElement('button');

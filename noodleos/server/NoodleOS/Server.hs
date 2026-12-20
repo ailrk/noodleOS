@@ -234,7 +234,7 @@ home sessionId _ mTargetId = do
   case display of
     NoDisplay -> pure Template.bootstrap
     Desktop -> do
-      html <- Server.Desktop.index sessionId targetId
+      html <- Server.Desktop.page sessionId targetId
       pure $ Template.withDefault display background do
         html
     Mobile -> do

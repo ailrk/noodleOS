@@ -32,7 +32,7 @@ module NoodleOS.Sidecar.Client
 
 import NoodleOS.Prelude
 import Conduit (ConduitT, ResourceT, bracketP, yield, runConduitRes, (.|), awaitForever)
-import Control.Concurrent (MVar, forkIO, newMVar, threadDelay, withMVar)
+import Control.Concurrent (MVar, forkIO, newMVar, threadDelay, tryReadMVar, withMVar)
 import Control.Concurrent.STM (TBQueue, TMVar, check, newTBQueueIO, newEmptyTMVarIO, readTBQueue, writeTBQueue, putTMVar, readTMVar, tryPutTMVar, tryReadTMVar, orElse)
 import Data.Bifunctor (first)
 import UnliftIO.Exception (tryAny)
@@ -91,6 +91,7 @@ data Plugin m = Plugin
   , log      :: Text -> IO ()
   , stopping :: TVar Bool
   , answered :: TVar (Maybe UTCTime)       -- ^ when it last answered the heartbeat
+  , doubted  :: TVar Bool                  -- ^ a request went unanswered, and none has been answered since
   , nudged   :: TVar (Set Text)            -- ^ the targets it said changed (`changed`), not yet asked about
   }
 
@@ -104,6 +105,7 @@ data Connection = Connection
   , streams    :: TVar (Map Int (TBQueue (Maybe ByteString)))
   , credits    :: TVar (Map Int Int)        -- ^ bytes that may still be sent on each stream going out (see `windows`)
   , windows    :: TVar Bool                 -- ^ the plugin counts bytes by the stream (its handshake said so)
+  , streamed   :: TVar Int                  -- ^ how many pieces of files it has sent: a sign it's busy (see `heartbeat`)
   , closed     :: TMVar ()                  -- ^ filled when the process is gone
   }
 
@@ -122,11 +124,12 @@ errorMessage :: RpcError -> Text
 errorMessage e = e.message
 
 
-requestTimeout, streamIdleTimeout, startTimeout, heartbeatEvery :: Int
+requestTimeout, streamIdleTimeout, startTimeout, heartbeatEvery, stuckAfter :: Int
 requestTimeout    = 60 * 1000000
 streamIdleTimeout = 60 * 1000000
 startTimeout      = 15 * 1000000
 heartbeatEvery    = 10 * 1000000
+stuckAfter        = 3                -- heartbeats failed in silence before the plugin is started again
 
 
 ------------------------------------------------------------
@@ -152,9 +155,10 @@ startPlugin manifestP logLine0 cfg = do
           connVar   <- newTVarIO (Just c)
           openedVar <- newTVarIO mempty
           answeredVar <- newTVarIO Nothing
+          doubtedVar  <- newTVarIO False
           credentialsVar <- newTVarIO mempty
           let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, credentials = credentialsVar
-                              , log = logLine, stopping = stopVar, answered = answeredVar, nudged = nudgedVar }
+                              , log = logLine, stopping = stopVar, answered = answeredVar, doubted = doubtedVar, nudged = nudgedVar }
           _ <- forkIO (supervise plugin c)
           _ <- forkIO (heartbeat plugin)
           pure (Right plugin)
@@ -180,7 +184,7 @@ supervise plugin c = do
           stopLate <- readTVarIO plugin.stopping
           case started of
             Right c' | stopLate -> stopConnection c'
-                     | otherwise -> atomically (writeTVar plugin.conn (Just c')) >> supervise plugin c'
+                     | otherwise -> atomically (writeTVar plugin.conn (Just c') >> writeTVar plugin.doubted False) >> supervise plugin c'
             Left e   -> plugin.log e >> restart (min 60 (backoff * 2))
 
     -- Start it, shake hands, reopen the targets it had.
@@ -203,35 +207,72 @@ supervise plugin c = do
 -- answers: a process can be running and stuck. Any answer will do, an error
 -- too (a plugin needn't know `ping`): it read the question and wrote back.
 --
--- Its log says when it goes quiet and when it's back: a stuck plugin says
--- nothing itself. (One that answers a request at a time is quiet while busy
--- with a long one, too.)
+-- `ping` is answered ahead of other work, so it says the program reads and
+-- writes, not that it gets anything done. When a request has gone unanswered
+-- (`doubted`), the beat asks for real work too: the root of a target. An
+-- error is an answer: the plugin works, whatever its service is up to.
+--
+-- A plugin that fails the beat `stuckAfter` times running, with no file
+-- going either way meanwhile, is stuck, not busy: it's stopped, and
+-- `supervise` starts it again. (One that answers a request at a time is
+-- quiet to `ping` during a long download, but its bytes keep coming.)
 heartbeat :: Plugin m -> IO ()
-heartbeat plugin = go True
+heartbeat plugin = go True 0
   where
-    go wasAnswering = do
+    go wasAnswering missed = do
       stop <- readTVarIO plugin.stopping
       unless stop do
-        answering <- readTVarIO plugin.conn >>= \case
-          Nothing -> pure wasAnswering   -- down: `supervise` says so, and starts it again
+        began <- time_now
+        (answering, missed') <- readTVarIO plugin.conn >>= \case
+          Nothing -> pure (wasAnswering, 0)   -- down: `supervise` says so, and starts it again
           Just c  -> do
-            r <- timeout heartbeatEvery (rawRequest c "ping" Null)
-            when (isJust r) (time_now >>= atomically . writeTVar plugin.answered . Just)
-            pure (isJust r)
+            before <- readTVarIO c.streamed
+            there  <- isJust <$> timeout heartbeatEvery (rawRequest c "ping" Null)
+            when there (time_now >>= atomically . writeTVar plugin.answered . Just)
+            works  <- if there then working c else pure False
+            busy   <- (||) <$> ((/= before) <$> readTVarIO c.streamed) <*> sending c
+            pure (there, if (there && works) || busy then 0 else missed + 1)
         when (wasAnswering && not answering) do
           plugin.log [i|plugin "#{nameOf plugin}" is running but didn't answer the heartbeat within #{heartbeatEvery `div` 1000000} s: busy, or stuck|]
         when (answering && not wasAnswering) (plugin.log [i|plugin "#{nameOf plugin}" answers the heartbeat again|])
-        threadDelay heartbeatEvery
-        go answering
+        when (missed' >= stuckAfter) restart
+        -- A beat every `heartbeatEvery`, however long this one waited.
+        took <- (`time_diff` began) <$> time_now
+        threadDelay (max 0 (heartbeatEvery - round (took * 1000000)))
+        if missed' >= stuckAfter then go True 0 else go answering missed'
+
+    -- Does it get work done? Asked only when there's reason to doubt it.
+    working c = readTVarIO plugin.doubted >>= \case
+      False -> pure True
+      True  -> Map.lookupMin <$> readTVarIO plugin.opened >>= \case
+        Nothing       -> True <$ atomically (writeTVar plugin.doubted False)    -- nothing to ask it for
+        Just (tid, _) -> isJust <$> waitFor plugin heartbeatEvery (rawRequest c "stat" (object [ "target" .= tid, "path" .= ("/" :: Text) ]))
+
+    -- An upload is on its way to it: it may be quiet because it's taking that in.
+    sending c = (||) <$> (not . Map.null <$> readTVarIO c.credits) <*> (isNothing <$> tryReadMVar c.writeLock)
+
+    restart = readTVarIO plugin.conn >>= traverse_ \c -> do
+      plugin.log [i|plugin "#{nameOf plugin}" is stuck: it hasn't answered through #{stuckAfter} heartbeats, and no file is moving. Stopping it, to start it again|]
+      terminateProcess c.process
 
 
--- | Is the plugin there: running, and heard from at the last heartbeat or the one before?
+-- | Wait for the plugin, this long at most; whether it answered is noted
+-- (`doubted`: the heartbeat looks into it).
+waitFor :: Plugin m -> Int -> IO a -> IO (Maybe a)
+waitFor plugin limit io = do
+  r <- timeout limit io
+  r <$ atomically (writeTVar plugin.doubted (isNothing r))
+
+
+-- | Is the plugin there: running, heard from at the last heartbeat or the one
+-- before, and not in doubt (its last request answered)?
 answering :: Plugin m -> IO Bool
 answering plugin = do
   running <- isJust <$> readTVarIO plugin.conn
   heard   <- readTVarIO plugin.answered
+  doubted <- readTVarIO plugin.doubted
   now     <- time_now
-  pure (running && maybe False (\at -> now `time_diff` at < 2.5 * fromIntegral (heartbeatEvery `div` 1000000)) heard)
+  pure (running && not doubted && maybe False (\at -> now `time_diff` at < 2.5 * fromIntegral (heartbeatEvery `div` 1000000)) heard)
 
 
 stopPlugin :: Plugin m -> IO ()
@@ -255,7 +296,7 @@ spawn logLine nudged cfg = case cfg.command of
         hSetBinaryMode hin True
         hSetBinaryMode hout True
         c <- Connection hin ph <$> newMVar () <*> newTVarIO 1 <*> newTVarIO mempty <*> newTVarIO mempty
-                               <*> newTVarIO mempty <*> newTVarIO False <*> newEmptyTMVarIO
+                               <*> newTVarIO mempty <*> newTVarIO False <*> newTVarIO 0 <*> newEmptyTMVarIO
         _ <- forkIO (readLoop logLine nudged cfg c hout `finally` closeConnection c)
         _ <- forkIO (stderrLoop logLine cfg herr)
         pure (Right c)
@@ -315,6 +356,7 @@ readLoop logLine nudged cfg c hout = go ""
       Right (Just (frame, rest)) -> route frame >> drain rest
     route = \case
       DataFrame stream bytes -> do
+        atomically (modifyTVar' c.streamed (+ 1))
         -- A plugin that counts bytes by the stream never has more on its way
         -- than the queue takes, so this doesn't wait. One that doesn't is
         -- held here while the reader of that stream is behind: the pipe
@@ -393,7 +435,22 @@ rawRequest c method params = do
   let answer = tryAny (send c (JsonFrame (encodeMessage (Request rid method params)))) >>= \case
         Left _  -> pure (Left unavailable)
         Right _ -> atomically (readTMVar v)
-  answer `finally` atomically (modifyTVar' c.pending (Map.delete rid))
+  answer `finally` letGo c rid v
+
+
+-- | A request is no longer waited for. If it hasn't answered, the plugin is
+-- told (`cancel`) so it stops working on it: a download nobody reads would
+-- otherwise keep one of its hands busy for good. Told from another thread:
+-- whoever gave up isn't made to wait on a plugin that isn't reading.
+letGo :: Connection -> Int -> TMVar (Either RpcError Value) -> IO ()
+letGo c rid v = do
+  unanswered <- atomically do
+    modifyTVar' c.pending (Map.delete rid)
+    modifyTVar' c.streams (Map.delete rid)
+    isNothing <$> tryReadTMVar v
+  when unanswered do
+    let cancel = JsonFrame (encodeMessage (Notification "cancel" (object [ "id" .= rid ])))
+    void (forkIO (void (tryAny (send c cancel))))
 
 
 register :: Connection -> IO (Int, TMVar (Either RpcError Value))
@@ -436,15 +493,21 @@ needsSignIn :: RpcError -> Bool
 needsSignIn e = e.kind == Just "sign_in"
 
 
+-- | The plugin's connection, to ask it something. Not while it's in doubt:
+-- what's asked then fails at once, not after a minute's wait each time.
 connection :: Plugin m -> IO Connection
-connection plugin = readTVarIO plugin.conn >>= maybe (throwIO (toNoodleOSError plugin unavailable)) pure
+connection plugin = do
+  doubted <- readTVarIO plugin.doubted
+  when doubted $ throwIO $ NoodleOSError TargetError
+    [i|The plugin "#{nameOf plugin}" (a program noodleOS runs) didn't answer its last request. noodleOS is checking on it, and starts it again if it stays silent: try again in a moment.|]
+  readTVarIO plugin.conn >>= maybe (throwIO (toNoodleOSError plugin unavailable)) pure
 
 
 -- | A request; its answer, or the plugin's error as a NoodleOSError.
 request :: Plugin m -> Text -> Value -> IO Value
 request plugin method params = do
   c <- connection plugin
-  r <- timeout requestTimeout (rawRequest c method params)
+  r <- waitFor plugin requestTimeout (rawRequest c method params)
   case r of
     Nothing         -> noAnswer plugin method
     Just (Left e)   -> failed plugin method e
@@ -458,7 +521,7 @@ requestEither :: Plugin m -> Text -> Value -> IO (Either RpcError Value)
 requestEither plugin method params =
   readTVarIO plugin.conn >>= \case
     Nothing -> pure (Left unavailable)
-    Just c  -> fromMaybe (Left unavailable) <$> timeout requestTimeout (rawRequest c method params)
+    Just c  -> fromMaybe (Left unavailable) <$> waitFor plugin requestTimeout (rawRequest c method params)
 
 
 -- | A request whose answer is bytes: they arrive on a stream noodleOS numbers
@@ -471,7 +534,7 @@ requestRead plugin method params =
     -- first: an error mid-stream ends the stream.
     counted <- liftIO (readTVarIO c.windows)
     let loop taken = do
-          next <- liftIO (timeout streamIdleTimeout (atomically ((Left <$> readTBQueue q) `orElse` (Right <$> readTMVar v))))
+          next <- liftIO (waitFor plugin streamIdleTimeout (atomically ((Left <$> readTBQueue q) `orElse` (Right <$> readTMVar v))))
           case next of
             Nothing              -> liftIO (noAnswer plugin method)
             Just (Left (Just b)) -> do
@@ -494,11 +557,9 @@ requestRead plugin method params =
       q <- newTBQueueIO (if counted then 65536 else 8)
       atomically (modifyTVar' c.streams (Map.insert rid q))
       pure (c, rid, v, q)
-    close (c, rid, _, _) = atomically do
-      modifyTVar' c.streams (Map.delete rid)
-      modifyTVar' c.pending (Map.delete rid)
+    close (c, rid, v, _) = letGo c rid v
     answer v = do
-      r <- timeout requestTimeout (atomically (readTMVar v))
+      r <- waitFor plugin requestTimeout (atomically (readTMVar v))
       case r of
         Nothing        -> noAnswer plugin method
         Just (Left e)  -> failed plugin method e
@@ -511,44 +572,45 @@ requestWrite :: BackendPlugin -> Text -> (Int -> Value) -> ConduitT () ByteStrin
 requestWrite plugin method params source = do
   c <- connection plugin
   (rid, v) <- register c
-  sent <- tryAny $
-    if plugin.manifest.supports.concurrent
-      -- Frame by frame: other requests go out between an upload's frames.
-      -- Where the plugin counts bytes, no more than a window of them is on
-      -- its way untaken: a slow upload waits here, and holds up nothing else.
-      then do
-        counted <- readTVarIO c.windows
-        atomically (modifyTVar' c.credits (Map.insert rid streamWindow))
-        let room p = when counted do
-              granted <- timeout streamIdleTimeout $ atomically do
-                gone <- isJust <$> tryReadTMVar c.closed
-                left <- Map.findWithDefault 0 rid <$> readTVar c.credits
-                unless gone (check (left > 0) >> modifyTVar' c.credits (Map.insert rid (left - BS.length p)))
-              when (isNothing granted) (noAnswer plugin method)
-        (do send c (JsonFrame (encodeMessage (Request rid method (params rid))))
-            runConduitRes $ source .| awaitForever \chunk ->
-              liftIO $ for_ (pieces chunk) \p -> room p >> send c (DataFrame rid p)
-            send c (DataFrame rid ""))
-          `finally` atomically (modifyTVar' c.credits (Map.delete rid))
-      -- All at once: a plugin that answers one request at a time reads the
-      -- file's frames right after the request, and nothing else in between.
-      else withMVar c.writeLock \_ -> do
-        BS.hPut c.stdinH (encodeFrame (JsonFrame (encodeMessage (Request rid method (params rid)))))
-        runConduitRes $ source .| awaitForever \chunk ->
-          liftIO $ for_ (pieces chunk) \p -> BS.hPut c.stdinH (encodeFrame (DataFrame rid p))
-        BS.hPut c.stdinH (encodeFrame (DataFrame rid ""))
-        hFlush c.stdinH
-  case sent of
-    Left _ -> do
-      atomically (modifyTVar' c.pending (Map.delete rid))
-      throwIO (toNoodleOSError plugin unavailable)
-    Right () -> do
-      r <- timeout requestTimeout (atomically (readTMVar v))
-      case r of
-        Nothing         -> noAnswer plugin method
-        Just (Left e)   -> failed plugin method e
-        Just (Right x)  -> pure x
+  sendAll c rid v `finally` letGo c rid v
   where
+    sendAll c rid v = do
+      sent <- tryAny $
+        if plugin.manifest.supports.concurrent
+          -- Frame by frame: other requests go out between an upload's frames.
+          -- Where the plugin counts bytes, no more than a window of them is on
+          -- its way untaken: a slow upload waits here, and holds up nothing else.
+          then do
+            counted <- readTVarIO c.windows
+            atomically (modifyTVar' c.credits (Map.insert rid streamWindow))
+            let room p = when counted do
+                  granted <- waitFor plugin streamIdleTimeout $ atomically do
+                    gone <- isJust <$> tryReadTMVar c.closed
+                    left <- Map.findWithDefault 0 rid <$> readTVar c.credits
+                    unless gone (check (left > 0) >> modifyTVar' c.credits (Map.insert rid (left - BS.length p)))
+                  when (isNothing granted) (noAnswer plugin method)
+            (do send c (JsonFrame (encodeMessage (Request rid method (params rid))))
+                runConduitRes $ source .| awaitForever \chunk ->
+                  liftIO $ for_ (pieces chunk) \p -> room p >> send c (DataFrame rid p)
+                send c (DataFrame rid ""))
+              `finally` atomically (modifyTVar' c.credits (Map.delete rid))
+          -- All at once: a plugin that answers one request at a time reads the
+          -- file's frames right after the request, and nothing else in between.
+          else withMVar c.writeLock \_ -> do
+            BS.hPut c.stdinH (encodeFrame (JsonFrame (encodeMessage (Request rid method (params rid)))))
+            runConduitRes $ source .| awaitForever \chunk ->
+              liftIO $ for_ (pieces chunk) \p -> BS.hPut c.stdinH (encodeFrame (DataFrame rid p))
+            BS.hPut c.stdinH (encodeFrame (DataFrame rid ""))
+            hFlush c.stdinH
+      case sent of
+        Left _ -> throwIO (toNoodleOSError plugin unavailable)
+        Right () -> do
+          r <- waitFor plugin requestTimeout (atomically (readTMVar v))
+          case r of
+            Nothing         -> noAnswer plugin method
+            Just (Left e)   -> failed plugin method e
+            Just (Right x)  -> pure x
+
     -- At most 1 MiB per frame; an empty chunk would end the stream early.
     pieces b
       | BS.null b = []

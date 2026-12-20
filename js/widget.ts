@@ -391,9 +391,11 @@ export function createWindow(opts: WindowOptions = {}): WindowHandle {
     },
 
     close() {
-      if (win.style.display === 'none') { win.remove(); handle.onClose?.(); return; }
+      // (No longer the front one, nor kept by being remembered as it.)
+      const gone = () => { win.remove(); if (_front === win) _front = null; handle.onClose?.(); };
+      if (win.style.display === 'none') { gone(); return; }
       win.classList.add('noodleos-window-closing');
-      win.addEventListener('animationend', () => { win.remove(); handle.onClose?.(); }, { once: true });
+      win.addEventListener('animationend', gone, { once: true });
     },
 
     minimize() { win.style.display = 'none'; handle.onMinimize?.(); },

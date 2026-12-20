@@ -19,7 +19,7 @@ import Log (runLogT, LogLevel(..))
 import System.Directory (createDirectoryIfMissing, doesFileExist, getTemporaryDirectory, removePathForcibly)
 import System.Environment (setEnv)
 import System.FilePath ((</>))
-import Control.Concurrent (threadDelay)
+import Control.Concurrent (forkIO, threadDelay)
 import System.Timeout (timeout)
 import Text.Toml (TomlValue(..))
 import NoodleOS.Target.Types (AnyTarget, getTargetId, toText)
@@ -216,6 +216,64 @@ spec = describe "Backend plugins" do
       fmap (BS.take 1) start `shouldBe` Just "\7"
       listed <- timeout 10000000 (run env (map (.path) <$> st.ls (AbsPath "/")))
       listed `shouldBe` Just [AbsPath "/big.bin"]
+
+  it "a download given up on is given up in the plugin too: it's told to stop" do
+    env <- defaultEnv
+    tmp <- getTemporaryDirectory
+    let told = tmp </> "noodleos-test-cancelled"
+    removePathForcibly told
+    -- The example plugin, noting what it's told to stop, and never ending a read by itself.
+    cmd <- patched $ unlines
+      [ "import time"
+      , "def cancel(p):"
+      , "    open(" <> show told <> ", 'w').write(str(p['id']))"
+      , "folder.METHODS['cancel'] = cancel"
+      , "plain_read = folder.METHODS['read']"
+      , "def read(p):"
+      , "    plain_read(p)"
+      , "    time.sleep(0.5)"
+      , "    raise folder.Fail('unavailable', 'never the end')"
+      , "folder.METHODS['read'] = read"
+      ]
+    withPlugin cmd [] \p -> withFolder \dir -> do
+      Right t <- open env p dir
+      Just st <- pure (targetStorage t)
+      BS.writeFile (dir </> "a.bin") "abc"
+      info <- run env (st.get (AbsPath "/a.bin"))
+      -- The first bytes, and then away, before the plugin has answered.
+      start <- run env (st.readStream info Nothing Nothing >>= liftIO . runConduitRes . (.| headC))
+      start `shouldBe` Just "abc"
+      _ <- timeout 5000000 (run env (st.ls (AbsPath "/")))
+      doesFileExist told `shouldReturn` True
+
+  it "a plugin that stops answering is started again, and works" do
+    env <- defaultEnv
+    tmp <- getTemporaryDirectory
+    let started = tmp </> "noodleos-test-started"
+    removePathForcibly started
+    -- The example plugin, saying each time it starts; the first time, a
+    -- listing never ends (and, answering one request at a time, nor does anything after it).
+    cmd <- patched $ unlines
+      [ "import os, time"
+      , "first = not os.path.exists(" <> show started <> ")"
+      , "open(" <> show started <> ", 'a').write('started\\n')"
+      , "plain_list = folder.METHODS['list']"
+      , "def list_(p):"
+      , "    while first: time.sleep(1)"
+      , "    return plain_list(p)"
+      , "folder.METHODS['list'] = list_"
+      ]
+    withPlugin cmd [] \p -> withFolder \dir -> do
+      Right t <- open env p dir
+      Just st <- pure (targetStorage t)
+      _ <- forkIO (void (runNoodleOS env (st.ls (AbsPath "/"))))
+      -- Silent through three beats: stopped, started again, its target reopened.
+      let restarted = (== 2) . length . lines <$> readFile started
+          untilM cond wait = cond >>= \ok -> unless ok (wait >> untilM cond wait)
+      again <- timeout 60000000 (untilM restarted (threadDelay 1000000))
+      again `shouldBe` Just ()
+      listed <- timeout 10000000 (run env (st.ls (AbsPath "/")))
+      listed `shouldBe` Just []
 
   it "a running plugin answers the heartbeat" do
     withPlugin examplePlugin [] \p -> do

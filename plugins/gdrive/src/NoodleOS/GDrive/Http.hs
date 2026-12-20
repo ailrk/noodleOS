@@ -88,7 +88,9 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
             , queryString     = renderQuery True query
             , requestHeaders  = (hAuthorization, "Bearer " <> TE.encodeUtf8 tok) : bodyHeaders <> headers
             , requestBody     = reqBody
-            , responseTimeout = responseTimeoutMicro (120 * 1000000)
+            -- Well inside the minute noodleOS waits for a plugin: a call Google
+            -- leaves hanging is an error noodleOS is told, not silence.
+            , responseTimeout = responseTimeoutMicro (30 * 1000000)
             }
       started <- newIORef False
       -- A slot is held until the answer starts, not while its body is read:

@@ -258,7 +258,7 @@ Every request but `initialize` and `ping` has `target`. A file is
 `{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
 Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_path`,
 `denied`, `unsupported`, `sign_in` or `internal`; their message is shown to the user. What a plugin
-may send unasked are notifications: `log`, `changed` and `window` (below). A plugin exits when its stdin
+may send unasked are notifications: `log`, `changed` and `window` (below); noodleOS sends `window` and `cancel`. A plugin exits when its stdin
 closes.
 
 A plugin whose files are behind a sign-in says `"signIn": true` in `supports`, and
@@ -296,10 +296,20 @@ a megabyte or so at a time. A slow download or upload then holds up only itself,
 frames of other requests behind it. A plugin that doesn't count is sent, and may send,
 bytes as fast as the pipe takes them.
 
+noodleOS waits a minute for an answer (and a minute between the pieces of a file). A
+request it has stopped waiting for (the minute passed, or whoever was downloading went
+away) is given up with the notification `cancel {id}`: a plugin that works on several
+requests at once should stop working on that one, and needn't answer it. One that ignores
+`cancel` keeps a hand busy for nothing.
+
 Every 10 seconds noodleOS sends `ping`, with no params, to see that the plugin still
 answers; a running program can be stuck. Any answer counts, an error for an unknown method
-too, but answer it at once, not behind other work. Settings → Debug → Plugins shows whether
-each plugin is running and how long ago it answered.
+too, but answer it at once, not behind other work. After a request has gone unanswered,
+the target is shown as away, what's asked of it fails at once, and the heartbeat asks for
+real work as well (`stat` of `/`) until that's answered. A plugin that fails the heartbeat
+three times running, with no file moving either way meanwhile, is stopped and started
+again, and its targets reopened. Settings → Debug → Plugins shows whether each plugin is running and
+how long ago it answered.
 
 noodleOS checks every answer: a path outside the folder asked about, a name that isn't
 valid, oversized frames and requests that take too long are refused, so a plugin can't

@@ -17,9 +17,7 @@ import NoodleOS.Env qualified as Env
 import NoodleOS.Locale (Locale)
 import NoodleOS.Template.Say (Saying, saying)
 import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Plugin (PluginJsFile)
 import NoodleOS.Session (Session(..), SessionId, TargetView(..), getRoot, getTarget, getTargetViews, Selected, Layout, ControlPanelState, withSession, getDisplay, getControlPanelState, TargetSessionData(..), getAllSelected)
-import NoodleOS.Session qualified as Session
 import NoodleOS.Target.Types (TargetId)
 import NoodleOS.Sort (SortFileBy)
 import NoodleOS.Types (Display(..), Env)
@@ -48,7 +46,6 @@ data TemplateContext = TemplateContext
   , currentTarget     :: ~TargetView
   , root              :: ~Root
   , oidcAuthProviders :: ~OIDCAuthProviders
-  , pluginJsFiles     :: ~[PluginJsFile]
   }
 
 
@@ -67,7 +64,6 @@ makeTemplateContext sessionId targetId = do
   noLogin           <- Env.hasNoLogin <$> ask @Env
   needsSetup        <- Setup.needsSetup
   oidcAuthProviders <- asks (.oidcAuthProviders)
-  pluginJsFiles     <- Session.pluginJsFiles
 
   withSession sessionId \s -> do
     display       <- getDisplay s
@@ -94,5 +90,4 @@ makeTemplateContext sessionId targetId = do
       , currentDir         = currentDir
       , currentTarget      = currentTarget
       , oidcAuthProviders  = oidcAuthProviders
-      , pluginJsFiles      = pluginJsFiles
       }

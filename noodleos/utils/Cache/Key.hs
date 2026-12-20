@@ -4,6 +4,7 @@
 module Cache.Key (SomeCacheKey(..), CacheKey(..), mkCacheKey) where
 
 import Data.ByteString (ByteString)
+import Data.ByteString qualified as BS
 import Data.ByteString.Builder (Builder)
 import Data.ByteString.Builder qualified as Builder
 import Data.ByteString.Lazy (toStrict)
@@ -35,10 +36,13 @@ newtype CacheKey a = CacheKey ByteString
   deriving newtype (Hashable)
 
 
+-- | Copied out of the Builder's buffer: that's 4 KiB however short the key,
+-- and a key kept would keep all of it.
 mkCacheKey :: [Builder] -> CacheKey a
 mkCacheKey =
   intersperse (Builder.charUtf8 ':')
   >>> mconcat
   >>> Builder.toLazyByteString
   >>> toStrict
+  >>> BS.copy
   >>> CacheKey

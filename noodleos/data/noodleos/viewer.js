@@ -76,6 +76,8 @@ class Viewer {
     _winHandle;
     _updateState;
     _pendingWinOpts;
+    /** What it listens to outside itself (the document's keys, fullscreen): let go of when it's put away. */
+    _lifetime = new AbortController();
     _handleWindowKey = (e) => {
         if (this.state === 'shown')
             this._handleKey(e.detail);
@@ -244,10 +246,11 @@ class Viewer {
             }
         };
         this.button.onclick = _ => this.hide();
+        const { signal } = this._lifetime;
         document.addEventListener('keydown', e => {
             if (this.state === 'shown' && !this._winHandle)
                 this._handleKey(e);
-        });
+        }, { signal });
         document.addEventListener('fullscreenchange', () => {
             if (document.fullscreenElement === this.viewer) {
                 this.startFooterAutoHide();
@@ -256,7 +259,7 @@ class Viewer {
                 this.stopFooterAutoHide();
             }
             this._updateScreenIcon();
-        });
+        }, { signal });
         this.toolbar.querySelector(`.${NAMESPACE}-prev`).onclick = () => this.prev();
         this.toolbar.querySelector(`.${NAMESPACE}-next`).onclick = () => this.next();
         this.toolbar.querySelector(`.${NAMESPACE}-rotate`).onclick = () => this.rotate();
@@ -434,11 +437,8 @@ class Viewer {
             this._winHandle = undefined;
             this._updateState = undefined;
             this.viewer.classList.remove('viewer-container--windowed');
-            this.pause();
-            this.stopFooterAutoHide();
-            this.rotation = 0;
             this.state = 'hidden';
-            this._updateScreenIcon();
+            this.destroy();
         });
     }
     hide() {
@@ -459,6 +459,7 @@ class Viewer {
         }
         this.viewer.remove();
         this.state = 'hidden';
+        this.destroy();
     }
     setWinOpts(opts) {
         this._pendingWinOpts = opts;
@@ -473,8 +474,17 @@ class Viewer {
             return;
         this.state = 'closed';
     }
+    /**
+     * Put away for good (hidden, or its window closed): what plays stops and
+     * lets go of its file, and nothing outside the viewer holds on to it. Every
+     * opening makes a viewer of its own, so none is shown again.
+     */
     destroy() {
-        throw new Error('not implemented');
+        this.player?.destroy();
+        this.player = undefined;
+        this.pause();
+        this.stopFooterAutoHide();
+        this._lifetime.abort();
     }
 }
 function formatInterval(ms) {

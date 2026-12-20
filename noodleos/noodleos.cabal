@@ -443,6 +443,8 @@ executable noodleos
   import:                 shared
   main-is:                Main.hs
   hs-source-dirs:         app
+  -- Runtime options may be given (+RTS ... -RTS, or GHCRTS): a memory cap (-M), say.
+  ghc-options:            -rtsopts
   build-depends:          noodleos,
                           noodleos:noodleos-prelude
 

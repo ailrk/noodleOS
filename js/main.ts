@@ -406,8 +406,9 @@ function isCompleteLocation(loc: unknown): loc is ViewerSaveState {
 
 
 // Wrap window.noodleos.registerPlugin so node defs are picked up automatically
-// each time plugins are (re-)registered after an htmx swap. A definition that
-// can't work is reported and left out.
+// each time plugins are (re-)registered: once a page, and again when their code
+// changes (UpdatePlugins swaps #noodleos-plugins). A definition that can't work
+// is reported and left out.
 const checkedPlugins = new WeakSet<object>();
 
 function acceptPlugin(def: JsPluginDef): boolean {

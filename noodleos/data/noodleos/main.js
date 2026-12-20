@@ -386,8 +386,9 @@ function isCompleteLocation(loc) {
     return !!l && typeof l.path === 'string' && typeof l.mime === 'string' && typeof l.targetId === 'string' && !!l.targetId;
 }
 // Wrap window.noodleos.registerPlugin so node defs are picked up automatically
-// each time plugins are (re-)registered after an htmx swap. A definition that
-// can't work is reported and left out.
+// each time plugins are (re-)registered: once a page, and again when their code
+// changes (UpdatePlugins swaps #noodleos-plugins). A definition that can't work
+// is reported and left out.
 const checkedPlugins = new WeakSet();
 function acceptPlugin(def) {
     if (def && typeof def === 'object') {

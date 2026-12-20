@@ -457,8 +457,12 @@ export function createPlayer(opts) {
             cancelAnimationFrame(frame);
             document.removeEventListener('fullscreenchange', onFull);
             media.pause();
-            if (track?.src.startsWith('blob:'))
+            // Taken out, not only revoked: the document keeps a subtitle track it
+            // knows of (for its styles), and the track keeps the video and all this.
+            if (track) {
                 URL.revokeObjectURL(track.src);
+                track.remove();
+            }
             media.removeAttribute('src');
             media.load(); // lets go of the connection
             void audio?.close();

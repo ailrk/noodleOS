@@ -445,6 +445,41 @@
   // ---------------------------------------------------------------------
   // Excel
   // ---------------------------------------------------------------------
+  // A sheet, and its shared strings, are read by scanning their text: a sheet
+  // of a million cells is more than the browser's XML parser takes quickly.
+  // (Tags may come with a namespace prefix: x:row, x:c.)
+  const tag = name => `<(?:\\w+:)?${name}\\b([^>]*?)(?:\\/>|>([\\s\\S]*?)<\\/(?:\\w+:)?${name}>)`;
+  const ROW = new RegExp(tag('row'), 'g'), CELL = new RegExp(tag('c'), 'g'), SI = new RegExp(tag('si'), 'g');
+  const TEXT = /<(?:\w+:)?t\b[^>]*>([\s\S]*?)<\/(?:\w+:)?t>/g, PHONETIC = /<(?:\w+:)?rPh\b[\s\S]*?<\/(?:\w+:)?rPh>/g;
+  const MERGE = /<(?:\w+:)?mergeCell\b[^>]*?\sref="([^"]+)"/g;
+  const VALUE = /<(?:\w+:)?v>([\s\S]*?)<\/(?:\w+:)?v>/;
+  const attrOf = name => { const re = new RegExp(`\\s${name}="([^"]*)"`); return s => re.exec(s)?.[1] ?? null; };
+  const refOf = attrOf('r'), typeOf = attrOf('t'), styleOf = attrOf('s');
+  const ENTITY = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
+  const unescape = s => s.indexOf('&') < 0 ? s : s.replace(/&(#x[0-9a-f]+|#\d+|\w+);/gi, (m, e) =>
+    e[0] !== '#' ? ENTITY[e] ?? m : String.fromCodePoint(e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : Number(e.slice(1))));
+  /** The words of a run of text: every <t> in it but a reading aid's (rPh). */
+  const words = inner => { let out = ''; for (const m of (inner ?? '').replace(PHONETIC, '').matchAll(TEXT)) out += unescape(m[1]); return out; };
+  /** A sheet's cells, as rows of raw cells { x, type, style, raw } (raw: what <v> held, or the inline text). */
+  function* sheetCells(text) {
+    let y = -1;
+    for (const row of text.matchAll(ROW)) {
+      const r = refOf(row[1]);
+      y = r ? Number(r) - 1 : y + 1;
+      let x = -1;
+      const cells = [];
+      for (const c of (row[2] ?? '').matchAll(CELL)) {
+        const ref = refOf(c[1]);
+        x = ref ? column(ref) : x + 1;
+        const type = typeOf(c[1]), inner = c[2] ?? '';
+        cells.push({ x, type, style: Number(styleOf(c[1]) ?? 0), raw: type === 'inlineStr' ? words(inner) : unescape(VALUE.exec(inner)?.[1] ?? '') });
+      }
+      yield [y, cells];
+    }
+  }
+  /** A cell reference's column, from 0: A1 → 0, AB7 → 27. */
+  const column = ref => { let x = 0; for (let i = 0; i < ref.length; i++) { const ch = ref.charCodeAt(i); if (ch < 65 || ch > 90) break; x = x * 26 + ch - 64; } return x - 1; };
+
   async function xlsx(params, ui) {
     const view = frame(ui, params, { width: 920 });
     try {
@@ -452,7 +487,7 @@
       const book = await zip.xml('xl/workbook.xml');
       if (!book) throw new Error(T('not an Excel workbook'));
       const parts = await zip.rels('xl/workbook.xml');
-      const strings = all(await zip.xml('xl/sharedStrings.xml'), 'si').map(si => all(si, 't').map(t => t.textContent).join(''));
+      const strings = [...(await zip.text('xl/sharedStrings.xml') ?? '').matchAll(SI)].map(m => words(m[2]));
       // Which cells are dates: a number is one when its format says so.
       const styles = await zip.xml('xl/styles.xml');
       const custom = Object.fromEntries(all(styles, 'numFmt').map(f => [attr(f, 'numFmtId'), attr(f, 'formatCode')]));
@@ -460,27 +495,22 @@
         const id = Number(attr(xf, 'numFmtId') ?? 0);
         return (id >= 14 && id <= 22) || (id >= 45 && id <= 47) || /[ymdh]/i.test((custom[id] ?? '').replace(/\[[^\]]*\]|"[^"]*"/g, ''));
       });
-      const place = ref => { const m = /^([A-Z]+)(\d+)$/.exec(ref); let x = 0; for (const ch of m[1]) x = x * 26 + ch.charCodeAt(0) - 64; return [Number(m[2]) - 1, x - 1]; };
+      const place = ref => [Number(/\d+/.exec(ref)[0]) - 1, column(ref)];
       const sheets = all(book, 'sheet').map(s => ({ name: attr(s, 'name'), part: parts[rid(s)]?.target }));
       const body = h('div', { class: 'vw-body' }), tabs = h('div', { class: 'vw-tabs', role: 'tablist' });
       const show = async n => {
         [...tabs.children].forEach((t, i) => t.setAttribute('aria-selected', String(i === n)));
-        const sheet = await zip.xml(sheets[n].part);
+        const sheet = await zip.text(sheets[n].part) ?? '';
         const rows = [];
-        let y = -1;
-        for (const rowEl of all(sheet, 'row')) {
-          y = attr(rowEl, 'r') ? Number(attr(rowEl, 'r')) - 1 : y + 1;
-          let x = -1;
-          for (const c of kids(rowEl, 'c')) {
-            x = attr(c, 'r') ? place(attr(c, 'r'))[1] : x + 1;
-            const type = attr(c, 't'), raw = kid(c, 'v')?.textContent ?? '';
+        for (const [y, cells] of sheetCells(sheet)) {
+          for (const { x, type, style, raw } of cells) {
             // (A cell with nothing in it is only formatting: sheets have those far past their last value.)
             if ((raw === '' && type !== 'inlineStr') || x >= MOST_COLUMNS) continue;
-            let value = type === 's' ? strings[Number(raw)] ?? '' : type === 'inlineStr' ? all(c, 't').map(t => t.textContent).join('') : type === 'b' ? (raw === '1' ? 'TRUE' : 'FALSE') : raw;
+            let value = type === 's' ? strings[Number(raw)] ?? '' : type === 'b' ? (raw === '1' ? 'TRUE' : 'FALSE') : raw;
             if (!type && raw !== '' && !isNaN(Number(raw))) {
               const n2 = Number(raw);
               // A date is days since the end of 1899; a time, a part of a day.
-              if (isDate[Number(attr(c, 's') ?? 0)]) { const d = new Date(Math.round((n2 - 25569) * 86400000)); value = n2 < 1 ? d.toISOString().slice(11, 19) : d.toISOString().slice(0, n2 % 1 ? 16 : 10).replace('T', ' '); }
+              if (isDate[style]) { const d = new Date(Math.round((n2 - 25569) * 86400000)); value = n2 < 1 ? d.toISOString().slice(11, 19) : d.toISOString().slice(0, n2 % 1 ? 16 : 10).replace('T', ' '); }
               else value = n2;
             }
             (rows[y] ??= [])[x] = value;
@@ -488,7 +518,7 @@
         }
         for (let r = 0; r < rows.length; r++) rows[r] ??= [];
         const spans = {};
-        for (const m of all(sheet, 'mergeCell')) { const [a, b] = attr(m, 'ref').split(':').map(place); if (b) spans[`${a[0]}/${a[1]}`] = [b[0] - a[0] + 1, b[1] - a[1] + 1]; }
+        for (const [, ref] of sheet.matchAll(MERGE)) { const [a, b] = ref.split(':').map(place); if (b) spans[`${a[0]}/${a[1]}`] = [b[0] - a[0] + 1, b[1] - a[1] + 1]; }
         body.replaceChildren(rows.length ? grid(rows, { spans }).table : h('div', { class: 'vw-note' }, T('This sheet is empty.')));
       };
       sheets.forEach((s, n) => tabs.append(h('button', { class: 'vw-tab', role: 'tab', onclick: () => show(n).catch(view.fail) }, s.name)));

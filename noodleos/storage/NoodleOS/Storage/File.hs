@@ -45,6 +45,7 @@ import System.IO.Error (isDoesNotExistError, ioeGetErrorType)
 import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
 import UnliftIO (withFile, IOMode (..), hClose, withTempFile)
+import UnliftIO.Async (pooledForConcurrentlyN)
 import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
 import Control.Monad (forever)
@@ -426,7 +427,8 @@ ls path = do
       (files, cacheDeps) <-
         unzip <$> do
           names <- listDirectory (coerce path)
-          forConcurrently names \name -> do
+          -- A few at a time: a thread for each of a folder's 100,000 files is 100,000 stacks.
+          pooledForConcurrentlyN 16 names \name -> do
             file <- get (AbsPath (coerce path </> name))
             let depKey = SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 file.path))
             pure (file, depKey)

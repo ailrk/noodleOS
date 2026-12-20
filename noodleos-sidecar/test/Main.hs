@@ -2,7 +2,7 @@
 module Main (main) where
 
 import Control.Concurrent (forkIO, threadDelay)
-import Control.Monad (forM_)
+import Control.Monad (forM_, forever)
 import Data.Aeson (Value(..), object, (.=))
 import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
@@ -12,6 +12,7 @@ import NoodleOS.Sidecar.Plugin
 import NoodleOS.Sidecar.Protocol
 import System.IO (Handle, hClose, hFlush)
 import System.Process (createPipe)
+import System.Timeout (timeout)
 import Test.Hspec
 
 
@@ -23,6 +24,7 @@ testPlugin host stored = Plugin
   , handle      = \call -> case call.method of
       "echo"  -> pure call.params
       "slow"  -> threadDelay 300000 >> pure (String "slow")
+      "hang"  -> forever (threadDelay 1000000)
       "read"  -> do
         call.send (BS.replicate (2 * 1024 * 1024 + 5) 7)   -- more than one frame's worth
         pure Null
@@ -178,3 +180,14 @@ main = hspec $ describe "NoodleOS.Sidecar.Plugin" do
         other -> expectationFailure (show other)
       sendRequest c 11 "nope" Null
       recvMessage c `shouldReturn` Response 11 (Left RpcError { code = -32000, message = "nope", kind = Just "unsupported" })
+
+  it "stops working on a request noodleOS gives up on: its hand is free for the next" do
+    withPlugin \c _ -> do
+      -- Every hand busy with a request that never ends; a fifth waits behind them.
+      forM_ [1 .. 4] \rid -> sendRequest c rid "hang" Null
+      sendRequest c 5 "echo" (String "after")
+      timeout 300000 (recvMessage c) `shouldReturn` Nothing
+      forM_ [1 .. 4] \rid -> sendFrame c (JsonFrame (encodeMessage (Notification "cancel" (object [ "id" .= (rid :: Int) ]))))
+      -- The four go unanswered; the fifth gets its turn.
+      timeout 5000000 (recvMessage c) `shouldReturn` Just (Response 5 (Right (String "after")))
+
