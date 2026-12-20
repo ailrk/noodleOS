@@ -24,6 +24,7 @@ module NoodleOS.FileIndex
   , Entry(..)
   , open
   , replaceFolder
+  , withPixels
   , stampsAfter
   , isStamped
   , walked
@@ -39,6 +40,7 @@ import NoodleOS.Prelude
 import GHC.Conc (getNumProcessors)
 import Control.Monad (replicateM)
 import UnliftIO.STM (retrySTM)
+import UnliftIO.Exception (bracket_)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.QSem (QSem, newQSem)
 import Data.ClientPath (AbsPath(..))
@@ -61,9 +63,12 @@ data FileIndex = FileIndex
     -- | Connections to read with, those not in use. None for an index in
     -- memory, which only its one connection sees: it's read through that.
   , readers :: Maybe (TVar [Connection])
-    -- | Thumbnails being made at once: as many as there are cores, up to
-    -- eight (each holds an image whole in memory).
+    -- | Images being read at once to make thumbnails of: as many as there
+    -- are cores, up to eight (each is held whole in memory).
   , making :: QSem
+    -- | The memory left for the pixels of the images being made small
+    -- (`pixelsAtMost` in all): see `withPixels`.
+  , pixels :: TVar Int
     -- | How far the walk of each target is (NoodleOS.Freshness). In memory only.
   , status :: TVar (Map TargetId Status)
   }
@@ -136,7 +141,8 @@ open file = do
     | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
   -- One to a core (they're made in C, each on a thread of its own), up to eight.
   making <- newQSem . max 2 . min 8 =<< getNumProcessors
-  pure FileIndex { conn = lock, readers, making, status }
+  pixels <- newTVarIO pixelsAtMost
+  pure FileIndex { conn = lock, readers, making, pixels, status }
   where
     connect = do
       c <- Sqlite.open file
@@ -144,6 +150,26 @@ open file = do
       Sqlite.execute_ c "PRAGMA synchronous = NORMAL"
       Sqlite.execute_ c "PRAGMA busy_timeout = 5000"
       pure c
+
+
+-- | The memory the pixels of images being made small may take together. A
+-- thumbnail is made of the image whole: a phone's photo is a hundred
+-- megabytes of pixels, and eight of them at once a gigabyte.
+pixelsAtMost :: Int
+pixelsAtMost = 256 * 1024 * 1024
+
+
+-- | Do something that takes this many bytes of pixels, when there's that
+-- much left of what they may take together (an image that's more than all
+-- of it has it all, alone).
+withPixels :: FileIndex -> Int -> IO a -> IO a
+withPixels idx bytes = bracket_ take' (atomically (modifyTVar' idx.pixels (+ wanted)))
+  where
+    wanted = min pixelsAtMost (max 0 bytes)
+    take' = atomically do
+      left <- readTVar idx.pixels
+      when (left < wanted) retrySTM
+      writeTVar idx.pixels (left - wanted)
 
 
 -- | How many read at the same time: more than that wait their turn.

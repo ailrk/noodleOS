@@ -18,13 +18,14 @@ module NoodleOS.Thumbnail
   , previewWithin
   , side
   , sourceAtMost
+  , cost
   ) where
 
 import NoodleOS.Prelude
 import Control.Monad (mfilter)
 import Data.Bits (shiftL, (.|.))
 import Foreign (Ptr, alloca, castPtr, nullPtr, peek)
-import Foreign.C.Types (CInt(..), CUChar)
+import Foreign.C.Types (CInt(..), CLLong(..), CUChar)
 import System.IO.Unsafe (unsafePerformIO)
 
 
@@ -55,6 +56,18 @@ canMake mime = mime `elem` [ "image/jpeg", "image/png", "image/gif", "image/bmp"
 -- way; one with see-through parts stays so (a PNG), any other is a JPEG.
 make :: ByteString -> Maybe Thumbnail
 make source = makeTurned (maybe 1 (.orientation) (exifOf source)) source
+
+
+-- | How many bytes of memory making an image's thumbnail takes while it's
+-- made: its pixels, all of them, four bytes each (a photo of 24 million is
+-- 96 MB). 0: no thumbnail is made of it.
+cost :: ByteString -> Int
+cost source = unsafePerformIO $       -- (it depends on the bytes alone)
+  bs_unsafeUseAsCStringLen source \(from, size) ->
+    fromIntegral <$> noodleos_thumbnail_cost (castPtr from) (fromIntegral size)
+
+foreign import ccall unsafe "noodleos_thumbnail_cost"
+  noodleos_thumbnail_cost :: Ptr CUChar -> CInt -> IO CLLong
 
 
 -- | The thumbnail of a photo from the small picture a camera puts at its

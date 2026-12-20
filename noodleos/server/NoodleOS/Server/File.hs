@@ -460,7 +460,9 @@ thumbnail env sessionId _ _ = Tagged $ \req respond -> do
                   lBS_toStrict <$> runResourceT (runConduit (source .| Conduit.sinkLazy))
             made <- bracket_ (waitQSem env.fileIndex.making) (signalQSem env.fileIndex.making) $ tryAny do
               quick <- if photo then either (const Nothing) Thumbnail.fromPreview <$> tryAny (the (Just (0, Thumbnail.previewWithin))) else pure Nothing
-              evaluate . force' =<< maybe (Thumbnail.make <$> the Nothing) (pure . Just) quick
+              -- (The whole image, made small: when there's room for its pixels.)
+              let whole = the Nothing >>= \bytes -> FileIndex.withPixels env.fileIndex (Thumbnail.cost bytes) (evaluate (force' (Thumbnail.make bytes)))
+              maybe whole (evaluate . force' . Just) quick
             let (mime, bytes) = case made of
                   Right (Just t) -> (t.mime, t.bytes)
                   _              -> ("", "")

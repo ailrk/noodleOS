@@ -3,6 +3,9 @@
 // or as a PNG where it has see-through parts.
 #include <stdlib.h>
 #include <string.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 #define STBI_NO_STDIO
 #define STBI_NO_HDR
@@ -91,11 +94,32 @@ static unsigned char *upright(unsigned char *px, int *w, int *h, int how) {
   return out;
 }
 
+// How many bytes reading the image in `source` takes: its pixels, four bytes
+// each. 0: it isn't an image that's read. (Found from its start: nothing is read yet.)
+long long noodleos_thumbnail_cost(const unsigned char *source, int size) {
+  int w, h, n;
+  if (!stbi_info_from_memory(source, size, &w, &h, &n) || w < 1 || h < 1 || (long long)w * h > MOST_PIXELS) return 0;
+  return (long long)w * h * 4;
+}
+
+// An image's pixels are a large piece of memory, had for a moment. The C
+// library is told to take pieces that size from the system each by itself,
+// so that they go back to it when let go of: it would otherwise keep what
+// it once had (for each thread that asked), and a server that made a
+// hundred thumbnails would hold hundreds of megabytes it has no use for.
+static void large_pieces_go_back(void) {
+#ifdef __GLIBC__
+  static int told = 0;
+  if (!told) { told = 1; mallopt(M_MMAP_THRESHOLD, 256 * 1024); }
+#endif
+}
+
 // The thumbnail of the image in `source`: its bytes (to be freed), their
 // length in *length, and in *png whether they're a PNG (else a JPEG). NULL
 // if the bytes can't be read as an image.
 unsigned char *noodleos_thumbnail(const unsigned char *source, int size, int most, int orientation, int quality, int *length, int *png) {
   int w, h, n;
+  large_pieces_go_back();
   if (!stbi_info_from_memory(source, size, &w, &h, &n) || w < 1 || h < 1 || (long long)w * h > MOST_PIXELS) return NULL;
   unsigned char *whole = stbi_load_from_memory(source, size, &w, &h, &n, 4);
   if (!whole) return NULL;

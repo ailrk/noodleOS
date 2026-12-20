@@ -255,6 +255,28 @@ thumbnails = describe "a thumbnail" do
     pictures <- traverse (made Thumbnail.make) (cut picture <> flipped picture)
     [ show e | Left e <- previews <> pictures ] `shouldBe` []
 
+  it "says what memory making one takes: the image's pixels, four bytes each" do
+    Thumbnail.cost (plain 300 200) `shouldBe` 300 * 200 * 4
+    Thumbnail.cost "not a picture at all" `shouldBe` 0
+
+  it "is made only when there's room for the image's pixels: big ones a few at a time, one too big alone" do
+    idx    <- FileIndex.open ":memory:"
+    atOnce <- newTVarIO (0 :: Int, 0 :: Int)      -- how many are being made, and the most there were
+    let making bytes = FileIndex.withPixels idx bytes do
+          atomically (modifyTVar' atOnce (\(n, most) -> (n + 1, max most (n + 1))))
+          threadDelay 20000
+          atomically (modifyTVar' atOnce (\(n, most) -> (n - 1, most)))
+        mostAtOnce bytes = do
+          atomically (writeTVar atOnce (0, 0))
+          forConcurrently_ [1 .. 12 :: Int] (\_ -> making bytes)
+          snd <$> readTVarIO atOnce
+    -- 96 MB of pixels each (a phone's photo): two fit in what's allowed, not three.
+    mostAtOnce (96 * 1024 * 1024) `shouldReturn` 2
+    -- Small ones: all at once.
+    (>= 8) <$> mostAtOnce (1024 * 1024) `shouldReturn` True
+    -- More than is allowed in all: made all the same, by itself.
+    mostAtOnce (1024 * 1024 * 1024) `shouldReturn` 1
+
   it "isn't made of what isn't an image" do
     isNothing (Thumbnail.make "not a picture at all") `shouldBe` True
     Thumbnail.canMake "image/jpeg" `shouldBe` True
