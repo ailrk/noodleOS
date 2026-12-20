@@ -10,9 +10,16 @@
 --
 -- A folder that isn't what it was is put right in the index of names
 -- (NoodleOS.FileIndex), and everyone looking at it sees it change.
+--
+-- A target on this machine isn't watched whole (a watch a folder, for a
+-- home of a hundred thousand of them): the folders someone has open are
+-- watched, and the rest is looked over every minute by its folders' stamps
+-- (NoodleOS.Storage.Changes), which lists only those that changed. A search
+-- of every target has it looked over first (`lookOver`).
 module NoodleOS.Freshness
   ( noted
   , followTargets
+  , lookOver
   ) where
 
 import NoodleOS.Prelude
@@ -26,7 +33,10 @@ import NoodleOS.Monad (NoodleOS, runNoodleOS)
 import NoodleOS.Notification.Notifier qualified as Notifier
 import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session.Types (Pool(..), Session(..), TargetSessionData(..))
+import NoodleOS.Storage.Changes (Stamp)
 import NoodleOS.Storage.Follow (Follower(..))
+import NoodleOS.Target.Types (TargetId)
+import UnliftIO.STM (checkSTM, registerDelay)
 import NoodleOS.Storage.Follow qualified as Follow
 import NoodleOS.Target.Types (AnyTarget, getTargetId)
 import NoodleOS.Location (Location)
@@ -36,9 +46,12 @@ import NoodleOS.Location qualified as Location
 -- | What a folder holds now. If that's not what it held, every session
 -- that's in the folder is told to show it again. (The page that was just
 -- shown it, having listed it, takes no notice: see js/liveFolder.ts.)
-noted :: Env -> Location -> [FileInfo] -> IO ()
-noted env at files = do
-  changed <- FileIndex.replaceFolder env.fileIndex at files
+--
+-- `stamp`: the folder's own from just before it was listed, where whoever
+-- listed it took one (NoodleOS.Storage.Follow).
+noted :: Env -> Location -> Maybe Stamp -> [FileInfo] -> IO ()
+noted env at stamp files = do
+  changed <- FileIndex.replaceFolder env.fileIndex at stamp files
   when changed do
     sessions <- readTVarIO env.sessionPool.pool
     for_ sessions \s -> for_ (map_lookup (Location.targetOf at) s.targets) \td -> atomically do
@@ -82,15 +95,50 @@ followTargets = do
 -- whole, where its change feed was read to).
 follower :: Env -> AnyTarget -> Follower NoodleOS
 follower env target = Follower
-  { listed = \dir files -> liftIO (for_ (Location.inside target dir) \at -> noted env at files)
+  { listed = \dir stamp files -> liftIO (for_ (Location.inside target dir) \at -> noted env at stamp files)
   , around = \walk -> do
-      walking True
-      (walk >> liftIO (FileIndex.walked env.fileIndex tid)) `onException` walking False
+      status (\s -> s { walking = True })
+      (walk >> liftIO (FileIndex.walked env.fileIndex tid)) `onException` status (\s -> s { walking = False })
   , cursor = liftIO (FileIndex.cursorOf env.fileIndex tid)
   , keep   = liftIO . FileIndex.keepCursor env.fileIndex tid
+  , stamps = \after -> liftIO (FileIndex.stampsAfter env.fileIndex tid after stampsAtOnce)
+  , stamped = \dir -> liftIO (maybe (pure False) (FileIndex.isStamped env.fileIndex) (Location.inside target dir))
+  -- Where each session is in this target.
+  , open = do
+      sessions <- readTVar env.sessionPool.pool
+      set_fromList <$> traverse (readTVar . (.currentDir)) (mapMaybe (map_lookup tid . (.targets)) (map_elems sessions))
+  , asked = atomically do
+      isWanted <- maybe False (.wanted) . map_lookup tid <$> readTVar env.fileIndex.status
+      checkSTM isWanted
+      modifyTVar' env.fileIndex.status (map_adjust (\s -> s { wanted = False }) tid)
+  , checked = liftIO time_now >>= \now -> status (\s -> s { lookedOver = Just now })
   }
   where
     tid = getTargetId target
-    walking :: Bool -> NoodleOS ()
-    walking going = atomically $ modifyTVar' env.fileIndex.status $
-      map_alter (\s -> Just Status { walking = going, finished = s >>= (.finished) }) tid
+    status :: (Status -> Status) -> NoodleOS ()
+    status change = atomically (modifyTVar' env.fileIndex.status (map_alter (Just . change . fromMaybe FileIndex.unknown) tid))
+
+
+-- | How many folders' stamps are read from the index at a time.
+stampsAtOnce :: Int
+stampsAtOnce = 1000
+
+
+-- | Have these targets looked over now, those that can be (their folders
+-- have stamps) and weren't in the last `fresh` seconds; and wait until they
+-- have been, but not long: what's then known is what there is to go by. For
+-- a search of every target, which reads what's known and asks no storage.
+lookOver :: Env -> Double -> [TargetId] -> IO ()
+lookOver env fresh tids = do
+  now  <- time_now
+  late <- registerDelay 3000000
+  let old s = not s.walking && maybe False (\at -> realToFrac (now `time_diff` at) >= fresh) s.lookedOver
+  asking <- atomically do
+    known <- readTVar env.fileIndex.status
+    let which = [ tid | tid <- tids, Just s <- [map_lookup tid known], old s ]
+    which <$ for_ which \tid -> modifyTVar' env.fileIndex.status (map_adjust (\s -> s { wanted = True }) tid)
+  atomically do
+    known <- readTVar env.fileIndex.status
+    done  <- pure (all (\tid -> maybe True (maybe False (>= now) . (.lookedOver)) (map_lookup tid known)) asking)
+    waited <- readTVar late
+    checkSTM (done || waited)

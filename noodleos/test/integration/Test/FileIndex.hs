@@ -10,13 +10,15 @@ import NoodleOS.FileIndex (Entry(..))
 import NoodleOS.FileIndex qualified as FileIndex
 import NoodleOS.Location (Location)
 import NoodleOS.Location qualified as Location
-import Data.List (sort)
+import Data.List (nub, sort)
+import System.Process (callProcess)
 import Data.Maybe (fromJust)
 import NoodleOS.Env (Env(..))
 import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Target.Types qualified as Target
-import System.Directory (createDirectoryIfMissing, createDirectoryLink, getTemporaryDirectory, removePathForcibly)
+import System.Directory (createDirectoryIfMissing, getTemporaryDirectory, removePathForcibly)
+import NoodleOS.Storage.Changes (Change(..))
 import NoodleOS.Storage.File qualified as File
 import Control.Concurrent.MVar (withMVar)
 import System.Timeout (timeout)
@@ -46,9 +48,9 @@ spec :: Spec
 spec = describe "the index of file names" do
   let filled = do
         idx <- FileIndex.open ":memory:"
-        _ <- FileIndex.replaceFolder idx (at "") [folder "Docs", file "Report 2026.pdf", file "100%_done.txt"]
-        _ <- FileIndex.replaceFolder idx (at "Docs") [file "Docs/report-old.PDF", file "Docs/my report.md", folder "Docs/Deep"]
-        _ <- FileIndex.replaceFolder idx (at "Docs/Deep") [file "Docs/Deep/notes.md"]
+        _ <- FileIndex.replaceFolder idx (at "") Nothing [folder "Docs", file "Report 2026.pdf", file "100%_done.txt"]
+        _ <- FileIndex.replaceFolder idx (at "Docs") Nothing [file "Docs/report-old.PDF", file "Docs/my report.md", folder "Docs/Deep"]
+        _ <- FileIndex.replaceFolder idx (at "Docs/Deep") Nothing [file "Docs/Deep/notes.md"]
         pure idx
       names idx ws = map (.name) <$> FileIndex.search idx [tid] ws 10
 
@@ -69,8 +71,8 @@ spec = describe "the index of file names" do
 
   it "forgets what a folder no longer holds, and everything under it" do
     idx <- filled
-    FileIndex.replaceFolder idx (at "") [file "Report 2026.pdf"] `shouldReturn` True
-    FileIndex.replaceFolder idx (at "") [file "Report 2026.pdf"] `shouldReturn` False
+    FileIndex.replaceFolder idx (at "") Nothing [file "Report 2026.pdf"] `shouldReturn` True
+    FileIndex.replaceFolder idx (at "") Nothing [file "Report 2026.pdf"] `shouldReturn` False
     names idx ["report"] `shouldReturn` ["Report 2026.pdf"]
     names idx ["notes"]  `shouldReturn` []
     names idx ["docs"]   `shouldReturn` []
@@ -80,46 +82,78 @@ spec = describe "the index of file names" do
     FileIndex.keepOnly idx []
     names idx ["report"] `shouldReturn` []
 
-  -- The target is followed (NoodleOS.Freshness): the folder is watched, so
-  -- what's made in it from outside is known with nobody listing anything.
-  it "learns of a file made behind noodleOS's back, and of its going" do
+  it "keeps the stamp a folder was listed with, some at a time, and lets go of it with the folder" do
+    idx <- filled
+    _ <- FileIndex.replaceFolder idx (at "") (Just "s0") [folder "Docs"]
+    _ <- FileIndex.replaceFolder idx (at "Docs") (Just "s1") [folder "Docs/Deep"]
+    _ <- FileIndex.replaceFolder idx (at "Docs/Deep") (Just "s2") []
+    let stamps after n = map (\(AbsPath p, s) -> (drop (length root - 1) p, s)) <$> FileIndex.stampsAfter idx tid after n
+    stamps Nothing 2 `shouldReturn` [("", "s0"), ("/Docs", "s1")]
+    stamps (Just (AbsPath (root <> "Docs"))) 2 `shouldReturn` [("/Docs/Deep", "s2")]
+    -- Listed again by someone who took no stamp: the one it had stays.
+    _ <- FileIndex.replaceFolder idx (at "Docs") Nothing [folder "Docs/Deep"]
+    FileIndex.isStamped idx (at "Docs") `shouldReturn` True
+    -- "Docs" goes: so do its stamp, and those of what was under it.
+    _ <- FileIndex.replaceFolder idx (at "") (Just "s3") []
+    stamps Nothing 10 `shouldReturn` [("", "s3")]
+    FileIndex.isStamped idx (at "Docs/Deep") `shouldReturn` False
+
+  -- The target is followed (NoodleOS.Freshness): it's looked over by its
+  -- folders' stamps, so what's made in it from outside is known with nobody
+  -- listing anything.
+  it "learns of what's made behind noodleOS's back, and of its going, when the target is looked over" do
     let dir = root <> "followed/"
     removePathForcibly dir
     createDirectoryIfMissing True dir
     env <- defaultEnv
     _   <- runNoodleOS env Freshness.followTargets
-    let found = map (.name) <$> FileIndex.search env.fileIndex [tid] ["made-outside"] 10
-        -- Asked until it's so, for a few seconds: the watch hands on what it saw once a second.
-        eventually want = go (40 :: Int) where
-          go n = found >>= \got -> if got == want || n == 0 then got `shouldBe` want else threadDelay 250000 >> go (n - 1)
-    threadDelay 1500000   -- the first walk, and the watch in place
+    let found word = Freshness.lookOver env 0 [tid] >> map (.name) <$> FileIndex.search env.fileIndex [tid] [word] 10
+    threadDelay 1500000   -- the first walk
     writeFile (dir <> "made-outside.txt") "x"
-    eventually ["made-outside.txt"]
+    found "made-outside" `shouldReturn` ["made-outside.txt"]
     removePathForcibly (dir <> "made-outside.txt")
-    eventually []
-    -- A folder made later is watched as well: what's put in it afterwards is known.
+    found "made-outside" `shouldReturn` []
+    -- A folder that appears is walked, with what's in it.
     createDirectoryIfMissing True (dir <> "later/deeper")
-    threadDelay 1500000
-    writeFile (dir <> "later/deeper/made-outside-too.txt") "x"
-    eventually ["made-outside-too.txt"]
+    writeFile (dir <> "later/deeper/made-deeper.txt") "x"
+    found "made-deeper" `shouldReturn` ["made-deeper.txt"]
+    -- And what's put in it afterwards is known too.
+    writeFile (dir <> "later/deeper/made-after.txt") "x"
+    found "made-after" `shouldReturn` ["made-after.txt"]
     readTVarIO env.followers >>= traverse_ cancel
 
-  it "watches a tree a folder at a time: never through a link, and no more folders than it's allowed" do
-    let dir = root <> "watched/"
+  it "lists a folder with a pipe in it without waiting for someone to write to the pipe" do
+    let dir = root <> "piped"
     removePathForcibly dir
-    for_ ["a/b/c", "a/d", "e"] \d -> createDirectoryIfMissing True (dir <> d)
-    writeFile (dir <> "a/file.txt") "x"
-    -- Links that would go round, and out of the tree.
-    createDirectoryLink dir (dir <> "a/b/round")
-    createDirectoryLink "/" (dir <> "e/out")
-    let folders most = do
-          seen <- newIORef []
-          whole <- File.eachFolder most dir (\d -> modifyIORef' seen (d :))
-          found <- readIORef seen
-          pure (whole, sort (map (drop (length dir)) found))
-    folders 100 `shouldReturn` (True, ["", "a", "a/b", "a/b/c", "a/d", "e"])
-    (whole, some) <- folders 3
-    (whole, length some) `shouldBe` (False, 3)
+    createDirectoryIfMissing True dir
+    callProcess "mkfifo" [dir <> "/a-pipe"]
+    writeFile (dir <> "/a-file") "plain text"
+    env <- defaultEnv
+    listed <- timeout 3000000 (runNoodleOS env (File.ls (AbsPath dir)))
+    fmap (fmap (sort . map (\f -> (drop (length dir + 1) f.path.unAbsPath, f.mimetype)))) listed
+      `shouldBe` Just (Right [("a-file", "text/plain"), ("a-pipe", "application/octet-stream")])
+    removePathForcibly dir
+
+  it "watches a folder while someone has it open, and not before or after" do
+    let dir = root <> "open"
+    removePathForcibly dir
+    createDirectoryIfMissing True dir
+    env   <- defaultEnv
+    open  <- newTVarIO set_empty
+    told  <- newIORef []
+    watch <- async (runNoodleOS env (File.watch (readTVar open) (\change -> modifyIORef' told (change :))))
+    let seen = threadDelay 500000 >> atomicModifyIORef' told (\cs -> ([], cs))
+    writeFile (dir <> "/before.txt") "x"
+    seen `shouldReturn` []
+    atomically (writeTVar open (set_fromList [AbsPath dir]))
+    threadDelay 300000
+    writeFile (dir <> "/during.txt") "x"
+    (nub <$> seen) `shouldReturn` [Dirty (AbsPath dir)]
+    atomically (writeTVar open set_empty)
+    threadDelay 300000
+    writeFile (dir <> "/after.txt") "x"
+    seen `shouldReturn` []
+    cancel watch
     removePathForcibly dir
 
 
@@ -216,7 +250,7 @@ thumbnails = describe "a thumbnail" do
 
   it "is kept for the version of the file it was made of, and let go of when the file changes or goes" do
     idx <- FileIndex.open ":memory:"
-    let photos fs = FileIndex.replaceFolder idx (at "") fs
+    let photos fs = FileIndex.replaceFolder idx (at "") Nothing fs
         kept p    = fmap fst <$> FileIndex.thumbnailOf idx (at p) "v1"
     _ <- photos [file "a.jpg", file "b.jpg"]
     FileIndex.keepThumbnail idx (at "a.jpg") "v1" "image/jpeg" "aaa"

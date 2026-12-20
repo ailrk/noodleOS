@@ -11,6 +11,7 @@ module NoodleOS.Storage.Changes
   ( ChangeSource(..)
   , Change(..)
   , Cursor
+  , Stamp
   ) where
 
 import NoodleOS.Prelude
@@ -29,13 +30,24 @@ data ChangeSource m
   -- returns, which a source that knows there's something to ask about uses
   -- to say so (one that doesn't never returns).
   | Since (Maybe Cursor -> m (Cursor, [Change])) (m ())
-  -- | Told as it happens (a watched folder, a queue of a bucket's events):
-  -- runs for as long as the target is followed, calling back with each change.
-  | Pushed ((Change -> m ()) -> m ())
+  -- | Each folder says, with a stamp, whether what it holds may be other
+  -- than when it was last listed (a folder on this machine: when it was last
+  -- changed); and tells of changes as they happen in the folders it's asked
+  -- to watch, for as long as that runs. So the target is put right without
+  -- being walked: the folders whose stamp isn't what was kept are listed
+  -- again, and the ones someone has open are watched. (Asking a folder's
+  -- stamp is saying its listing is about to be read: the source forgets
+  -- what it had cached of it, as before it says a folder changed.)
+  | Stamped (AbsPath -> m (Maybe Stamp)) (STM (Set AbsPath) -> (Change -> m ()) -> m ())
 
 
 -- | The source's own: where in its feed noodleOS has read to.
 type Cursor = Text
+
+
+-- | The source's own: what a folder was like when it was listed. A folder
+-- whose stamp is still the same holds what it held.
+type Stamp = Text
 
 
 -- | Before saying a folder changed, a source forgets whatever it had cached

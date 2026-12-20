@@ -8,8 +8,10 @@
 -- A target is walked whole when following starts, and again now and then:
 -- often where there's no other way to know, seldom (in case something was
 -- missed) where the target says what changed. A target that doesn't answer
--- isn't walked until it does. The one time no walk starts it off: a change
--- feed whose cursor was kept from before, which just goes on from there.
+-- isn't walked until it does. The times no walk starts it off: a change
+-- feed whose cursor was kept from before, which just goes on from there;
+-- and a target whose folders have stamps, walked not long ago, which is
+-- looked over instead (only the folders that changed are listed).
 module NoodleOS.Storage.Follow
   ( Follower(..)
   , Followed(..)
@@ -26,23 +28,37 @@ import Data.ClientPath (AbsPath, Root(..))
 import Data.File (File(..), FileInfo, FileType(..), IsLink(..))
 import NoodleOS.Backend (targetChanges, targetReachable, targetRoot, targetStorage)
 import NoodleOS.Storage (MonadStorage, Storage(..))
-import NoodleOS.Storage.Changes (Change(..), ChangeSource(..), Cursor)
+import NoodleOS.Storage.Changes (Change(..), ChangeSource(..), Cursor, Stamp)
+import Text.Read (readMaybe)
 import NoodleOS.Target.Types (AnyTarget)
 import UnliftIO.Async (race_)
 import UnliftIO.Exception (catchAny, tryAny)
-import UnliftIO.STM (swapTVar)
+import UnliftIO.STM (checkSTM, swapTVar)
 
 
 -- | Whoever follows a target.
 data Follower m = Follower
-  { -- | What a folder holds now.
-    listed :: AbsPath -> [FileInfo] -> m ()
+  { -- | What a folder holds now; with its stamp from just before it was
+    -- listed, where the target's folders have them.
+    listed :: AbsPath -> Maybe Stamp -> [FileInfo] -> m ()
     -- | Run around each walk of the whole target (to say it's going on, and when it ended).
   , around :: m () -> m ()
     -- | Where a change feed was read to, if that was kept (from before a restart, even).
   , cursor :: m (Maybe Cursor)
     -- | The feed has been read to here, and all before it handed on.
   , keep   :: Cursor -> m ()
+    -- | The folders listed with a stamp, and the stamp each was listed with:
+    -- some of those after this folder, in the order of their paths. None:
+    -- that was the last of them. (Some at a time: a target has many.)
+  , stamps :: Maybe AbsPath -> m [(AbsPath, Stamp)]
+    -- | Has this folder been listed with a stamp?
+  , stamped :: AbsPath -> m Bool
+    -- | The folders someone has open now: the ones to watch.
+  , open   :: STM (Set AbsPath)
+    -- | Returns when someone wants the target looked over now, not at its next turn.
+  , asked  :: m ()
+    -- | The target has just been looked over: what's known of it is as it is.
+  , checked :: m ()
   }
 
 
@@ -61,6 +77,7 @@ data Pace = Pace
   { walkEvery   :: Double   -- ^ between two walks of a target that tells nothing
   , walkAnyway  :: Double   -- ^ between two whole walks of a target that says what changed: in case something was missed
   , askEvery    :: Double   -- ^ between asking a feed what changed
+  , checkEvery  :: Double   -- ^ between looking over the stamps of a target's folders
   , handOnEvery :: Double   -- ^ between handing on what was pushed (a file being written is one change in that time, not hundreds)
   , retryEvery  :: Double   -- ^ between looking whether a target that didn't answer does now
   }
@@ -73,6 +90,7 @@ paceOf local = Pace
   { walkEvery   = if local then 30 * 60 else 6 * 60 * 60
   , walkAnyway  = 6 * 60 * 60
   , askEvery    = 60
+  , checkEvery  = 60
   , handOnEvery = 1
   , retryEvery  = 60
   }
@@ -105,16 +123,46 @@ followWith run pace to followed = do
       below _ [] = pure ()
       below seen (dir : rest)
         | seen >= walkAtMost = pure ()
-        | otherwise = tryAny (followed.ls dir) >>= \case
+        | otherwise = tryAny (look dir) >>= \case
             Left _      -> below seen rest
-            Right files -> do
-              to.listed dir files
-              below (seen + length files) ([ f.path | f <- files, f.content == Dir, f.isLink == NotLink ] <> rest)
+            Right files -> below (seen + length files) (foldersIn files <> rest)
+
+      foldersIn :: [FileInfo] -> [AbsPath]
+      foldersIn files = [ f.path | f <- files, f.content == Dir, f.isLink == NotLink ]
+
+      -- A folder's stamp now, where the target's folders have them.
+      stampOf :: AbsPath -> m (Maybe Stamp)
+      stampOf dir = case followed.changes of
+        Stamped stamp _ -> either (const Nothing) id <$> tryAny (stamp dir)
+        _               -> pure Nothing
+
+      -- List a folder and hand it on. Its stamp is taken first: a change
+      -- made while it's listed leaves a stamp that's already old.
+      look :: AbsPath -> m [FileInfo]
+      look dir = do
+        stamp <- stampOf dir
+        files <- followed.ls dir
+        files <$ to.listed dir stamp files
 
       heed :: Change -> m ()
       heed = \case
-        Dirty dir -> tryAny (followed.ls dir) >>= traverse_ (to.listed dir)
+        Dirty dir -> void (tryAny (look dir))
         Below dir -> below 0 [dir]
+
+      -- Look the target over: every folder whose stamp isn't the one it was
+      -- listed with is listed again, and a folder new in it walked. (One
+      -- that's gone isn't there to list: listing the folder it was in, whose
+      -- stamp changed with its going, takes it out.)
+      lookOver :: m ()
+      lookOver = from Nothing
+        where
+          from after = do
+            some <- to.stamps after
+            for_ some \(dir, was) -> do
+              now <- stampOf dir
+              when (now /= Just was) $ tryAny (look dir) >>= traverse_ \files ->
+                for_ (foldersIn files) \new -> to.stamped new >>= \known -> unless known (below 0 [new])
+            unless (null some) (from (Just (fst (last some))))
 
       wholeWalk :: IO ()
       wholeWalk = do
@@ -158,15 +206,32 @@ followWith run pace to followed = do
             run (traverse_ heed (set_toList (set_fromList found)) >> to.keep next)
             writeIORef at next
 
-    Pushed subscribe -> do
+    Stamped _ watch -> do
       pushed <- newTVarIO []
-      let told = run (subscribe (\change -> atomically (modifyTVar' pushed (change :))))
-          hear = wholeWalk >> rounds (sleep pace.handOnEvery) (every pace.walkAnyway pace.handOnEvery) do
+      let -- The folders someone has open are watched (for as long as this runs).
+          told = void (tryAny (run (watch to.open (\change -> atomically (modifyTVar' pushed (change :)))))) >> forever (sleep pace.walkAnyway)
+          -- What's seen there is handed on a moment later: a file being written is one change, not hundreds.
+          handOn = forever do
+            atomically (readTVar pushed >>= checkSTM . not . null)
+            sleep pace.handOnEvery
             found <- atomically (swapTVar pushed [])
-            unless (null found) (run (traverse_ heed (set_toList (set_fromList found))))
-      -- Not being told (no more watches to be had, say) leaves walking.
-      race_ told hear `catchAny` \_ -> pure ()
-      walking
+            void (tryAny (run (traverse_ heed (set_toList (set_fromList found)))))
+          -- The cursor kept is when the target was last walked whole.
+          whole = do
+            wholeWalk
+            now <- time_getPOSIX
+            void (tryAny (run (to.keep (txt_show (round now :: Integer)) >> to.checked)))
+          -- Until it's time to look the target over, or someone asks.
+          pause = race_ (sleep pace.checkEvery) (run to.asked `catchAny` \_ -> sleep pace.checkEvery)
+          turns period = replicateM_ (every period pace.checkEvery) (pause >> void (tryAny (run (lookOver >> to.checked))))
+      walkedAt <- either (const Nothing) (>>= readMaybe . txt_unpack) <$> tryAny (run to.cursor)
+      now <- time_getPOSIX
+      -- How long until it's walked whole again: none, if it never was.
+      let due = maybe 0 (\at -> pace.walkAnyway - realToFrac (now - fromInteger at)) walkedAt
+      race_ told $ race_ handOn do
+        -- Walked not long ago (before a restart, even): looked over at once, not walked.
+        when (due > 0) (void (tryAny (run (lookOver >> to.checked))) >> turns due)
+        forever (whole >> turns pace.walkAnyway)
   where
     sleep seconds = threadDelay (round (seconds * 1000000))
     untilM cond retry = cond >>= \ok -> unless ok (retry >> untilM cond retry)

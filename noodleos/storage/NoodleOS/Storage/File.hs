@@ -18,7 +18,11 @@
 module NoodleOS.Storage.File where
 
 import NoodleOS.Prelude
-import NoodleOS.Storage.Changes (Change(..))
+import NoodleOS.Storage.Changes (Change(..), Stamp)
+import Data.Map.Strict qualified as Map
+import Data.Set qualified as Set
+import UnliftIO.STM (checkSTM)
+import System.Posix.Files qualified as Posix
 import System.FSNotify qualified as FSNotify
 import Cache.Key (CacheKey, SomeCacheKey (..))
 import Data.Zip qualified as Zip
@@ -46,9 +50,8 @@ import GHC.IO.Exception (IOErrorType (UnsupportedOperation), IOException)
 import System.IO (openTempFile)
 import UnliftIO (withFile, IOMode (..), hClose, tryAny, withTempFile)
 import UnliftIO.Async (pooledForConcurrentlyN)
-import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getFileSize, getAccessTime, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
+import UnliftIO.Directory (doesDirectoryExist, pathIsSymbolicLink, removeFile, getModificationTime, doesPathExist, doesFileExist, createDirectoryIfMissing, renameFile, renamePath, copyFile, copyPermissions, listDirectory, removeDirectoryRecursive, removeDirectoryLink, getTemporaryDirectory, canonicalizePath, getSymbolicLinkTarget, createFileLink, createDirectoryLink)
 import Control.Concurrent (threadDelay)
-import Control.Monad (filterM, forever)
 
 
 -- | Whether a path, with every symlink resolved, is inside the root. This is
@@ -92,10 +95,13 @@ createCacheKey :: forall s a . CacheKind s a => Builder -> CacheKey a
 createCacheKey = storageKey @s "fs" []
 
 
-getMimetype :: MonadIO m => AbsPath -> m ByteString
-getMimetype path = do
+-- | A file's type: by its name, else by how it starts. `plain`: it's a
+-- plain file. Nothing else is opened: a pipe waits for someone to write to
+-- it, a device does what it does when read.
+getMimetype :: MonadIO m => AbsPath -> Bool -> m ByteString
+getMimetype path plain = do
   let ext = defaultMimeLookup (txt_pack (coerce path))
-  if ext /= "application/octet-stream"
+  if ext /= "application/octet-stream" || not plain
     then pure ext
     else do
       header <- liftIO $ tryIO $ withFile (coerce path) ReadMode (`B.hGet` 512)
@@ -156,45 +162,32 @@ get path = do
     Just cached -> do
       pure cached
     Nothing -> do
-      exists <- doesPathExist (coerce path)
-      isDir  <- isDirectory path
-      isLink <- pathIsSymbolicLink (coerce path) `catch` \(_ :: SomeException) -> pure False
-      if
-        | exists -> do
-            size   <- getFileSize (coerce path)
-            mtime  <- getModificationTime (coerce path)
-            atime  <- getAccessTime (coerce path)
-            mimetype <- getMimetype path
-            let file = File
-                  { path     = path
-                  , size     = Just size
-                  , mtime    = Just mtime
-                  , atime    = Just atime
-                  , mimetype = mimetype
-                  , isLink   = if isLink then Link else NotLink
-                  , content  = if
-                                  | isDir     -> Dir
-                                  | otherwise -> Regular
-                  }
-            cacheInsert cacheKey cacheDeps cacheTTL file
-            pure file
-
-        | isLink -> do -- Broken Link
-            let file = File
-                  { path     = path
-                  , size     = Nothing
-                  , mtime    = Nothing
-                  , atime    = Nothing
-                  , mimetype = "inode/symlink"
-                  , isLink   = BrokenLink
-                  , content  = Regular
-                  }
-            cacheInsert cacheKey cacheDeps cacheTTL file
-            pure file
-
-        | otherwise -> do
-            logAttention_ (txt_pack ("[97zcsm] get: invalid path" ++ show path))
-            throwIO (NoodleOSError InvalidPath "get: invalid path")
+      -- Asked of the system once, and once more for what a link leads to.
+      itself <- liftIO (tryIO (Posix.getSymbolicLinkStatus (coerce path)))
+      led    <- case itself of
+        Right st | Posix.isSymbolicLink st -> liftIO (tryIO (Posix.getFileStatus (coerce path)))
+        other                              -> pure other
+      file <- case (itself, led) of
+        (Right link, Right st) -> do
+          mimetype <- getMimetype path (Posix.isRegularFile st)
+          pure File
+            { path     = path
+            , size     = Just (fromIntegral (Posix.fileSize st))
+            , mtime    = Just (time_posixToUTC (Posix.modificationTimeHiRes st))
+            , atime    = Just (time_posixToUTC (Posix.accessTimeHiRes st))
+            , mimetype = mimetype
+            , isLink   = if Posix.isSymbolicLink link then Link else NotLink
+            , content  = if Posix.isDirectory st then Dir else Regular
+            }
+        -- A link that leads nowhere.
+        (Right _, Left _) -> pure File
+          { path = path, size = Nothing, mtime = Nothing, atime = Nothing
+          , mimetype = "inode/symlink", isLink = BrokenLink, content = Regular }
+        (Left _, _) -> do
+          logAttention_ (txt_pack ("[97zcsm] get: invalid path" ++ show path))
+          throwIO (NoodleOSError InvalidPath "get: invalid path")
+      cacheInsert cacheKey cacheDeps cacheTTL file
+      pure file
   where
     cacheKey  = createCacheKey @"file" @FileInfo (coerce BB.string8 path)
     cacheDeps = [ SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory path))) ]
@@ -236,7 +229,7 @@ newFolder path = do
 
   createDirectoryIfMissing True (coerce path)
 
-  cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
+  forgetListing dir
 
   file <- get path
 
@@ -252,7 +245,7 @@ new path = do
     throwIO (NoodleOSError FileExists "File already exists")
   withFile (coerce path) ReadWriteMode (\_ -> pure ())
 
-  cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
+  forgetListing dir
 
   file <- get path
 
@@ -290,10 +283,7 @@ write File{ content, path = path } = do
           _ <- performWrite tempFile h
           copyPermissions real tempFile
           renameFile tempFile real
-        for_ [coerce path, real] \p ->
-          cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 p)))
-        when (not fileExists) do
-          cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
+        for_ [coerce path, real] forget
 
 
 mv :: MonadStorage m => [(AbsPath, AbsPath)] -> m ()
@@ -314,8 +304,7 @@ mv cpPairs = do
           copyEntry src dst
           delete' src
         Left e -> throwIO e
-      cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory src))))
-      cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (coerce takeDirectory dst))))
+      for_ [src, dst] (forgetListing . coerce takeDirectory)
 
 
 rename :: MonadStorage m => AbsPath -> String -> m ()
@@ -339,8 +328,7 @@ rename oldPath newName = do
       when newExists do
         throwIO (NoodleOSError FileExists ("<redacted>/" <> coerce newName <> " already exists"))
 
-      cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 newPath)))
-      cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 oldPath)))
+      for_ [newPath, oldPath] (forget . coerce)
 
       renamePath (coerce oldPath) (coerce newPath)
 
@@ -367,7 +355,7 @@ copyLink (AbsPath src) (AbsPath dst) = do
   target  <- getSymbolicLinkTarget src
   toDir   <- doesDirectoryExist src
   if toDir then createDirectoryLink target dst else createFileLink target dst
-  cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 (takeDirectory dst))))
+  forgetListing (takeDirectory dst)
 
 
 -- | Whether a path is a symlink (False if it doesn't exist).
@@ -397,7 +385,7 @@ delete' path = do
      | fileExists          -> withRetry (removeFile (coerce path))
      | dirExists           -> withRetry (removeDirectoryRecursive (coerce path))
      | otherwise           -> pure ()
-  cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 path)))
+  forget (coerce path)
   where
     withRetry action = go (0 :: Int)
       where
@@ -424,75 +412,79 @@ ls path = do
         throwIO (NoodleOSError InvalidDir "Can't list, not a directory")
       -- (Not withCurrentDirectory: the working directory is shared by every
       -- thread of the server.)
-      (files, cacheDeps) <-
-        unzip <$> do
-          names <- listDirectory (coerce path)
-          -- A few at a time: a thread for each of a folder's 100,000 files is 100,000 stacks.
-          pooledForConcurrentlyN 16 names \name -> do
-            file <- get (AbsPath (coerce path </> name))
-            let depKey = SomeCacheKey (createCacheKey @"file" @FileInfo (coerce BB.string8 file.path))
-            pure (file, depKey)
-      cacheInsert cacheKey cacheDeps cacheTTL files
+      names <- listDirectory (coerce path)
+      -- A few at a time: a thread for each of a folder's 100,000 files is 100,000 stacks.
+      files <- pooledForConcurrentlyN 16 names \name -> get (AbsPath (coerce path </> name))
+      -- (Nothing it depends on is named: what changes a file forgets its folder's listing, see `forget`.)
+      cacheInsert cacheKey [] cacheTTL files
       pure files
   where
     cacheKey = createCacheKey @"dir" @[FileInfo] (coerce BB.string8 path)
     cacheTTL = Just (time_fromSeconds 10)
 
 
--- | Tell of every change under a folder, however it's made, for as long as
--- this runs. What was kept of a changed path is forgotten first: the listing
--- that follows is the folder as it is.
---
--- The system watches a folder at a time, so each folder under `root` is
--- watched by itself, and one that appears, as it does. That's a watch a
--- folder, out of what the system lets one user have, and kept in its memory:
--- a tree of more than `watchAtMost` folders (someone's whole home) isn't
--- watched. This then throws, and whoever follows the target walks it now and
--- then instead (NoodleOS.Storage.Follow).
-watch :: MonadStorage m => FilePath -> (Change -> m ()) -> m ()
-watch root tell = withRunInIO \run -> FSNotify.withManager \manager -> do
-  let watchFolder dir = void (tryAny (FSNotify.watchDir manager dir (const True) heed))
-      heed event = run do
+-- | Tell of every change in the folders of `open` (those someone is looking
+-- at), however it's made, for as long as this runs: each is watched while
+-- it's among them, and let go of when it no longer is. So what's watched is
+-- a few folders, however large the tree; the rest is kept up with by its
+-- folders' stamps (`stamp`). What was kept of a changed path is forgotten
+-- first: the listing that follows is the folder as it is.
+watch :: MonadStorage m => STM (Set AbsPath) -> (Change -> m ()) -> m ()
+watch open tell = withRunInIO \run -> FSNotify.withManager \manager -> do
+  let heed event = run do
         let path = FSNotify.eventPath event
-            dir  = takeDirectory path
-        cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)))
-        for_ [dir, path] \p -> cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 p)))
-        tell (Dirty (AbsPath dir))
-        -- A folder that appears may come with things in it (moved in whole):
-        -- they're watched too, and all of it is looked at.
-        case event of
-          FSNotify.Added _ _ FSNotify.IsDirectory -> do
-            _ <- liftIO (eachFolder watchAtMost path watchFolder)
-            tell (Below (AbsPath path))
-          _ -> pure ()
-  whole <- eachFolder watchAtMost root watchFolder
-  unless whole do
-    let why = "more than " <> show watchAtMost <> " folders under " <> root <> ": too many to watch"
-    run (logAttention_ (txt_pack ("[fw7n2k] " <> why <> ". It's looked through every half hour instead, and whenever someone opens a folder of it.")))
-    throwIO (NoodleOSError TargetError why)
-  forever (threadDelay maxBound)
+        forget path
+        tell (Dirty (AbsPath (takeDirectory path)))
+      -- A folder that can't be watched (it's gone, there are no more watches
+      -- to be had) is kept as if it were: it isn't tried again and again.
+      start (AbsPath dir) = either (const (pure ())) id <$> tryAny (FSNotify.watchDir manager dir (const True) heed)
+      wanted = Set.take watchAtMost <$> open
+      -- `watched`: each folder watched, and how to stop watching it.
+      follow watched = do
+        now <- atomically (wanted >>= \w -> w <$ checkSTM (w /= Map.keysSet watched))
+        sequence_ (Map.withoutKeys watched now)
+        started <- traverse start (Map.fromSet id (now `Set.difference` Map.keysSet watched))
+        follow (Map.restrictKeys watched now <> started)
+  follow Map.empty
 
 
--- | The most folders of one target that are watched.
+-- | The most folders of one target watched at once.
 watchAtMost :: Int
-watchAtMost = 16384
+watchAtMost = 2048
 
 
--- | Every folder at and under `root`, handed to `each` as it's found, `most`
--- of them at most. False: there are more than that. Links aren't followed
--- (they'd go round, or out of the tree), and a folder that can't be read is
--- passed over. Nothing is kept of the tree but the way back up.
-eachFolder :: Int -> FilePath -> (FilePath -> IO ()) -> IO Bool
-eachFolder most root each = go most [root]
-  where
-    go _ [] = pure True
-    go 0 _  = pure False
-    go left (dir : rest) = do
-      each dir
-      names <- either (const []) id <$> tryAny (listDirectory dir)
-      below <- filterM isFolder (map (dir </>) names)
-      go (left - 1) (below <> rest)
-    isFolder p = either (const False) id <$> tryAny ((&&) <$> (not <$> pathIsSymbolicLink p) <*> doesDirectoryExist p)
+-- | A folder's stamp: when it was last changed, which it is whenever
+-- something is put in it, taken out of it or renamed in it. (Not when a file
+-- in it is written to: that's still the same folder of the same names.)
+--
+-- One changed a moment ago says so: something else may yet happen to it
+-- within the time its clock tells apart, and leave the same stamp. Its stamp
+-- is then one it won't have when looked at later, and it's listed once more.
+-- What was cached of the folder is forgotten: its listing is about to be read.
+stamp :: MonadStorage m => AbsPath -> m (Maybe Stamp)
+stamp (AbsPath dir) = do
+  forgetListing dir
+  changed <- tryAny (liftIO (getModificationTime dir))
+  now     <- liftIO time_now
+  pure case changed of
+    Left _ -> Nothing
+    Right at
+      | now `time_diff` at < 2 -> Just ("unsettled " <> txt_show at)
+      | otherwise              -> Just (txt_show at)
+
+
+-- | Forget what was cached of a path that's no longer what it was: itself,
+-- its own listing if it's a folder, and the listing of the folder it's in
+-- (and with that, what was cached of everything in that folder: each
+-- depends on it).
+forget :: MonadStorage m => FilePath -> m ()
+forget path = do
+  cacheDelete (SomeCacheKey (createCacheKey @"file" @FileInfo (BB.string8 path)))
+  for_ [path, takeDirectory path] forgetListing
+
+
+forgetListing :: MonadStorage m => FilePath -> m ()
+forgetListing dir = cacheDelete (SomeCacheKey (createCacheKey @"dir" @[FileInfo] (BB.string8 dir)))
 
 
 -- | Callers check the path against the root (see NoodleOS.Session).

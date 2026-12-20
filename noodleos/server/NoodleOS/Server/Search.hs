@@ -22,6 +22,7 @@ import NoodleOS.Location qualified as Location
 import NoodleOS.Env (Env(..))
 import NoodleOS.FileIndex (Entry(..), FileIndex(..), Status(..))
 import NoodleOS.FileIndex qualified as FileIndex
+import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Session (TargetView(..), TargetSessionData(..), getTargetViews, isHome)
 
 
@@ -53,12 +54,14 @@ searchEverywhere :: SessionId -> ConfirmLogin -> ConfirmRateLimitSearch -> Maybe
 searchEverywhere sessionId _ _ q = do
   env    <- ask
   views  <- withSession sessionId (getTargetViews env)
-  status <- readTVarIO env.fileIndex.status
   let seen  = map_fromList [ (getTargetId target, (target, td)) | TargetView target td <- views, not (isHome target) ]
       ws    = take 8 (txt_words (fromMaybe "" q))
       named target = maybe "" (.name) (targetDisplay target)
+  -- What's known of the targets is first made what's there (as far as can be, quickly).
+  liftIO (Freshness.lookOver env 5 (map_keys seen))
   -- More than are answered with: some may be where this session can't list.
-  found <- liftIO (FileIndex.search env.fileIndex (map_keys seen) ws (answersAtMost * 10))
+  found  <- liftIO (FileIndex.search env.fileIndex (map_keys seen) ws (answersAtMost * 10))
+  status <- readTVarIO env.fileIndex.status
   pure $ object
     [ "results" .= take answersAtMost
         [ object [ "at" .= at, "in" .= named target

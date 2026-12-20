@@ -577,7 +577,7 @@ makeStorage (TargetView target td) = do
         | isHome target = storage
         | otherwise     = storage { ls = \dir -> do
             files <- storage.ls dir
-            for_ (Location.inside target dir) \at -> liftIO (tryAny (Freshness.noted env at files))
+            for_ (Location.inside target dir) \at -> liftIO (tryAny (Freshness.noted env at Nothing files))
             pure files }
   guardStorage td.access . noting <$> targetStorageOf target
 

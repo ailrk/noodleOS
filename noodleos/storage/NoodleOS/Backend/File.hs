@@ -37,7 +37,7 @@ backend = Backend
   , usage        = \FileBackend { root = Root (AbsPath p) } -> getDiskUsage p
   , reachable    = \_ -> pure Nothing
   -- The folder is watched: told of each change as it happens.
-  , changes      = \FileBackend { root = Root (AbsPath p) } -> Pushed (File.watch p)
+  , changes      = \_ -> Stamped File.stamp File.watch
   , capabilities = Capabilities { symlinks = True, folders = True }
   }
 

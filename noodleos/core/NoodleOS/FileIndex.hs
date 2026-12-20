@@ -20,9 +20,12 @@
 module NoodleOS.FileIndex
   ( FileIndex(..)
   , Status(..)
+  , unknown
   , Entry(..)
   , open
   , replaceFolder
+  , stampsAfter
+  , isStamped
   , walked
   , cursorOf
   , keepCursor
@@ -69,7 +72,14 @@ data FileIndex = FileIndex
 data Status = Status
   { walking  :: Bool
   , finished :: Maybe UTCTime   -- ^ when the last walk ended; Nothing: there hasn't been a whole one
+  , lookedOver :: Maybe UTCTime -- ^ when it was last looked over, where a target can be (its folders have stamps)
+  , wanted   :: Bool            -- ^ someone wants it looked over now
   }
+
+
+-- | A target nothing is known of yet.
+unknown :: Status
+unknown = Status { walking = False, finished = Nothing, lookedOver = Nothing, wanted = False }
 
 
 -- | A file or folder, as the index has it.
@@ -87,7 +97,7 @@ data Entry = Entry
 -- | The table's shape. An index file of another shape is emptied and made
 -- again: it's only a copy.
 shape :: Int
-shape = 3
+shape = 4
 
 
 -- | Open (or make) the index at a path; ":memory:" keeps it in memory.
@@ -105,6 +115,10 @@ open file = do
     Sqlite.execute_ conn "CREATE TABLE files (target TEXT NOT NULL, path TEXT NOT NULL, parent TEXT NOT NULL, name TEXT NOT NULL, folded TEXT NOT NULL, dir INTEGER NOT NULL, mime TEXT NOT NULL, size INTEGER, modified INTEGER, PRIMARY KEY (target, path))"
     Sqlite.execute_ conn "CREATE INDEX files_parent ON files (target, parent)"
     Sqlite.execute_ conn "CREATE INDEX files_folded ON files (folded)"
+    -- The folders listed with a stamp (NoodleOS.Storage.Changes): by it, a
+    -- folder that's still what it was when listed is known without listing it.
+    Sqlite.execute_ conn "DROP TABLE IF EXISTS folders"
+    Sqlite.execute_ conn "CREATE TABLE folders (target TEXT NOT NULL, path TEXT NOT NULL, stamp TEXT NOT NULL, PRIMARY KEY (target, path)) WITHOUT ROWID"
     -- A file's thumbnail (NoodleOS.Thumbnail), as of a version of the file
     -- ("mtime-size"). No bytes: one was tried for, and can't be made.
     Sqlite.execute_ conn "DROP TABLE IF EXISTS thumbnails"
@@ -118,7 +132,7 @@ open file = do
     Just <$> newTVarIO made
   was    <- Sqlite.query_ conn "SELECT target, walked FROM targets WHERE walked IS NOT NULL"
   status <- newTVarIO $ map_fromList
-    [ (tid, Status { walking = False, finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
+    [ (tid, unknown { finished = Just (posixSecondsToUTCTime (fromIntegral (at :: Int))) })
     | (t, at) <- was, Right tid <- [parseUrlPiece t] ]
   -- One to a core (they're made in C, each on a thread of its own), up to eight.
   making <- newQSem . max 2 . min 8 =<< getNumProcessors
@@ -150,9 +164,11 @@ reading idx act = case idx.readers of
 
 -- | What a folder holds now. What it held and no longer does goes, with
 -- everything that was under it; what's the same isn't written again.
--- True: it wasn't what the index had.
-replaceFolder :: FileIndex -> Location -> [FileInfo] -> IO Bool
-replaceFolder idx at files = withMVar idx.conn \c -> Sqlite.withTransaction c do
+-- `stamp`: the folder's own from just before it was listed, kept with it
+-- (none given: whatever was kept stays). True: it wasn't what the index had.
+replaceFolder :: FileIndex -> Location -> Maybe Text -> [FileInfo] -> IO Bool
+replaceFolder idx at stamp files = withMVar idx.conn \c -> Sqlite.withTransaction c do
+  for_ stamp \s -> Sqlite.execute c "INSERT OR REPLACE INTO folders (target, path, stamp) VALUES (?, ?, ?)" (t, parent, s)
   held <- Sqlite.query c "SELECT path, dir, size, modified FROM files WHERE target = ? AND parent = ?" (t, parent)
   let was = map_fromList [ (p, (d, s, m)) | (p, d, s, m) <- held ] :: Map Text (Bool, Maybe Int, Maybe Int)
       now = map_fromList [ (plain f.path, f) | f <- files, plain f.path /= parent ]
@@ -165,6 +181,7 @@ replaceFolder idx at files = withMVar idx.conn \c -> Sqlite.withTransaction c do
     when (wasDir && not stillDir) do
       Sqlite.execute c "DELETE FROM files WHERE target = ? AND path >= ? AND path < ?" (t, p <> "/", p <> "0")
       Sqlite.execute c "DELETE FROM thumbnails WHERE target = ? AND path >= ? AND path < ?" (t, p <> "/", p <> "0")
+      Sqlite.execute c "DELETE FROM folders WHERE target = ? AND (path = ? OR (path >= ? AND path < ?))" (t, p, p <> "/", p <> "0")
   let fresh = [ (p, f, entry) | (p, f) <- map_toList now
               , let entry = (f.content == Dir, fromIntegral <$> f.size, posix <$> f.mtime)
               , map_lookup p was /= Just entry ]
@@ -183,6 +200,24 @@ replaceFolder idx at files = withMVar idx.conn \c -> Sqlite.withTransaction c do
     posix = truncate . utcTimeToPOSIXSeconds :: UTCTime -> Int
 
 
+-- | The folders of a target listed with a stamp, and the stamp of each:
+-- at most `limit` of those after `after`, in the order of their paths.
+stampsAfter :: FileIndex -> TargetId -> Maybe AbsPath -> Int -> IO [(AbsPath, Text)]
+stampsAfter idx tid after limit = reading idx \c -> do
+  rows <- case after of
+    Nothing -> Sqlite.query c "SELECT path, stamp FROM folders WHERE target = ? ORDER BY path LIMIT ?" (toText tid, limit)
+    Just a  -> Sqlite.query c "SELECT path, stamp FROM folders WHERE target = ? AND path > ? ORDER BY path LIMIT ?" (toText tid, plainPath a, limit)
+  -- (The top of everything is kept as "": see `plainPath`.)
+  pure [ (AbsPath (if txt_null p then "/" else txt_unpack p), s) | (p, s) <- rows ]
+
+
+-- | Has this folder been listed with a stamp?
+isStamped :: FileIndex -> Location -> IO Bool
+isStamped idx at = reading idx \c -> do
+  rows <- Sqlite.query c "SELECT 1 FROM folders WHERE target = ? AND path = ?" (toText (Location.targetOf at), plainPath (Location.pathOf at)) :: IO [Only Int]
+  pure (not (null rows))
+
+
 -- | The target has just been walked whole: what's here is all of it (as
 -- far as a walk goes).
 walked :: FileIndex -> TargetId -> IO ()
@@ -191,7 +226,7 @@ walked idx tid = do
   withMVar idx.conn \c ->
     Sqlite.execute c "INSERT INTO targets (target, walked) VALUES (?, ?) ON CONFLICT (target) DO UPDATE SET walked = excluded.walked"
       (toText tid, truncate (utcTimeToPOSIXSeconds now) :: Int)
-  atomically (modifyTVar' idx.status (map_insert tid Status { walking = False, finished = Just now }))
+  atomically (modifyTVar' idx.status (map_alter (\s -> Just (fromMaybe unknown s) { walking = False, finished = Just now }) tid))
 
 
 -- | Where the target's change feed was read to: what's here has every change before it.
@@ -215,6 +250,7 @@ keepOnly idx tids = withMVar idx.conn \c -> do
     Sqlite.execute c "DELETE FROM files WHERE target = ?" (Only (t :: Text))
     Sqlite.execute c "DELETE FROM targets WHERE target = ?" (Only t)
     Sqlite.execute c "DELETE FROM thumbnails WHERE target = ?" (Only t)
+    Sqlite.execute c "DELETE FROM folders WHERE target = ?" (Only t)
 
 
 -- | The files in these targets whose name has every one of the words in it

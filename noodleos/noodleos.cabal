@@ -194,6 +194,7 @@ library noodleos-storage
                           vector,
                           filepath,
                           uri-encode,
+                          unix,
                           stm,
                           resourcet,
                           conduit,
