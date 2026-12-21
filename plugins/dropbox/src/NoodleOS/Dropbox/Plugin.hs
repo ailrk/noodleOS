@@ -264,11 +264,12 @@ watch manager host tid dropbox folder listings told = go
       Right (changed, wait) -> do
         next <- if not changed then pure cursor else do
           (changes, next) <- changesSince dropbox cursor
-          -- "/photos/2026/a.jpg" changed: the folder "/2026" of a target that is "/Photos" isn't what it was.
-          let parents = Set.fromList [ parentOf path | Change path <- changes ]
-              inTarget = [ if T.null p then "/" else p | parent <- Set.toList parents, Just p <- [T.stripPrefix (T.toLower folder) parent] ]
+          -- "/Photos/2026/a.jpg" changed: the folder "/2026" of a target that is "/photos" isn't what it was.
+          let parents = Set.fromList [ T.dropEnd 1 (T.dropWhileEnd (/= '/') path) | Change path <- changes ]
+              inTarget = [ if T.null p then "/" else p | parent <- Set.toList parents
+                         , T.toLower folder `T.isPrefixOf` T.toLower parent, let p = T.drop (T.length folder) parent, T.null p || "/" `T.isPrefixOf` p ]
           unless (null inTarget) do
-            atomically (Kept.forget listings (Set.toList parents) >> modifyTVar' told (Set.union (Set.fromList inTarget)))
+            atomically (Kept.forget listings (map T.toLower (Set.toList parents)) >> modifyTVar' told (Set.union (Set.fromList inTarget)))
             host.changed tid
           pure next
         threadDelay (wait * 1000000)

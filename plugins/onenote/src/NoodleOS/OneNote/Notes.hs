@@ -84,17 +84,19 @@ instance FromJSON Listed where
 -- | What's directly in a folder.
 children :: Api -> Node -> IO [Entry]
 children api = \case
-  Root       -> entries <$> every Notebook "/me/onenote/notebooks"
+  Root       -> entries <$> every Notebook "displayName" "/me/onenote/notebooks"
   Notebook i -> within ("/me/onenote/notebooks/" <> part i)
   Group i    -> within ("/me/onenote/sectionGroups/" <> part i)
-  Section i  -> entries <$> every Page ("/me/onenote/sections/" <> part i <> "/pages")
+  Section i  -> entries <$> every Page "title" ("/me/onenote/sections/" <> part i <> "/pages")
   Page _     -> failWith "not_found" "not a folder"
   where
-    within at = entries <$> ((<>) <$> every Group (at <> "/sectionGroups") <*> every Section (at <> "/sections"))
+    within at = entries <$> ((<>) <$> every Group "displayName" (at <> "/sectionGroups") <*> every Section "displayName" (at <> "/sections"))
 
-    -- Every page of a list (Graph gives the address of the next).
-    every :: (Text -> Node) -> String -> IO [(Node, Item)]
-    every kind at = go at [ ("$select", Just "id,displayName,title,createdDateTime,lastModifiedDateTime"), ("$top", Just "100") ]
+    -- Every page of a list (Graph gives the address of the next). What a
+    -- thing is called is a page's `title`, anything else's `displayName`:
+    -- Graph refuses to be asked for the one a thing doesn't have.
+    every :: (Text -> Node) -> ByteString -> String -> IO [(Node, Item)]
+    every kind called at = go at [ ("$select", Just ("id," <> called <> ",createdDateTime,lastModifiedDateTime")), ("$top", Just "100") ]
       where
         go address query = do
           Listed items more <- callJSON api "GET" address query NoBody

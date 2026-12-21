@@ -75,6 +75,7 @@ app f req respond = do
       authed     = lookup hAuthorization (requestHeaders req) == Just "Bearer tok"
       shown i t  = object [ "id" .= i, (if t.kind == "pages" then "title" else "displayName") .= t.name
                           , "createdDateTime" .= ("2026-01-" <> T.justifyRight 2 '0' (T.pack (show t.made)) <> "T00:00:00Z") ]
+      wrongName kind = maybe False (BS.isInfixOf (if kind == ("pages" :: Text) then "displayName" else "title")) (q "$select")
       field k    = Aeson.decodeStrict body >>= parseMaybe (withObject "body" (.: k)) :: Maybe Text
       make kind parent name html = atomically do
         n <- stateTVar f.made (\n -> (n + 1, n + 1))
@@ -82,6 +83,8 @@ app f req respond = do
         modifyTVar' f.things (Map.insert i (Thing kind parent name html n))
         pure (i, Thing kind parent name html n)
       -- What's in something, of a kind: two at a time.
+      -- (Asked for a property the kind doesn't have, Graph refuses, and so does this.)
+      list kind _ | wrongName kind = refuse status400 "Could not find a property named that on the type."
       list kind parent = do
         all' <- readTVarIO f.things
         let found = [ shown i t | (i, t) <- Map.toList all', t.kind == kind, t.parent == parent ]

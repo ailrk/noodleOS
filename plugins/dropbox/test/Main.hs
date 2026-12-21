@@ -217,7 +217,7 @@ main = hspec do
         waitFor do
           more <- changedSince "0"
           modifyIORef' seen (<> more)
-          (== ["/", "/photos/2026"]) . sort <$> readIORef seen
+          (== ["/", "/Photos/2026"]) . sort <$> readIORef seen
         readIORef w.nudges >>= (`shouldSatisfy` (not . null))
         -- The kept listing went with what was told.
         (paths <$> ok w "list" (path "/Photos/2026")) `shouldReturn` ["/Photos/2026/b.jpg", "/Photos/2026/c.jpg", "/Photos/2026/d.jpg"]

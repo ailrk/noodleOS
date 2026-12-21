@@ -31,7 +31,7 @@ import Network.Wai
 
 data Fake = Fake
   { files    :: TVar (Map Text (Text, Maybe ByteString))   -- ^ by path in small letters: the path as written, and a file's bytes (Nothing: a folder)
-  , changed  :: TVar [Text]                               -- ^ every path that ever changed, in small letters, oldest first
+  , changed  :: TVar [Text]                               -- ^ every path that ever changed, as it was written, oldest first
   , sessions :: TVar (Map Text ByteString)                -- ^ uploads under way
   , listed   :: TVar Int                                  -- ^ folders listed
   , waited   :: TVar Int                                  -- ^ times it was waited on for changes
@@ -64,7 +64,7 @@ put f path what = do
   modifyTVar' f.files case what of
     Just contents -> Map.insert key (path, contents)
     Nothing       -> Map.filterWithKey (\k _ -> k /= key && not ((key <> "/") `T.isPrefixOf` k))
-  modifyTVar' f.changed (<> [key])
+  modifyTVar' f.changed (<> [path])
 
 
 app :: Fake -> Application
@@ -137,7 +137,7 @@ app f req respond = do
         log' <- readTVarIO f.changed
         all' <- readTVarIO f.files
         let since = drop (read (T.unpack from)) log'
-            entry k = maybe (object [ ".tag" .= ("deleted" :: Text), "path_lower" .= k, "name" .= T.takeWhileEnd (/= '/') k ]) meta (Map.lookup k all')
+            entry p = maybe (object [ ".tag" .= ("deleted" :: Text), "path_lower" .= T.toLower p, "path_display" .= p, "name" .= T.takeWhileEnd (/= '/') p ]) meta (Map.lookup (T.toLower p) all')
         -- One at a time, to be asked again.
         json status200 (object [ "entries" .= map entry (take 1 since), "cursor" .= ("chg:" <> T.pack (show (length log' - length (drop 1 since)))), "has_more" .= (length since > 1) ])
       _ -> refuse "reset"

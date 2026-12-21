@@ -65,11 +65,11 @@ instance FromJSON Entry where
     tag <- o .: ".tag"
     Entry <$> o .: "name" <*> pure (tag == ("folder" :: Text)) <*> o .:? "size" <*> o .:? "server_modified"
 
--- | Something that changed: where (in small letters, as Dropbox compares paths).
+-- | Something that changed: where, as its path is written.
 newtype Change = Change Text
 
 instance FromJSON Change where
-  parseJSON = withObject "change" \o -> Change <$> o .: "path_lower"
+  parseJSON = withObject "change" \o -> Change <$> (o .:? "path_display" >>= maybe (o .: "path_lower") pure)
 
 data Listed a = Listed [a] Text Bool
 

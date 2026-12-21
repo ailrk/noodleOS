@@ -15,7 +15,7 @@ module NoodleOS.SMB.Plugin
 import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
 import Control.Concurrent.MVar (MVar, modifyMVar, newMVar, readMVar)
 import Control.Concurrent.STM
-import Control.Exception (handle, onException, throwIO)
+import Control.Exception (fromException, handle, onException, throwIO)
 import Control.Monad (forM_, unless, when)
 import Data.Aeson (FromJSON, Value(..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
@@ -236,12 +236,16 @@ watchChanges host tid t = do
       -- "a\b\c.txt" changed: the folder "/a/b" isn't what it was.
       folderOf path = "/" <> T.intercalate "/" (drop 1 (reverse (T.splitOn "\\" path)) & reverse)
       (&) x f = f x
-      loop = trySync (sessionOf t >>= \s -> watch s (T.intercalate "\\" t.folder) heard) >>= \case
-        Right status -> do
-          hPutStrLn stderr ("the share " <> T.unpack t.place.share <> " on " <> T.unpack t.place.host <> " isn't watched for changes (the server said " <> statusName status <> "): noodleOS walks it instead")
-          atomically (writeTVar t.watching False)
-        Left _ -> threadDelay (30 * 1000000) >> heard Nothing >> loop
-  loop
+      unwatched status = do
+        hPutStrLn stderr ("the share " <> T.unpack t.place.share <> " on " <> T.unpack t.place.host <> " isn't watched for changes (the server said " <> statusName status <> "): noodleOS walks it instead")
+        atomically (writeTVar t.watching False)
+      -- `lost`: the session ended since the last watch, so what changed meanwhile wasn't told.
+      loop lost = trySync (sessionOf t >>= \s -> when lost (heard Nothing) >> watch s (T.intercalate "\\" t.folder) heard) >>= \case
+        Right status -> unwatched status
+        -- The server's own "no" isn't asked for again; a connection that went is waited for.
+        Left e | Just (Refused status) <- fromException e -> unwatched status
+               | otherwise -> threadDelay (30 * 1000000) >> loop True
+  loop False
 
 
 ------------------------------------------------------------
