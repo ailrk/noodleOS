@@ -49,6 +49,9 @@
               # NFS exports as a backend plugin. Its tests run unfs3's unfsd, where there is one.
               noodleos-nfs = hfinal.callPackage ./plugins/nfs/default.nix {};
 
+              # Dropbox as a backend plugin.
+              noodleos-dropbox = hfinal.callPackage ./plugins/dropbox/default.nix {};
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -116,6 +119,9 @@
         noodleos-nfs =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-nfs;
 
+        noodleos-dropbox =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-dropbox;
+
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
@@ -152,6 +158,7 @@
             noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
             noodleos-gcs = pkgs.noodleos-gcs;
+            noodleos-dropbox = pkgs.noodleos-dropbox;
             noodleos-nfs = pkgs.noodleos-nfs;
             noodleos-smb = pkgs.noodleos-smb;
             noodleos-onenote = pkgs.noodleos-onenote;

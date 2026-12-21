@@ -22,7 +22,7 @@ import Amazonka qualified as AWS
 import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
 import Control.Concurrent.Async (forConcurrently_)
 import Control.Concurrent.STM
-import Control.Exception (SomeException, finally, try)
+import Control.Exception (finally)
 import Control.Monad (forM, forM_, forever, unless, when)
 import Data.Aeson (FromJSON, Value(..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
@@ -44,7 +44,7 @@ import NoodleOS.Sidecar.Kept (Kept, keptOr, newKept)
 import NoodleOS.Sidecar.Kept qualified as Kept
 import NoodleOS.S3.Bucket
 import NoodleOS.S3.Events qualified as Events
-import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), failWith)
+import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), failWith, trySync)
 import NoodleOS.Sidecar.Protocol (protocolVersion)
 import System.IO (hPutStrLn, stderr)
 import Text.Read (readMaybe)
@@ -273,8 +273,8 @@ openTarget env host params = do
 -- again in a while.
 readQueue :: Host -> Text -> Text -> Events.Source -> Kept Text [Entry] -> TVar (Set Text, [Text]) -> IO ()
 readQueue host tid bucket source listings told = forever do
-  try source.receive >>= \case
-    Left (e :: SomeException) -> do
+  trySync source.receive >>= \case
+    Left e -> do
       hPutStrLn stderr ("the events of the bucket " <> T.unpack bucket <> " can't be read (trying again in a minute): " <> take 300 (show e))
       threadDelay (60 * 1000000)
     Right batch

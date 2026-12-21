@@ -329,7 +329,7 @@ openTarget env params = do
       | Just _ <- settings.client -> failWith "sign_in" "Sign in to Google to use this Drive"
       | otherwise -> failWith "invalid_path" "name an OAuth client file (client) to sign in from here, or a credentials file (credentials)"
   tokens <- googleTokens env.manager driveScope creds
-  let api = Api { service = "Google Drive", patience = 30, manager = env.manager, base = env.base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots }
+  let api = Api { service = "Google Drive", refusal = apiError "Google Drive", patience = 30, manager = env.manager, base = env.base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots }
   _ <- accessToken tokens   -- signs in now: a bad credential is reported here, not on first use
   rootObj <- case (folder, drive) of
     (Just f, _) -> getObject api f

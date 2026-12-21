@@ -17,6 +17,7 @@ module NoodleOS.Sidecar.Plugin
   , PluginError(..)
   , Host(..)
   , failWith
+  , trySync
   , runPlugin
   , runPluginWith
   , runPluginOn
@@ -24,7 +25,7 @@ module NoodleOS.Sidecar.Plugin
 
 import Control.Concurrent (ThreadId, forkIO, forkIOWithUnmask, killThread, newEmptyMVar, newMVar, putMVar, readMVar, withMVar, newQSem, signalQSem, waitQSem)
 import Control.Concurrent.STM (TBQueue, atomically, check, newTBQueueIO, readTBQueue, writeTBQueue, newTVarIO, readTVar, readTVarIO, modifyTVar')
-import Control.Exception (AsyncException, Exception, SomeException, bracket_, displayException, finally, fromException, mask_, throwIO, try)
+import Control.Exception (Exception, SomeAsyncException, SomeException, bracket_, displayException, finally, fromException, mask_, throwIO, tryJust)
 import Control.Monad (unless, void, when)
 import Data.Aeson (Value(..), object, (.=))
 import Data.Foldable (for_)
@@ -69,6 +70,15 @@ instance Exception PluginError
 
 failWith :: Text -> Text -> IO a
 failWith kind message = throwIO PluginError { kind, message }
+
+
+-- | `try`, for whatever goes wrong in what's tried itself: a thread that's
+-- stopped from outside (a target closed, a request given up on) isn't caught,
+-- and stops. What a loop that carries on after failures tries with.
+trySync :: IO a -> IO (Either SomeException a)
+trySync = tryJust \e -> case fromException e of
+  Just (_ :: SomeAsyncException) -> Nothing
+  Nothing                        -> Just e
 
 
 -- | What a plugin can say to noodleOS unasked.
@@ -241,12 +251,6 @@ runPluginOn input output makePlugin = do
         Just (Object s) -> Object (KeyMap.insert "window" (Bool True) s)
         _               -> object [ "window" .= True ]) o)
       v -> v
-
-    -- What the handler threw. Not being stopped (`cancel`): that ends the thread.
-    trySync :: IO a -> IO (Either SomeException a)
-    trySync io = try io >>= \case
-      Left e | Just (_ :: AsyncException) <- fromException e -> throwIO e
-      r -> pure r
 
     toRpcError :: SomeException -> RpcError
     toRpcError e = case fromException e of

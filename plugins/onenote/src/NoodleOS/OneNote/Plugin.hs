@@ -34,7 +34,7 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Time.Clock (NominalDiffTime)
 import Network.HTTP.Client (Manager)
-import NoodleOS.OAuth.Http (Api(..))
+import NoodleOS.OAuth.Http (Api(..), apiError)
 import NoodleOS.OAuth.SignIn (SignIn, authorizeUrl, exchange, newSignIn)
 import NoodleOS.OAuth.Tokens (Granted(..), accessToken, forgetToken, grant, newTokens)
 import NoodleOS.OneNote.Notes
@@ -364,7 +364,7 @@ openTarget env host params = do
   -- Look now: a sign-in that's no longer good is said here, and can be made again.
   _ <- accessToken tokens `catch` \(e :: PluginError) ->
     if e.kind == "denied" then failWith "sign_in" ("Sign in to Microsoft again: " <> e.message) else throwIO e
-  let api = Api { service = "OneNote", manager = env.manager, base = env.graph, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots, patience = 30 }
+  let api = Api { service = "OneNote", refusal = apiError "OneNote", manager = env.manager, base = env.graph, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots, patience = 30 }
   listings <- newKept env.cacheFor
   let target = Target { api, listings }
   _ <- listing target Root

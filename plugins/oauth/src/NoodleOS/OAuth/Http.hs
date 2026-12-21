@@ -43,6 +43,7 @@ data Api = Api
   , forget  :: IO ()         -- ^ the token was refused: get a new one next time
   , slots   :: QSem          -- ^ calls in flight at once
   , patience :: Int          -- ^ seconds an answer is waited for
+  , refusal :: Int -> LBS.ByteString -> PluginError   -- ^ what the service's "no" (its status, what it said) means; `apiError` for most
   }
 
 
@@ -114,7 +115,7 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
               -- Said in the log: this is why a call can take long.
               hPutStrLn stderr (T.unpack api.service <> " said to wait (" <> show code <> "): trying " <> show method <> " again in " <> show (2 ^ attempt :: Int) <> " s")
               backoff attempt >> go (attempt + 1) refreshed
-          | otherwise -> throwIO (apiError api.service code bytes)
+          | otherwise -> throwIO (api.refusal code bytes)
         Left (e :: HttpException) -> do
           wasStarted <- readIORef started
           if not wasStarted && attempt + 1 < tries
@@ -133,7 +134,8 @@ backoff :: Int -> IO ()
 backoff attempt = threadDelay (1000000 * 2 ^ attempt)
 
 
--- | What a service's error means for noodleOS.
+-- | What a service's error means for noodleOS, where it's said as Google
+-- and Microsoft say it: by HTTP's status, with a message in `error`.
 apiError :: Text -> Int -> LBS.ByteString -> PluginError
 apiError service code bytes = PluginError { kind, message = service <> ": " <> msg }
   where

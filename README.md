@@ -471,6 +471,39 @@ How OneNote appears as files:
 - Listings are kept for 20 seconds, and OneNote says nothing of changes made elsewhere, so
   they show when a folder is next opened after that.
 
+### Dropbox
+
+Dropbox is a backend plugin, [`noodleos-dropbox`](plugins/dropbox)
+(`nix build .#noodleos-dropbox`, or `cabal build exe:noodleos-dropbox`).
+
+```toml
+[[backend_plugin]]
+type    = "dropbox"
+command = ["noodleos-dropbox"]
+
+[[target]]
+type    = "dropbox"
+app_key = "abc123def456ghi"
+# folder         = "/Photos"              # a folder of the Dropbox, not all of it
+# app_secret_env = "DROPBOX_APP_SECRET"   # the variable with the app's secret, to send it too (it must be in the plugin's `env`)
+```
+
+noodleOS signs in as an app of yours. In Dropbox's [App Console](https://www.dropbox.com/developers/apps),
+make an app (scoped access; *Full Dropbox*, or *App folder* to keep noodleOS to a folder
+of its own), give it the permissions `files.metadata.read`, `files.content.read`,
+`files.content.write` and `account_info.read`, and add the redirect address
+`https://<where noodleOS is>/targets/<the target's id>/signed-in` (`http://localhost…`
+works too). The target shows signed out: an admin clicks it, signs in to Dropbox, and
+comes back to it connected. noodleOS keeps what the sign-in gave in its state file; it
+lasts until access is taken back in Dropbox.
+
+- Dropbox takes `Report.pdf` and `report.PDF` for one name: a new file can't differ from
+  one that's there by the case of its letters alone.
+- Dropbox tells of changes as they happen, so what's done elsewhere (another device, the
+  website) shows at once.
+- Uploads stream in 8 MiB chunks. Folder listings are kept for 20 seconds, and dropped
+  when Dropbox says the folder changed.
+
 ### SFTP
 
 SFTP is a backend plugin, [`noodleos-sftp`](plugins/sftp): a folder on a machine reached
@@ -1123,7 +1156,7 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 ```
 
 The server and the storage plugins are separate packages: `noodleos`, and `noodleos-s3`,
-`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-smb`, `noodleos-nfs`, `noodleos-gdrive` and `noodleos-onenote` (`nix build .#noodleos-s3`, and
+`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-smb`, `noodleos-nfs`, `noodleos-gdrive`, `noodleos-onenote` and `noodleos-dropbox` (`nix build .#noodleos-s3`, and
 so on). The module's `<plugin>.enable` starts the plugin with the server, and
 `<plugin>.targets` are its targets, with the same settings as in a config file (in Nix's
 spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, …). A
@@ -1141,7 +1174,7 @@ separate programs as everywhere else.
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin
-docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote, smb, nfs)
+docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote, smb, nfs, dropbox)
 docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
 ```
 

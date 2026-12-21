@@ -115,7 +115,7 @@ in
           description = ''
             Other backend plugins: programs noodleos starts to serve more kinds of storage,
             each adding a target type (see the README's "Backend plugins"). The ones that
-            come with noodleos have options of their own (gdrive, onenote, s3, gcs, webdav, sftp, smb, nfs).
+            come with noodleos have options of their own (gdrive, onenote, dropbox, s3, gcs, webdav, sftp, smb, nfs).
             Targets of these types go in configFile or extraConfigs.
           '';
           type = lib.types.listOf (lib.types.submodule {
@@ -197,6 +197,20 @@ in
             clientId = lib.mkOption { type = lib.types.str; description = "The app's Application (client) ID."; };
             tenant = optional "common, consumers, organizations, or a tenant's id; default common.";
             clientSecretEnv = optional "The variable (in `environment`) with the app's client secret, if it has one.";
+          };
+        };
+
+        dropbox = pluginOptions {
+          name = "Dropbox";
+          package = "noodleos-dropbox";
+          targetsDescription = ''
+            Dropboxes, signed in to from noodleOS (an admin clicks the target)
+            as an app made in Dropbox's App Console.
+          '';
+          target = {
+            appKey = lib.mkOption { type = lib.types.str; description = "The app's key."; };
+            appSecretEnv = optional "The variable (in `environment`) with the app's secret, if it's to be sent.";
+            folder = optional "A folder of the Dropbox to serve, e.g. /Photos; default all of it.";
           };
         };
 
@@ -297,6 +311,10 @@ in
           { type = "onenote"; program = "noodleos-onenote"; options = cfg.onenote;
             named = t: [ t.clientSecretEnv ];
             settings = t: { inherit (t) tenant; client_id = t.clientId; client_secret_env = t.clientSecretEnv; };
+          }
+          { type = "dropbox"; program = "noodleos-dropbox"; options = cfg.dropbox;
+            named = t: [ t.appSecretEnv ];
+            settings = t: { inherit (t) folder; app_key = t.appKey; app_secret_env = t.appSecretEnv; };
           }
           { type = "webdav"; program = "noodleos-webdav"; options = cfg.webdav;
             named = t: [ (if t.passwordEnv == null then "NOODLEOS_WEBDAV_PASSWORD" else t.passwordEnv) ];

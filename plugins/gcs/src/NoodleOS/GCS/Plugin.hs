@@ -18,7 +18,7 @@ module NoodleOS.GCS.Plugin
 
 import Control.Concurrent (QSem, ThreadId, forkIO, killThread, newQSem, threadDelay)
 import Control.Concurrent.STM
-import Control.Exception (SomeException, finally, try)
+import Control.Exception (finally)
 import Control.Monad (forM, forM_, forever, unless, when)
 import Data.Aeson (FromJSON, Value(..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
@@ -36,12 +36,12 @@ import Network.HTTP.Client (Manager)
 import NoodleOS.GCS.Bucket
 import NoodleOS.GCS.Events qualified as Events
 import NoodleOS.OAuth.Google (googleTokens, readCredentials)
-import NoodleOS.OAuth.Http (Api(..))
+import NoodleOS.OAuth.Http (Api(..), apiError)
 import NoodleOS.OAuth.Resumable (defaultChunkSize)
 import NoodleOS.OAuth.Tokens (accessToken, forgetToken)
 import NoodleOS.Sidecar.Kept (Kept, keptOr, newKept)
 import NoodleOS.Sidecar.Kept qualified as Kept
-import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), failWith)
+import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), failWith, trySync)
 import NoodleOS.Sidecar.Protocol (protocolVersion)
 import System.Environment (lookupEnv)
 import System.IO (hPutStrLn, stderr)
@@ -234,7 +234,7 @@ openTarget env host params = do
   file    <- maybe (failWith "invalid_path" "name a service account's key file (credentials), or set GOOGLE_APPLICATION_CREDENTIALS (and is it among the plugin's `env`?)") pure
                (fmap T.unpack settings.credentials <|> fromEnv)
   tokens  <- readCredentials file Nothing >>= googleTokens env.manager "https://www.googleapis.com/auth/cloud-platform"
-  let api base patience service = Api { service, manager = env.manager, base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots, patience }
+  let api base patience service = Api { service, refusal = apiError service, manager = env.manager, base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots, patience }
       bucket = Bucket { api = api env.storage 30 "Cloud Storage", name = settings.bucket, chunkSize = env.chunkSize }
   -- Look now: a wrong name or a refused key is said here, not on first use.
   reach bucket
@@ -256,8 +256,8 @@ openTarget env host params = do
 -- plugin's log), and tried again in a while.
 readEvents :: Host -> Text -> Api -> Text -> Text -> Kept Text [Entry] -> TVar (Set Text) -> IO ()
 readEvents host tid api subscription bucket listings told = forever do
-  try (Events.receive api subscription bucket) >>= \case
-    Left (e :: SomeException) -> do
+  trySync (Events.receive api subscription bucket) >>= \case
+    Left e -> do
       hPutStrLn stderr ("the events of the bucket " <> T.unpack bucket <> " can't be read (trying again in a minute): " <> take 300 (show e))
       threadDelay (60 * 1000000)
     Right batch -> do

@@ -5,6 +5,7 @@ packages: noodleos
           plugins/gdrive
           plugins/gcs
           plugins/onenote
+          plugins/dropbox
           plugins/sftp
           plugins/smb
           plugins/nfs

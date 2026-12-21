@@ -15,7 +15,7 @@ module NoodleOS.SMB.Plugin
 import Control.Concurrent (ThreadId, forkIO, killThread, threadDelay)
 import Control.Concurrent.MVar (MVar, modifyMVar, newMVar, readMVar)
 import Control.Concurrent.STM
-import Control.Exception (SomeException, handle, onException, throwIO, try)
+import Control.Exception (handle, onException, throwIO)
 import Control.Monad (forM_, unless, when)
 import Data.Aeson (FromJSON, Value(..), object, withObject, (.:), (.:?), (.=))
 import Data.Aeson qualified as Aeson
@@ -34,7 +34,7 @@ import Network.Mime (defaultMimeLookup)
 import NoodleOS.SMB.Auth (Who(..))
 import NoodleOS.SMB.Client
 import NoodleOS.SMB.Wire (Info(..), Space(..))
-import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..), failWith)
+import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..), failWith, trySync)
 import NoodleOS.Sidecar.Protocol (protocolVersion)
 import Numeric (showHex)
 import System.Environment (lookupEnv)
@@ -236,11 +236,11 @@ watchChanges host tid t = do
       -- "a\b\c.txt" changed: the folder "/a/b" isn't what it was.
       folderOf path = "/" <> T.intercalate "/" (drop 1 (reverse (T.splitOn "\\" path)) & reverse)
       (&) x f = f x
-      loop = try (sessionOf t >>= \s -> watch s (T.intercalate "\\" t.folder) heard) >>= \case
+      loop = trySync (sessionOf t >>= \s -> watch s (T.intercalate "\\" t.folder) heard) >>= \case
         Right status -> do
           hPutStrLn stderr ("the share " <> T.unpack t.place.share <> " on " <> T.unpack t.place.host <> " isn't watched for changes (the server said " <> statusName status <> "): noodleOS walks it instead")
           atomically (writeTVar t.watching False)
-        Left (_ :: SomeException) -> threadDelay (30 * 1000000) >> heard Nothing >> loop
+        Left _ -> threadDelay (30 * 1000000) >> heard Nothing >> loop
   loop
 
 
