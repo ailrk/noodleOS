@@ -166,8 +166,17 @@ get path = stat (listingKey (AbsPath (takeDirectory path.unAbsPath))) path
 -- | `get`, for one who has the key of the listing of the folder the path is
 -- in (whoever lists a folder of many files makes that key once).
 stat :: MonadStorage m => CacheKey [FileInfo] -> AbsPath -> m FileInfo
-stat folder path = cacheLookup key >>= \case
-  Just cached -> pure cached
+stat folder path = look folder path >>= \case
+  Just file -> pure file
+  Nothing   -> do
+    logAttention_ (txt_pack ("[97zcsm] get: invalid path" ++ show path))
+    throwIO (NoodleOSError InvalidPath "get: invalid path")
+
+
+-- | What's at a path. Nothing: there's nothing there.
+look :: MonadStorage m => CacheKey [FileInfo] -> AbsPath -> m (Maybe FileInfo)
+look folder path = cacheLookup key >>= \case
+  Just cached -> pure (Just cached)
   Nothing -> do
     let name = path.unAbsPath      -- (read off once: a path is kept packed)
     -- Asked of the system once, and once more for what a link leads to.
@@ -175,11 +184,11 @@ stat folder path = cacheLookup key >>= \case
     led    <- case itself of
       Right st | Posix.isSymbolicLink st -> liftIO (tryIO (Posix.getFileStatus name))
       other                              -> pure other
-    file <- case (itself, led) of
+    found <- case (itself, led) of
       (Right link, Right st) -> do
         mimetype <- getMimetype name (Posix.isRegularFile st)
         -- (Worked out now, all the way: left for later, each would hold on to all the system said of the file.)
-        pure File
+        pure $ Just File
           { path     = path
           , size     = Just $!! fromIntegral (Posix.fileSize st)
           , mtime    = Just $!! time_posixToUTC (Posix.modificationTimeHiRes st)
@@ -189,15 +198,13 @@ stat folder path = cacheLookup key >>= \case
           , content  = if Posix.isDirectory st then Dir else Regular
           }
       -- A link that leads nowhere.
-      (Right _, Left _) -> pure File
+      (Right _, Left _) -> pure $ Just File
         { path = path, size = Nothing, mtime = Nothing, atime = Nothing
         , mimetype = "inode/symlink", isLink = BrokenLink, content = Regular }
-      (Left _, _) -> do
-        logAttention_ (txt_pack ("[97zcsm] get: invalid path" ++ show path))
-        throwIO (NoodleOSError InvalidPath "get: invalid path")
+      (Left _, _) -> pure Nothing
     -- It's of its folder: forgotten when the folder's listing is.
-    cacheInsert key [SomeCacheKey folder] (Just (time_fromSeconds 10)) file
-    pure file
+    for_ found (cacheInsert key [SomeCacheKey folder] (Just (time_fromSeconds 10)))
+    pure found
   where
     key = fileKey path
 
@@ -424,7 +431,8 @@ ls path = do
       -- Each name made a path at once (packed): the names as they came are let go of before the files are looked at.
       paths <- listDirectory dir >>= traverse (\name -> evaluate (AbsPath (dir </> name)))
       -- A few at a time: a thread for each of a folder's 100,000 files is 100,000 stacks.
-      files <- pooledForConcurrentlyN 16 paths (stat cacheKey)
+      -- (One that's gone by the time it's looked at isn't in the folder: a browser's cache loses files while it's listed.)
+      files <- catMaybes <$> pooledForConcurrentlyN 16 paths (look cacheKey)
       -- (Nothing it depends on is named: what changes a file forgets its folder's listing, see `forget`.)
       cacheInsert cacheKey [] cacheTTL files
       pure files
