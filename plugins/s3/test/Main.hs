@@ -156,6 +156,32 @@ main = hspec do
         failsWith w "delete" (path "/") `shouldReturn` "denied"
         failsWith w "newFolder" (path "/empty") `shouldReturn` "unsupported"
 
+    it "moves, renames and deletes a folder with all that's in it, and nothing else" do
+      withWorld \w -> do
+        _ <- open w "photos"
+        -- (Its name starts the same, but it isn't in the folder.)
+        atomically (modifyTVar' w.fake.keys (Map.insert "2026/trip2/keep.jpg" "k" . Map.insert "2026/trip/deep/d.jpg" "d"))
+        let keys = Map.keys <$> readTVarIO w.fake.keys
+        _ <- ok w "move" [ "moves" .= [[ "/2026/trip", "/moved" :: Text ]] ]
+        keys `shouldReturn` ["2026/a.jpg", "2026/b.jpg", "2026/trip2/keep.jpg", "moved/c.jpg", "moved/deep/d.jpg", "notes.txt", "readme.md"]
+        (Map.lookup "moved/c.jpg" <$> readTVarIO w.fake.keys) `shouldReturn` Just "ccccc"
+        _ <- ok w "rename" (path "/moved" <> [ "name" .= ("trip" :: Text) ])
+        failsWith w "rename" (path "/trip" <> [ "name" .= ("2026" :: Text) ]) `shouldReturn` "exists"
+        failsWith w "move" [ "moves" .= [[ "/trip", "/trip/deep/trip" :: Text ]] ] `shouldReturn` "invalid_path"
+        _ <- ok w "delete" (path "/trip")
+        keys `shouldReturn` ["2026/a.jpg", "2026/b.jpg", "2026/trip2/keep.jpg", "notes.txt", "readme.md"]
+        failsWith w "delete" (path "/trip") `shouldReturn` "not_found"
+        failsWith w "move" [ "moves" .= [[ "/trip", "/elsewhere" :: Text ]] ] `shouldReturn` "not_found"
+    it "forgets what it kept of a folder that's moved or deleted, and of the folders in it" do
+      withWorld \w0 -> do
+        let w = w0 { env = w0.env { cacheFor = 60 } }
+        _ <- open w "photos"
+        paths <$> ok w "list" (path "/2026/trip") `shouldReturn` ["/2026/trip/c.jpg"]
+        paths <$> ok w "list" (path "/2026") `shouldReturn` ["/2026/a.jpg", "/2026/b.jpg", "/2026/trip"]
+        _ <- ok w "delete" (path "/2026/trip")
+        paths <$> ok w "list" (path "/2026") `shouldReturn` ["/2026/a.jpg", "/2026/b.jpg"]
+        paths <$> ok w "list" (path "/2026/trip") `shouldReturn` []
+
     it "can't be asked what changed in a bucket that tells nowhere" do
       withWorld \w -> do
         _ <- open w "photos"

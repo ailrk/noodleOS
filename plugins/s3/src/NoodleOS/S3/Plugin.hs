@@ -204,6 +204,8 @@ listing t dir = keptOr t.listings (folderOf dir) (list t.bucket dir)
 forget :: Target -> Text -> IO ()
 forget t path = atomically do
   Kept.forget t.listings (Events.foldersAbove (T.dropWhile (== '/') path))
+  -- (If it was a folder, what's kept of it, and of every folder in it, went with it.)
+  Kept.forgetWhere t.listings (\folder -> (folderOf path <> "/") `T.isPrefixOf` (folder <> "/"))
   writeTVar t.size Nothing
 
 

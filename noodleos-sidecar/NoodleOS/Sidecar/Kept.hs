@@ -10,6 +10,7 @@ module NoodleOS.Sidecar.Kept
   , newKept
   , keptOr
   , forget
+  , forgetWhere
   , held
   ) where
 
@@ -62,6 +63,12 @@ keptOr k key make = do
 -- | Let go of what's kept under these keys: it's no longer so.
 forget :: Ord k => Kept k v -> [k] -> STM ()
 forget k keys = modifyTVar' k.entries (\m -> foldr Map.delete m keys)
+
+
+-- | Let go of what's kept under every key that's one of these: a folder's,
+-- say, and those of all the folders in it.
+forgetWhere :: Kept k v -> (k -> Bool) -> STM ()
+forgetWhere k gone = modifyTVar' k.entries (Map.filterWithKey (\key _ -> not (gone key)))
 
 
 -- | How many things are kept now.

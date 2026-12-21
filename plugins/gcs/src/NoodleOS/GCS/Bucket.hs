@@ -137,6 +137,7 @@ move b from to = do
     Nothing -> do
       names <- under b (prefixOf from)
       when (null names) (failWith "not_found" "no such file")
+      when (prefixOf from `T.isPrefixOf` prefixOf to) (failWith "invalid_path" "a folder can't go into itself")
       forConcurrently_ names \n -> one n (prefixOf to <> T.drop (T.length (prefixOf from)) n)
   where
     one source dest = rewrite Nothing >> delete b source

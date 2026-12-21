@@ -192,6 +192,8 @@ handle env host c = case c.method of
 forget :: Target -> Text -> IO ()
 forget t path = atomically do
   Kept.forget t.listings (foldersAbove (T.dropWhile (== '/') path))
+  -- (If it was a folder, what's kept of it, and of every folder in it, went with it.)
+  Kept.forgetWhere t.listings (\folder -> (folderOf path <> "/") `T.isPrefixOf` (folder <> "/"))
   writeTVar t.size Nothing
 
 

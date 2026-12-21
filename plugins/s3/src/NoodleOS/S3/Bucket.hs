@@ -26,6 +26,7 @@ import Amazonka.S3 (BucketName(..), ObjectKey(..))
 import Amazonka.S3 qualified as S3
 import Amazonka.S3.Lens qualified as S3
 import Conduit (liftIO, mapM_C, runConduit, (.|))
+import Control.Concurrent.Async (forConcurrently_)
 import Control.Exception (SomeException, catch, onException, throwIO)
 import Control.Monad (void, when)
 import Control.Monad.Trans.Resource (ResourceT)
@@ -183,17 +184,54 @@ write b path next = do
     partSize = 5 * 1024 * 1024 :: Int   -- the smallest part S3 takes (but the last)
 
 
--- | Move a key: S3 copies it on its side, then the old one is deleted.
+-- | Move a file, or a folder with all that's in it. S3 copies each key on
+-- its side; then the old one is deleted.
 move :: Bucket -> Text -> Text -> IO ()
-move b from to = do
-  let source = b.name <> "/" <> T.intercalate "/" (map (T.pack . URI.Encode.encode . T.unpack) (T.splitOn "/" (keyOf from)))
-  resp <- run (call (S3.newCopyObject (BucketName b.name) source (ObjectKey (keyOf to))) b)
-  when (not (isJust (view S3.copyObjectResponse_copyObjectResult resp))) (failWith "internal" "S3 didn't copy the file")
-  remove b from
+move b from to = keysAt b from >>= \case
+  Left key   -> one key (keyOf to)
+  Right keys -> do
+    when (prefixOf from `T.isPrefixOf` prefixOf to) (failWith "invalid_path" "a folder can't go into itself")
+    severally keys \key -> one key (prefixOf to <> T.drop (T.length (prefixOf from)) key)
+  where
+    one source dest = do
+      let encoded = b.name <> "/" <> T.intercalate "/" (map (T.pack . URI.Encode.encode . T.unpack) (T.splitOn "/" source))
+      resp <- run (call (S3.newCopyObject (BucketName b.name) encoded (ObjectKey dest)) b)
+      when (not (isJust (view S3.copyObjectResponse_copyObjectResult resp))) (failWith "internal" "S3 didn't copy the file")
+      delete b source
 
 
+-- | Delete a file, or a folder with all that's in it.
 remove :: Bucket -> Text -> IO ()
-remove b path = void (run (call (S3.newDeleteObject (BucketName b.name) (ObjectKey (keyOf path))) b))
+remove b path = keysAt b path >>= either (delete b) (`severally` delete b)
+
+
+delete :: Bucket -> Text -> IO ()
+delete b key = void (run (call (S3.newDeleteObject (BucketName b.name) (ObjectKey key)) b))
+
+
+-- | What a path is, in keys: the one key of a file (Left), or every key of a
+-- folder, all that start with it and "/" (Right). Neither: there's no such file.
+keysAt :: Bucket -> Text -> IO (Either Text [Text])
+keysAt b path = run (found (S3.newHeadObject (BucketName b.name) (ObjectKey (keyOf path))) b) >>= \case
+  Just _  -> pure (Left (keyOf path))
+  Nothing -> do
+    keys <- go [] Nothing
+    when (null keys) (failWith "not_found" "no such file")
+    pure (Right keys)
+  where
+    go acc token = do
+      resp <- run (call ( set S3.listObjectsV2_continuationToken token
+                        . set S3.listObjectsV2_prefix (Just (prefixOf path))
+                        $ S3.newListObjectsV2 (BucketName b.name)) b)
+      let page = [ key | o <- fromMaybe [] (view S3.listObjectsV2Response_contents resp), let ObjectKey key = view S3.object_key o ]
+      maybe (pure (acc <> page)) (go (acc <> page) . Just) (view S3.listObjectsV2Response_nextContinuationToken resp)
+
+
+-- | Do something for each of many, some at a time: a folder may hold more
+-- keys than S3 would be asked about at once.
+severally :: [a] -> (a -> IO ()) -> IO ()
+severally [] _ = pure ()
+severally xs f = forConcurrently_ (take 16 xs) f >> severally (drop 16 xs) f
 
 
 -- | The bytes in the bucket: every key's size (S3 has no other way to say).
