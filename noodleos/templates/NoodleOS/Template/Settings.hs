@@ -96,6 +96,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
       tab "appearance" "bx-palette" (tr "Appearance") False
       tab "history"    "bx-history" (tr "History")    False
       tab "state"      "bx-transfer" (tr "State")     False
+      tab "sync"       "bx-sync"    (tr "Sync")       False
       tab "debug"      "bx-bug-alt" (tr "Debug")      False
     div_ [class_ "settings-body"] do
       panel "profile" do
@@ -184,6 +185,9 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
 
       -- What's here as a file, and a file taken in: drawn by the page (js/src/desktop/stateFile.ts).
       panel "state" (div_ [id_ "settings-state"] mempty)
+
+      -- The folders kept the same on one's own machines: drawn by the page (js/src/desktop/syncDevices.ts).
+      panel "sync" (div_ [id_ "settings-sync"] mempty)
 
       -- Drawn by the page (js/src/desktop/debugPanel.ts): most of it is the browser's own.
       panel "debug" (div_ [id_ "settings-debug"] mempty)

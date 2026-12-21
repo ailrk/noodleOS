@@ -1,0 +1,29 @@
+cc     := env_var_or_default("CC", "cc")
+warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc"
+lib    := "src/base/base_arena.c \
+           src/base/base_string.c \
+           src/os/os_linux.c \
+           src/net/http.c \
+           src/sync/sync_plan.c \
+           src/sync/sync_state.c \
+           src/sync/sync_run.c"
+
+# list recipes
+default:
+    @just --list
+
+# the program: dist/noodle-sync
+build:
+    mkdir -p dist
+    {{cc}} {{warn}} -O2 -g {{lib}} src/main.c -o dist/noodle-sync
+
+# the tests of what decides (the plan) and what's written down (the state)
+test:
+    mkdir -p dist
+    {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} tests/plan_test.c -o dist/plan_test
+    dist/plan_test
+
+# a build that tells of memory mistakes as they happen
+debug:
+    mkdir -p dist
+    {{cc}} {{warn}} -O0 -g -fsanitize=address,undefined {{lib}} src/main.c -o dist/noodle-sync-debug

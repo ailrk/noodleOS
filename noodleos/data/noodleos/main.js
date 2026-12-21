@@ -41,6 +41,7 @@ import * as TargetHealth from './desktop/files/targetHealth.js';
 import * as Thumbnails from './desktop/files/thumbnails.js';
 import * as DebugPanel from './desktop/debugPanel.js';
 import * as StateFile from './desktop/stateFile.js';
+import * as SyncDevices from './desktop/syncDevices.js';
 import * as Palette from './desktop/palette.js';
 import * as MobileCloseSidebar from './mobile/closeSidebar.js';
 import * as MobilePanel from './mobile/panel.js';
@@ -645,5 +646,8 @@ function openSettingsWindow(tab) {
         const state = handle.body.querySelector('#settings-state');
         if (state)
             StateFile.mount(state);
+        const synced = handle.body.querySelector('#settings-sync');
+        if (synced)
+            SyncDevices.mount(synced);
     });
 }

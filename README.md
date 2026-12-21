@@ -596,6 +596,35 @@ This works without a central lock: every change carries a timestamp and the repl
 merge what they have, so edits made at the same time in two places both survive. The code
 is in `js/src/sync/` and `noodleos/server/NoodleOS/Server/WorkspaceDoc.hs`, if you're curious.
 
+## Synced folders
+
+A folder of a storage can be kept the same on a machine of yours, the way
+Dropbox keeps one: change a file on either side and the other follows.
+
+In Settings → Sync, make a device: a name, the storage, the folder. You're
+shown a line to type on the machine, once:
+
+```
+noodle-sync init https://your.server <token> ~/noodle
+cd ~/noodle && noodle-sync run
+```
+
+`noodle-sync` is a small program of its own (`sync/`, C; `just build_sync`
+makes `sync/dist/noodle-sync`). `run` keeps the folder the same until it's
+stopped, `once` makes it the same now, `status` says what would be done.
+
+- The token lets its device do, in that one folder, what you may do there,
+  and nothing else. Take the device away in Settings and it lets nothing in.
+- Nothing is asked again and again: the machine is told by its system when
+  a file there changes, and by the server when one here does.
+- A file changed on both sides is never written over: what's on the machine
+  is kept beside it as "name (conflict, machine, date)", and both are then
+  on both sides.
+- Files are told apart by size and time; links aren't synced; a file is
+  sent whole. For `https://` the `curl` program does the talking.
+- Linux for now: the rest of the program is written to one small boundary
+  (`sync/src/os/os.h`) that the other systems are still to be written for.
+
 ## Plugins
 
 A plugin is JavaScript that the page runs. Put it in a file and load it with `plugin_js`

@@ -68,6 +68,15 @@ test_js:
 
 alias testjs := test_js
 
+
+# The program that keeps a folder on someone's machine the same as one here
+# (sync/, C): sync/dist/noodle-sync. Its own tests: the plan, and what's written down.
+build_sync:
+  cd sync && just build
+
+test_sync:
+  cd sync && just test
+
 # Regenerate the merge fixtures shared by the JS and Haskell tests (after changing the merge).
 gen_merge_fixtures:
   node js/test/fixtures/merge-fixtures.ts > js/test/fixtures/workspace-merge.json

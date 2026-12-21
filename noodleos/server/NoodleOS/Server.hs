@@ -338,14 +338,7 @@ displayMiddleware  env app req respond = toIO onErr env do
 -- If session exists, extend it by adding `env.sessionDuration` to the current
 -- UTCTime.
 sessionMiddleware :: Env -> Middleware
-sessionMiddleware env app req respond
-  -- A synced folder's program says who it is with its token (NoodleOS.Server.Sync): it has no session, and none is made for it.
-  | "sync" : _ <- pathInfo req = app req respond
-  | otherwise = withSessionOf env app req respond
-
-
-withSessionOf :: Env -> Middleware
-withSessionOf env app req respond = toIO onErr env do
+sessionMiddleware env app req respond = toIO onErr env do
   let mCookie    = lookup "Cookie" (requestHeaders req)
   let mSessionId = mCookie >>= parseHeader' >>= Cookies.fromCookies
   case mSessionId of
@@ -466,6 +459,15 @@ rateLimitMiddleware env app req respond
                "Too many requests"
 
 
+-- | What's only for requests from a browser: a synced folder's program
+-- says who it is with its token (NoodleOS.Server.Sync). It has no session,
+-- none is made for it, and it's passed over.
+browsers :: Middleware -> Middleware
+browsers middleware app req
+  | "sync" : _ <- pathInfo req = app req
+  | otherwise                  = middleware app req
+
+
 ------------------------------------
 -- Application
 ------------------------------------
@@ -479,9 +481,9 @@ application env
   . stripCookiesForStatic
   . Wai.Middleware.exposeHeaders
   . rateLimitMiddleware env
-  . sessionMiddleware env
+  . browsers (sessionMiddleware env)
   . Wai.Middleware.dedupHeadersKeepLast
-  . displayMiddleware env
+  . browsers (displayMiddleware env)
   . serveWithContextT Routes.api ctx (NoodleOS.Server.Handler.toServantHandler env)
   $ server env
   where
