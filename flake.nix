@@ -40,6 +40,9 @@
               # Google Cloud Storage buckets as a backend plugin.
               noodleos-gcs = hfinal.callPackage ./plugins/gcs/default.nix {};
 
+              # OneNote notebooks as a backend plugin.
+              noodleos-onenote = hfinal.callPackage ./plugins/onenote/default.nix {};
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -98,6 +101,9 @@
         noodleos-gcs =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gcs;
 
+        noodleos-onenote =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-onenote;
+
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
@@ -134,6 +140,7 @@
             noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
             noodleos-gcs = pkgs.noodleos-gcs;
+            noodleos-onenote = pkgs.noodleos-onenote;
           };
         };
     in

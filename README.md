@@ -424,6 +424,53 @@ services.noodleos.main = {
 };
 ```
 
+### OneNote
+
+OneNote is a backend plugin, [`noodleos-onenote`](plugins/onenote)
+(`nix build .#noodleos-onenote`, or `cabal build exe:noodleos-onenote`): a person's
+notebooks, through Microsoft Graph.
+
+```toml
+[[backend_plugin]]
+type    = "onenote"
+command = ["noodleos-onenote"]
+env     = ["ONENOTE_CLIENT_SECRET"]
+
+[[target]]
+type              = "onenote"
+client_id         = "00000000-0000-0000-0000-000000000000"
+client_secret_env = "ONENOTE_CLIENT_SECRET"
+# tenant          = "consumers"   # personal accounts only; a tenant's id for one organisation (default "common": any)
+```
+
+noodleOS signs in as an app of yours. In the [Entra admin centre](https://entra.microsoft.com),
+register an app; under *Authentication* add the *Web* redirect address
+`https://<where noodleOS is>/targets/<the target's id>/signed-in` (a target's id is in its
+address in the browser, once it's added); under *API permissions* add Microsoft Graph's
+delegated `Notes.ReadWrite` and `offline_access`; and under *Certificates & secrets* make a
+client secret, put in the variable `client_secret_env` names. The target shows signed
+out: an admin clicks it, signs in to Microsoft, and comes back to it connected. Microsoft
+replaces the sign-in's token each time it's used; noodleOS keeps the newest, so the
+sign-in lasts as long as it's used at least every 90 days.
+
+How OneNote appears as files:
+
+- Notebooks are the folders at the top. In a notebook are its sections and section
+  groups, also folders. In a section are its pages, each a `.html` file:
+  `/Work/Meetings/Monday.html`.
+- Pages of one section may share a title; the oldest keeps the name and the others get
+  part of their id: `Monday.html`, `Monday (~1a2b3c4d).html`. A page with no title is
+  `Untitled.html`, and a `/` in a name shows as `∕`.
+- Only pages are files: a file that isn't `.html`, or isn't in a section, is refused.
+  Writing a page that's there replaces it with a new page of the same name. Images in a
+  page are addresses at Microsoft that need the sign-in, so they don't show when the HTML
+  is opened elsewhere.
+- A new folder is a new notebook (at the top) or a new section (in a notebook or a section
+  group). OneNote's API can't rename, move or delete notebooks and sections, so that's
+  done in OneNote itself. Pages can be renamed, moved between sections and deleted.
+- Listings are kept for 20 seconds, and OneNote says nothing of changes made elsewhere, so
+  they show when a folder is next opened after that.
+
 ### SFTP
 
 SFTP is a backend plugin, [`noodleos-sftp`](plugins/sftp): a folder on a machine reached
@@ -1004,7 +1051,7 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 ```
 
 The server and the storage plugins are separate packages: `noodleos`, and `noodleos-s3`,
-`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp` and `noodleos-gdrive` (`nix build .#noodleos-s3`, and
+`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-gdrive` and `noodleos-onenote` (`nix build .#noodleos-s3`, and
 so on). The module's `<plugin>.enable` starts the plugin with the server, and
 `<plugin>.targets` are its targets, with the same settings as in a config file (in Nix's
 spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, …). A
@@ -1022,7 +1069,7 @@ separate programs as everywhere else.
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin
-docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive)
+docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote)
 docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
 ```
 

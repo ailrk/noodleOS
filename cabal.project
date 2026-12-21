@@ -4,6 +4,7 @@ packages: noodleos
           plugins/oauth
           plugins/gdrive
           plugins/gcs
+          plugins/onenote
           plugins/sftp
           plugins/webdav
           plugins/s3

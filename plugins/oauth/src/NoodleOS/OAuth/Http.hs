@@ -88,7 +88,8 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
             RawBody ty bs  -> ([(hContentType, ty)], RequestBodyBS bs)
           req = req0
             { method
-            , queryString     = renderQuery True query
+            -- (An address that comes with its own query, a next page's, keeps it.)
+            , queryString     = if null query then queryString req0 else renderQuery True query
             , requestHeaders  = (hAuthorization, "Bearer " <> TE.encodeUtf8 tok) : bodyHeaders <> headers
             , requestBody     = reqBody
             -- (Well inside the minute noodleOS waits for a plugin, for what it
