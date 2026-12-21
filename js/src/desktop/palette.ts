@@ -1,8 +1,13 @@
 /*
  * Search everywhere: one box (Ctrl+K, or the taskbar's magnifier) that finds
- * tools, Settings tabs, storage, and files by name in all of it.
+ * tools, the boxes on Home, Settings tabs, storage, and files by name in all
+ * of it.
  *
- * Tools, tabs and targets are known here and match as you type. Files come
+ * Tools, boxes, tabs and targets are known here and match as you type, by
+ * their name in any language: the server is asked once how each is said in
+ * the others (NoodleOS.Locale.ways), so "设置" finds Settings in an English
+ * page. Only what the interface itself says has other names: a name someone
+ * made up is found as it was typed. Files come
  * from the server's index of names (NoodleOS.FileIndex), asked for a moment
  * after the typing stops: no storage is asked, so it's quick wherever the
  * files are. Enter opens what's chosen; for a file, Ctrl+Enter goes to the
@@ -12,9 +17,11 @@
 import { iconEl } from '../ui/fileArt.js';
 import { tr } from '../lib/i18n.js';
 import * as Client from '../lib/client.js';
+import * as Home from './home/home.js';
 import * as HomeItems from './home/homeItems.js';
 import * as Location from '../lib/location.js';
 import * as Plugins from './plugins/pluginLaunch.js';
+import * as Workspace from './windows/workspace.js';
 
 declare const htmx: any;
 
@@ -107,6 +114,7 @@ export function open(): void {
   input.addEventListener('keydown', onKey);
   files = []; indexing = []; active = 0;
   draw();
+  void learnWays(known().map(item => item.label));
   input.focus();
 }
 
@@ -148,7 +156,29 @@ function words(): string[] {
   return input.value.toLowerCase().split(/\s+/).filter(Boolean);
 }
 
-/** What's known here: tools, Settings tabs, targets. */
+/** Every way a name here is said, in the languages there are; none for a name the interface doesn't say. */
+const ways = new Map<string, string[]>();
+
+/** Ask how the names not asked about yet are said in the other languages. */
+async function learnWays(names: string[]): Promise<void> {
+  const unknown = [...new Set(names)].filter(n => !ways.has(n));
+  if (unknown.length === 0) return;
+  for (const n of unknown) ways.set(n, []);
+  try {
+    const res = await Client.noodleosFetch('/search/names', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(unknown) });
+    if (!res.ok) throw new Error(res.statusText);
+    for (const [name, said] of Object.entries(await res.json() as Record<string, string[]>)) ways.set(name, said);
+    if (root) draw();
+  } catch { for (const n of unknown) ways.delete(n); /* offline: found by the name shown, and asked again next time */ }
+}
+
+/** Is every word typed in the item's name, as it's said in some language? */
+function matches(item: Item, typed: string[]): boolean {
+  const said = [item.label, ...(ways.get(item.label) ?? [])].join('\n').toLowerCase();
+  return typed.every(w => said.includes(w));
+}
+
+/** What's known here: tools, the boxes on Home, Settings tabs, targets. */
 function known(): Item[] {
   const tools: Item[] = Plugins.desktopTools().map(tool => ({
     group: tr('Tools'), icon: tool.icon, label: tool.label, run: () => Plugins.launchTool(tool),
@@ -162,7 +192,12 @@ function known(): Item[] {
     label: tab.dataset.targetName ?? tr('Home'),
     run: () => htmx.trigger(tab, 'click'),
   }));
-  return [...tools, ...tabs, ...targets];
+  const home = document.querySelector<HTMLElement>('.target-tab:not([data-target-name])');
+  const boxes: Item[] = Workspace.getHomeBoxes().map(box => ({
+    group: tr('Home'), icon: 'bx-grid-alt', label: box.name, hint: tr('Box'),
+    run: () => { Home.openBox(box.id); if (home) htmx.trigger(home, 'click'); },
+  }));
+  return [...tools, ...boxes, ...tabs, ...targets];
 }
 
 function askForFiles(): void {
@@ -202,7 +237,7 @@ function fileItem(f: Found): Item {
 
 function draw(): void {
   const ws = words();
-  const local = known().filter(item => ws.every(w => item.label.toLowerCase().includes(w)));
+  const local = known().filter(item => matches(item, ws));
   shown = [...local, ...files];
   if (active >= shown.length) active = 0;
 

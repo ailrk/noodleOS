@@ -405,6 +405,14 @@ data Api mode = Api
                           :> QueryParam "q" Text
                           :> Get '[JSON] Aeson.Value
 
+  -- How the names the palette knows (tools, Settings tabs, boxes) are said in every language, so one typed in any is found.
+  , searchNames           :: mode
+                          :- "search" :> "names"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] [Text]
+                          :> Post '[JSON] (Map Text [Text])
+
 
   -- The folder the session is in, as it is now (after a FolderChanged notice).
   , refreshView           :: mode

@@ -1,5 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
-module NoodleOS.Server.Search (search, searchEverywhere) where
+module NoodleOS.Server.Search (search, searchEverywhere, searchNames) where
 
 import NoodleOS.Prelude
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitSearch(..))
@@ -23,6 +23,7 @@ import NoodleOS.Env (Env(..))
 import NoodleOS.FileIndex (Entry(..), FileIndex(..), Status(..))
 import NoodleOS.FileIndex qualified as FileIndex
 import NoodleOS.Freshness qualified as Freshness
+import NoodleOS.Locale qualified as Locale
 import NoodleOS.Session (TargetView(..), TargetSessionData(..), getTargetViews, isHome)
 
 
@@ -75,3 +76,10 @@ searchEverywhere sessionId _ _ q = do
     , "indexing" .= [ named target | (tid, (target, _)) <- map_toList seen
                     , maybe True (isNothing . (.finished)) (map_lookup tid status) ]
     ]
+
+
+-- | Every way each of these names is said (NoodleOS.Locale.ways), for those
+-- the interface says: the palette finds a tool by its name in any language.
+-- Nothing is kept for it: the translations are the ones there are anyway.
+searchNames :: SessionId -> ConfirmLogin -> [Text] -> NoodleOS (Map Text [Text])
+searchNames _ _ names = pure (map_fromList [ (n, said) | n <- take 1000 names, said@(_ : _) <- [Locale.ways n] ])

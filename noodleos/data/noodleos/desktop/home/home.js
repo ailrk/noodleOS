@@ -29,6 +29,8 @@ let shown = new Map();
 const selected = new Set();
 /** The box whose contents are shown, if any. */
 let openBoxId = null;
+/** A box asked for while Home wasn't shown: opened when it is. */
+let wantedBoxId = null;
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
@@ -55,6 +57,16 @@ function mount(el) {
     el.addEventListener('pointerdown', startMarquee);
     document.addEventListener('keydown', onKeyDown);
     render();
+    if (wantedBoxId)
+        openBox(wantedBoxId);
+}
+/** Show what's in a box of this workspace's Home: now, or as soon as Home is what the page shows. */
+export function openBox(id) {
+    wantedBoxId = canvasEl ? null : id;
+    if (!canvasEl)
+        return;
+    openBoxId = id;
+    renderBoxPanel();
 }
 function unmount() {
     canvasResize?.disconnect();

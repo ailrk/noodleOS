@@ -10,7 +10,7 @@
 -- language: the translations are in "data/messages", a file a language,
 -- keyed by the English. The `Phrase` record names the phrases the older
 -- templates use; it's made of the same translations.
-module NoodleOS.Locale (Locale(..), code, fromCode, name, Phrase(..), phrase, say, messages) where
+module NoodleOS.Locale (Locale(..), code, fromCode, name, Phrase(..), phrase, say, ways, messages) where
 
 import NoodleOS.Prelude
 import Data.Aeson qualified as Aeson
@@ -291,6 +291,23 @@ phrase locale = Phrase
 -- whoever asks for it fills it in.
 say :: Locale -> Text -> Text
 say locale english = map_findWithDefault english english (messages locale)
+
+
+-- | Every way a phrase is said: its English, and what each language has for
+-- it. The phrase is given in English or in any of the languages. None: it's
+-- not something the interface says (a name someone made up).
+ways :: Text -> [Text]
+ways said = case english of
+  Nothing -> []
+  Just e  -> set_toList (set_fromList (e : mapMaybe (map_lookup e) (map_elems catalogue)))
+  where
+    english | any (map_member said) (map_elems catalogue) = Just said
+            | otherwise                                   = map_lookup said inEnglish
+
+
+-- | What a translation says in English.
+inEnglish :: Map Text Text
+inEnglish = map_fromList [ (translated, english) | table <- map_elems catalogue, (english, translated) <- map_toList table ]
 
 
 -- | Every translation a language has (English has none: it's what's written).
