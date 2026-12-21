@@ -73,6 +73,9 @@ typedef struct { SyncAct *v; u32 count; } SyncPlan;   /* a path each, sorted by 
  *   neither                    nothing
  *   here only                  there is made like here (sent, made, deleted)
  *   there only                 here is made like there
+ *                              (a file where a folder is to be, or a folder
+ *                              where a file is: it goes at this look, and the
+ *                              other is put in at the next)
  *   both, and the same         nothing but the base (same size: taken to be;
  *                              the run compares the bytes before believing it)
  *   both, one of them deleted  the one that's left is kept, and put back

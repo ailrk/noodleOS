@@ -120,6 +120,18 @@ grep -rqx 'a file' "$T/here" || fail "the file is kept beside it"
 same "after a file and a folder of one name"
 ok "a file on one side and a folder on the other, of one name"
 
+# --- a file made a folder on one side, a folder made a file on the other (nothing else changed)
+printf 'was a file\n' > "$T/here/turns"; mkdir "$T/here/turned"; printf 'in it\n' > "$T/here/turned/in.txt"
+once "turns"; same "before turning"
+rm "$T/here/turns"; mkdir "$T/here/turns"; printf 'now in a folder\n' > "$T/here/turns/f.txt"
+rm -r "$T/there/turned"; printf 'now a file\n' > "$T/there/turned"
+ns once "$T/here" || true; ns once "$T/here" || true; once "settled"
+[ -f "$T/there/turns/f.txt" ] && [ "$(cat "$T/here/turned")" = "now a file" ] || fail "each became what the other side made it"
+same "after a file became a folder and a folder a file"
+[ -z "$(find "$T/here" "$T/there" -name '*conflict*' -newer "$T/here/turns")" ] || fail "nothing was in conflict: only one side changed each"
+once "again"; quiet "after turning"
+ok "a file turned into a folder, a folder into a file: the other side follows"
+
 # --- what isn't synced
 ln -s /etc/hostname "$T/here/a-link"
 printf 'half\n' > "$T/here/.something.noodle-part"

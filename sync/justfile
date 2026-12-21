@@ -20,12 +20,19 @@ build:
 # every test: what decides and what's written down, on their own; then the
 # program against a stand-in server, watched for memory mistakes, and again
 # for threads treading on each other
-test: test-unit test-e2e test-threads
+test: test-unit test-prop test-e2e test-threads
 
 test-unit:
     mkdir -p dist
     {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} tests/plan_test.c -o dist/plan_test
     dist/plan_test
+
+# what must hold whatever is on the two sides, on many made-up folders
+# (`just test-prop 1 <seed>` makes one case again)
+test-prop cases="200000" seed="":
+    mkdir -p dist
+    {{cc}} {{warn}} -O2 -g {{lib}} tests/prop_test.c -o dist/prop_test
+    dist/prop_test {{cases}} {{seed}}
 
 test-e2e: debug
     sh tests/run.sh dist/noodle-sync-debug

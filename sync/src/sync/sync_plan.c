@@ -29,15 +29,22 @@ internal SyncActKind decide(SyncStat l, SyncStat r, b32 has_base, SyncBaseItem b
 
     if (!l_changed && !r_changed) return SyncAct_Keep;
 
+    /* One side changed: the other is made like it. Where the other holds
+     * the other kind of thing (a file where a folder is wanted, or a folder
+     * where a file is), that goes first: it's what the base had, so nothing
+     * is lost with it; the next look then finds nothing there and puts the
+     * new thing in. */
     if (l_changed && !r_changed) {
+        if (l.kind == Sync_None) return r.kind == Sync_None ? SyncAct_Forget : SyncAct_DeleteRemote;
+        if (r.kind != Sync_None && r.kind != l.kind) return SyncAct_DeleteRemote;
         if (l.kind == Sync_File) return SyncAct_Upload;
-        if (l.kind == Sync_Dir)  return r.kind == Sync_Dir ? SyncAct_Adopt : SyncAct_MkdirRemote;
-        return r.kind == Sync_None ? SyncAct_Forget : SyncAct_DeleteRemote;
+        return r.kind == Sync_Dir ? SyncAct_Adopt : SyncAct_MkdirRemote;
     }
     if (r_changed && !l_changed) {
+        if (r.kind == Sync_None) return l.kind == Sync_None ? SyncAct_Forget : SyncAct_DeleteLocal;
+        if (l.kind != Sync_None && l.kind != r.kind) return SyncAct_DeleteLocal;
         if (r.kind == Sync_File) return SyncAct_Download;
-        if (r.kind == Sync_Dir)  return l.kind == Sync_Dir ? SyncAct_Adopt : SyncAct_MkdirLocal;
-        return l.kind == Sync_None ? SyncAct_Forget : SyncAct_DeleteLocal;
+        return l.kind == Sync_Dir ? SyncAct_Adopt : SyncAct_MkdirLocal;
     }
 
     /* both changed */
@@ -91,7 +98,10 @@ SyncPlan Sync_Plan(Arena *arena, SyncTree local, SyncTree remote, SyncBase base)
         a->kind = decide(a->local, a->remote, a->has_base, a->base);
     }
 
-    /* A folder isn't deleted on a side while something under it is to stay there. */
+    /* A folder isn't deleted on a side while something under it is to stay
+     * there. Where the other side has nothing, the folder is made there
+     * instead. Where it has a file of that name, the two are in conflict:
+     * what's here is set aside whole, and what's there takes its place. */
     for (u32 i = 0; i < plan.count; i++) {
         SyncAct *a = &plan.v[i];
         b32 here  = a->kind == SyncAct_DeleteLocal  && a->local.kind  == Sync_Dir;
@@ -100,7 +110,8 @@ SyncPlan Sync_Plan(Arena *arena, SyncTree local, SyncTree remote, SyncBase base)
         for (u32 j = i + 1; j < plan.count && is_under(plan.v[j].path, a->path); j++) {
             SyncActKind k = plan.v[j].kind;
             if (k == SyncAct_Forget || k == (here ? SyncAct_DeleteLocal : SyncAct_DeleteRemote)) continue;
-            a->kind = here ? SyncAct_MkdirRemote : SyncAct_MkdirLocal;
+            SyncKind other = here ? a->remote.kind : a->local.kind;
+            a->kind = other == Sync_File ? SyncAct_Conflict : here ? SyncAct_MkdirRemote : SyncAct_MkdirLocal;
             break;
         }
     }
