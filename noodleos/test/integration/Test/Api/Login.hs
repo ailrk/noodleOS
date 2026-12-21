@@ -37,6 +37,15 @@ spec = with (NoodleOS.application <$> patchedEnv) $ do
         simpleStatus res `shouldBe` status307
         lookup hLocation (simpleHeaders res) `shouldBe` Just "/login"
 
+    it "should redirect a page asked for through the service worker (no longer \"navigate\", still asking for a page)" do
+      request "GET" "/?target=8be72e17-8072-5d38-9ace-aa9093e6a41b" [("Sec-Fetch-Mode", "same-origin"), ("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")] "" >>= \res -> liftIO do
+        simpleStatus res `shouldBe` status307
+        lookup hLocation (simpleHeaders res) `shouldBe` Just "/login"
+
+      -- (htmx asks for pages too, and is told plainly.)
+      request "GET" "/cd?dir=x" [("Sec-Fetch-Mode", "same-origin"), ("Accept", "text/html, */*"), ("HX-Request", "true")] "" >>= \res -> liftIO do
+        simpleStatus res `shouldBe` status401
+
     it "should return 401 (no redirect) for htmx, fetch and EventSource requests" do
       request "GET" "/cd?dir=x" [("HX-Request", "true")] "" >>= \res -> liftIO do
         simpleStatus res `shouldBe` status401

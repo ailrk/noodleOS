@@ -84,6 +84,11 @@
                         await cache.delete(theirs, { ignoreSearch: true });
                 }
             }
+            // "Log in first", said to a page that was asked for: to where that's done. (The server sends
+            // a page there itself when it knows one is asked for; handed on from here, a browser that
+            // goes by the letter no longer says so, and an older server answers as it would a script.)
+            if (response.status === 401)
+                return Response.redirect('/login', 302);
             return response;
         }
         catch {

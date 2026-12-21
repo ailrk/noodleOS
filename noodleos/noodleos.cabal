@@ -477,6 +477,7 @@ test-suite noodleos_test_integration
                           Test.AuthPlugin
                           Test.Api.File
                           Test.Api.Workspace
+                          Test.Api.Sync
                           Test.Api.Settings
                           Test.Api.Storage
                           Test.Sidecar

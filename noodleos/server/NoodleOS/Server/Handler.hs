@@ -155,10 +155,15 @@ loginHandler env
 
     isNavigation req =
       let hs = requestHeaders req
+          htmx = isJust (lookup "HX-Request" hs)
+          -- A page asked for through the service worker (js/src/serviceWorker.ts) isn't
+          -- "navigate" any more where the browser goes by the letter (a request handed on
+          -- becomes "same-origin": Firefox), but it still asks for a page, as nothing else does.
+          wantsPage = maybe False ("text/html" `bs_isInfixOf`) (lookup "Accept" hs)
        in case lookup "Sec-Fetch-Mode" hs of
-            Just mode -> mode == "navigate"
+            Just mode -> mode == "navigate" || (wantsPage && not htmx)
             -- Clients without Fetch Metadata: treat as navigation unless htmx says otherwise.
-            Nothing   -> isNothing (lookup "HX-Request" hs)
+            Nothing   -> not htmx
 
 
 sharedLinkPermitHandler :: Env -> AuthHandler Request (Maybe SharedLinkPermit)
