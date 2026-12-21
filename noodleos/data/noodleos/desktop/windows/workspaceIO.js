@@ -11,7 +11,8 @@
  *              workspace is a node among the others' nodes, made of its own.
  *              The ends cables leave from are on an island's left, as a
  *              window's inputs are on its left: a cable starts from the left.
- *              An island is slid along the top to where it's wanted.
+ *              An island is slid along the top to where it's wanted, on each
+ *              workspace apart.
  *   settings   the window a workspace's name and its inputs and outputs are
  *              set in.
  *
@@ -97,12 +98,12 @@ export function renderIslands(doc, activeId, settings) {
     });
     // (Once they're all there: where one stands depends on the others.)
     for (const { id, island, ports } of panels) {
-        makeSlidable(island, id);
+        makeSlidable(island, id, activeId);
         NodeGraph.setPanel(Doc.workspaceNodeId(id), ports);
         shownAsPanels.add(id);
     }
 }
-/** How far each island has been slid from where it would stand: this person's, on this device. */
+/** How far each island has been slid from where it would stand, on each workspace it's seen from (what's in the way differs): this person's, on this device. */
 const SLID_KEY = 'noodleos.islandsSlid';
 const slid = (() => {
     try {
@@ -113,7 +114,8 @@ const slid = (() => {
     }
 })();
 /** An island is slid along the top of the screen by dragging it, and stays where it's left. */
-function makeSlidable(island, workspaceId) {
+function makeSlidable(island, workspaceId, seenFrom) {
+    const key = `${seenFrom}/${workspaceId}`;
     /** Put it `x` from where it would stand, kept on the screen; its ports and cables go with it. */
     const put = (x) => {
         const rect = island.getBoundingClientRect(), home = rect.left - (parseFloat(island.style.translate) || 0);
@@ -122,12 +124,12 @@ function makeSlidable(island, workspaceId) {
         NodeGraph.relayout(Doc.workspaceNodeId(workspaceId));
         return at;
     };
-    put(slid[workspaceId] ?? 0);
+    put(slid[key] ?? 0);
     island.addEventListener('pointerdown', down => {
         if (down.button !== 0)
             return;
-        const from = down.clientX - (slid[workspaceId] ?? 0);
-        const move = (e) => { slid[workspaceId] = put(e.clientX - from); };
+        const from = down.clientX - (slid[key] ?? 0);
+        const move = (e) => { slid[key] = put(e.clientX - from); };
         const done = () => {
             island.removeEventListener('pointermove', move);
             try {
