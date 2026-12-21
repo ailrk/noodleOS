@@ -39,8 +39,12 @@ function stackOnTop(el) {
     el.style.zIndex = String(_topZ);
     el.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
 }
+/** The window in front has this class (a maximised one is then over what floats above the windows: see the CSS). */
+const FRONT = 'is-front';
 function bringToFront(el) {
+    _front?.classList.remove(FRONT);
     _front = el;
+    el.classList.add(FRONT);
     el.focus({ preventScroll: true });
     stackOnTop(el);
 }

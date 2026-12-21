@@ -841,6 +841,8 @@ hr {
   resize: none   !important;
   transform: none !important;
 }
+/* Maximised and in front, it's the whole screen: over the workspaces' islands and their sockets (4880, 4890), under menus and what's being dragged. */
+.noodleos-window-maximized.is-front { z-index: 4895 !important; }
 .noodleos-window-closing { animation: zoomOut 90ms var(--ease) forwards; }
 
 .noodleos-window-titlebar {
