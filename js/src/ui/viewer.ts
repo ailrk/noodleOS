@@ -50,6 +50,8 @@ export type WindowProvider = (title: string, winOpts?: { id?: string; x?: number
   addCloseListener(cb: () => void): void;
   /** The viewer moved to another file: save it to the window's synced state. */
   updateState(s: ViewerLocation): void;
+  /** The file it shows now (whoever moved it there): what's cabled to the window is handed it. */
+  showing(s: ViewerLocation): void;
   /** Another tab or device moved this window's viewer: follow it. */
   onRemoteState(cb: (s: ViewerLocation) => void): void;
 };
@@ -101,7 +103,7 @@ function mediaItems(): HTMLElement[] {
     .filter(el => el.dataset.ftype !== 'dir' && isMedia(el.dataset.mime ?? ''));
 }
 
-function serveUrl(loc: ViewerLocation): string {
+export function serveUrl(loc: ViewerLocation): string {
   return `/serve?file=${loc.path}&target=${encodeURIComponent(loc.targetId)}`;
 }
 
@@ -133,6 +135,7 @@ class Viewer {
 
   private _winHandle?: { body: HTMLElement; root: HTMLElement; close(): void };
   private _updateState?: (s: ViewerLocation) => void;
+  private _showing?: (s: ViewerLocation) => void;
   private _pendingWinOpts?: { id?: string; x?: number; y?: number; width?: number; height?: number };
 
   /** What it listens to outside itself (the document's keys, fullscreen): let go of when it's put away. */
@@ -173,6 +176,7 @@ class Viewer {
   load() {
     const { mime } = this.location;
     const url = serveUrl(this.location);
+    this._showing?.(this.location);
 
     let content: HTMLElement = document.createElement('div');
     content.innerHTML = tr('No content');
@@ -473,6 +477,8 @@ class Viewer {
     const wh = _windowProvider(title, this._pendingWinOpts);
     this._pendingWinOpts = undefined;
     this._updateState = wh.updateState.bind(wh);
+    this._showing = wh.showing.bind(wh);
+    wh.showing(this.location);
     wh.onRemoteState(loc => {
       if (loc.path !== this.location.path || loc.targetId !== this.location.targetId) this.navigateTo(loc);
     });
@@ -488,6 +494,7 @@ class Viewer {
       this._winHandle.root.removeEventListener('noodleos:keydown', this._handleWindowKey);
       this._winHandle = undefined;
       this._updateState = undefined;
+      this._showing = undefined;
       this.viewer.classList.remove('viewer-container--windowed');
       this.state = 'hidden';
       this.destroy();

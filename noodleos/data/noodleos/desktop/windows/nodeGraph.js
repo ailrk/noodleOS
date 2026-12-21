@@ -26,8 +26,19 @@ function registerInputHandler(windowId, portName, handler) {
 }
 function connect(fromWindowId, toWindowId, toPortName) {
     const id = 'cable-' + (++cableCounter);
-    cables.set(id, { id, fromWindowId, toWindowId, toPortName });
+    const cable = { id, fromWindowId, toWindowId, toPortName };
+    cables.set(id, cable);
+    // What the node holds now goes down the new cable: connecting is asking for it.
+    const last = nodes.get(fromWindowId)?.last;
+    if (last)
+        deliver(cable, last, new Set([fromWindowId]));
     return id;
+}
+/** Keep what a node sent, for cables to come. (Not a stream: it's read once, by whoever had it.) */
+function remember(windowId, data) {
+    const node = nodes.get(windowId);
+    if (node && data.kind !== 'stream')
+        node.last = data;
 }
 function disconnect(cableId) {
     cables.delete(cableId);
@@ -39,6 +50,7 @@ function getCablesTo(windowId) {
     return [...cables.values()].filter(c => c.toWindowId === windowId);
 }
 function runtimeEmit(fromWindowId, data) {
+    remember(fromWindowId, data);
     for (const c of getCablesFrom(fromWindowId))
         deliver(c, data, new Set([fromWindowId]));
 }
@@ -49,6 +61,7 @@ function deliver(cable, data, visited) {
     Promise.resolve(handler(data)).then(result => {
         if (result === null || visited.has(cable.toWindowId))
             return;
+        remember(cable.toWindowId, result);
         const nextVisited = new Set(visited);
         nextVisited.add(cable.toWindowId);
         for (const next of getCablesFrom(cable.toWindowId))

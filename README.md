@@ -682,7 +682,14 @@ window.noodleos.registerPlugin({
 ```
 
 Values flowing between nodes have a `kind`: `file`, `text`, `json`, `buffer`, `stream` or
-`signal`. A cable only connects to an input that accepts its kind.
+`signal`. A cable only connects to an input that accepts its kind. A cable connected to a
+node that has already sent something starts with what it last sent (a stream excepted: it's
+read once).
+
+A `file` is `{ path, name, mime, target, url }`: where it is, and `url` to fetch its bytes
+from, as a stream (`(await fetch(url)).body`) or all at once. The window a picture, a video
+or a sound opens in is a node too: its output is the file it shows, and whatever is cabled
+to it follows as it moves to the next.
 
 JSON also has a `type` that says what it is, named `<plugin>.<what>`. An output declares it
 (`output: { produces: 'json', type: 'runner.input' }`) and every JSON value it emits

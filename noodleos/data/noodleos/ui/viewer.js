@@ -50,7 +50,7 @@ function mediaItems() {
     return Array.from(document.querySelectorAll('#table .table-item'))
         .filter(el => el.dataset.ftype !== 'dir' && isMedia(el.dataset.mime ?? ''));
 }
-function serveUrl(loc) {
+export function serveUrl(loc) {
     return `/serve?file=${loc.path}&target=${encodeURIComponent(loc.targetId)}`;
 }
 class Viewer {
@@ -79,6 +79,7 @@ class Viewer {
     footer;
     _winHandle;
     _updateState;
+    _showing;
     _pendingWinOpts;
     /** What it listens to outside itself (the document's keys, fullscreen): let go of when it's put away. */
     _lifetime = new AbortController();
@@ -112,6 +113,7 @@ class Viewer {
     load() {
         const { mime } = this.location;
         const url = serveUrl(this.location);
+        this._showing?.(this.location);
         let content = document.createElement('div');
         content.innerHTML = tr('No content');
         // What was playing stops, and lets go of its file.
@@ -423,6 +425,8 @@ class Viewer {
         const wh = _windowProvider(title, this._pendingWinOpts);
         this._pendingWinOpts = undefined;
         this._updateState = wh.updateState.bind(wh);
+        this._showing = wh.showing.bind(wh);
+        wh.showing(this.location);
         wh.onRemoteState(loc => {
             if (loc.path !== this.location.path || loc.targetId !== this.location.targetId)
                 this.navigateTo(loc);
@@ -440,6 +444,7 @@ class Viewer {
             this._winHandle.root.removeEventListener('noodleos:keydown', this._handleWindowKey);
             this._winHandle = undefined;
             this._updateState = undefined;
+            this._showing = undefined;
             this.viewer.classList.remove('viewer-container--windowed');
             this.state = 'hidden';
             this.destroy();

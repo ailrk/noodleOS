@@ -8,7 +8,8 @@ import type { CableEnds } from '../../sync/doc.js'
 // Types
 // ---------------------------------------------------------------------------
 
-export interface NodeFileData   { kind: 'file';   value: { path: string; name: string; mime: string } }
+/** A file where it is: `url` gives its bytes (fetch it: as a stream, a buffer, a blob), `target` the storage `path` is in. */
+export interface NodeFileData   { kind: 'file';   value: { path: string; name: string; mime: string; target?: string; url?: string } }
 export interface NodeTextData   { kind: 'text';   value: string }
 export interface NodeBufferData { kind: 'buffer'; value: ArrayBuffer }
 export interface NodeStreamData { kind: 'stream'; value: ReadableStream<Uint8Array> }
@@ -61,6 +62,8 @@ export interface NodePluginDef {
 interface NodeEntry {
   inputHandlers: Map<string, InputHandler>
   hasOutput: boolean
+  /** What it last sent out: a cable connected afterwards starts with it. */
+  last?: NodeData
 }
 
 interface Cable {
@@ -101,8 +104,18 @@ function registerInputHandler(windowId: string, portName: string, handler: Input
 
 function connect(fromWindowId: string, toWindowId: string, toPortName: string): string {
   const id = 'cable-' + (++cableCounter)
-  cables.set(id, { id, fromWindowId, toWindowId, toPortName })
+  const cable = { id, fromWindowId, toWindowId, toPortName }
+  cables.set(id, cable)
+  // What the node holds now goes down the new cable: connecting is asking for it.
+  const last = nodes.get(fromWindowId)?.last
+  if (last) deliver(cable, last, new Set([fromWindowId]))
   return id
+}
+
+/** Keep what a node sent, for cables to come. (Not a stream: it's read once, by whoever had it.) */
+function remember(windowId: string, data: NodeData): void {
+  const node = nodes.get(windowId)
+  if (node && data.kind !== 'stream') node.last = data
 }
 
 function disconnect(cableId: string): void {
@@ -118,6 +131,7 @@ function getCablesTo(windowId: string): Cable[] {
 }
 
 function runtimeEmit(fromWindowId: string, data: NodeData): void {
+  remember(fromWindowId, data)
   for (const c of getCablesFrom(fromWindowId)) deliver(c, data, new Set([fromWindowId]))
 }
 
@@ -127,6 +141,7 @@ function deliver(cable: Cable, data: NodeData, visited: Set<string>): void {
 
   Promise.resolve(handler(data)).then(result => {
     if (result === null || visited.has(cable.toWindowId)) return
+    remember(cable.toWindowId, result)
     const nextVisited = new Set(visited)
     nextVisited.add(cable.toWindowId)
     for (const next of getCablesFrom(cable.toWindowId)) deliver(next, result, nextVisited)

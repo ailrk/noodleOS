@@ -22,7 +22,7 @@ import * as LiveFolder from './ui/liveFolder.js';
 import { registerModal } from './ui/modal.js';
 import { showNewFileModal, showNewFolderModal } from './ui/shareModal.js';
 import * as Sidebar from './ui/sidebar.js';
-import Viewer, { setWindowProvider, ViewerSaveState } from './ui/viewer.js';
+import Viewer, { serveUrl, setWindowProvider, ViewerSaveState } from './ui/viewer.js';
 import * as Wallpaper from './ui/wallpaper.js';
 
 import * as WorkspaceStore from './sync/browser.js';
@@ -105,6 +105,8 @@ document.addEventListener('DOMContentLoaded', () => {
     NodeGraph.init();
     patchRegisterPlugin();  // node plugin defs first, so their windows can be reopened
     setWindowProvider((title, winOpts) => {
+      // The viewer's window is a node with an output: the file it shows, for whatever is cabled to it.
+      const { output } = NodeGraph.preparePorts(Doc.VIEWER_PLUGIN, { output: { produces: 'file' }, run() {} });
       const h = Workspace.openWindow(Doc.VIEWER_PLUGIN, {
         title, width: winOpts?.width ?? 680, height: winOpts?.height ?? 460,
         id: winOpts?.id, x: winOpts?.x, y: winOpts?.y,
@@ -122,6 +124,10 @@ document.addEventListener('DOMContentLoaded', () => {
           h.onClose = () => { prev?.(); cb(); };
         },
         updateState(s: ViewerSaveState) { viewerLocation.set(s); },
+        showing(s: ViewerSaveState) {
+          const path = decodeURIComponent(s.path);
+          output.emit({ kind: 'file', value: { path, name: path.split('/').pop() ?? '', mime: s.mime, target: s.targetId, url: serveUrl(s) } });
+        },
         onRemoteState(cb) { viewerLocation.subscribe(loc => { if (isCompleteLocation(loc)) cb(loc); }); },
       };
     });
