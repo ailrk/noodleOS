@@ -273,6 +273,19 @@ data Api mode = Api
                           :> Post '[HTML] (Html ())
 
 
+  -- | A file's content, as bytes: what's saved by something that edits what
+  -- isn't text (a workbook), or text that's to stay byte for byte as it's sent.
+  , putFile               :: mode
+                          :- "files" :> "content"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> AuthProtect "readonly"
+                          :> Header "X-NoodleOS-TargetId" TargetId
+                          :> QueryParam "file" ClientPath
+                          :> ReqBody '[OctetStream] ByteString
+                          :> Put '[HTML] NoContent
+
+
   , rename                :: mode
                           :- "files" :> "rename"
                           :> AuthProtect "session"
@@ -979,6 +992,7 @@ apiLinksConf = emptyApiConf
   , newFile           = LinkConf Nothing None Nothing
   , newFolder         = LinkConf Nothing None Nothing
   , updateFile        = LinkConf Nothing None Nothing
+  , putFile           = LinkConf Nothing None Nothing
   , search            = LinkConf (Just "#table") OuterHTML Nothing
   , editorModal       = LinkConf (Just "#index") BeforeEnd Nothing
   , changeTarget      = LinkConf (Just "#index") OuterHTML Nothing

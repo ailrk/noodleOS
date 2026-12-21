@@ -1,10 +1,10 @@
 /*
- * Tests for how the file viewers that come with noodleOS (js/plugins/viewers.js)
+ * Tests for how the file viewers that come with noodleOS (js/plugins/viewers/)
  * read what they show: CSV, the cells of a spreadsheet, zip archives, Markdown,
  * the colour of Word's text. They're run without a page: the elements a
  * viewer makes come from `window.noodleos.h`, which here makes plain objects.
  *
- * viewers.js is plain JavaScript: there are no types of its to check this file against.
+ * They're plain JavaScript: there are no types of its to check this file against.
  */
 // @ts-nocheck
 
@@ -25,7 +25,7 @@ const h = (tag: string, attrs: Record<string, unknown> = {}, ...children: unknow
 const page = globalThis as any;
 page.window = { noodleos: { registerPlugin() {}, t: (s: string) => s, h } };
 page.document = { head: { append() {} } };
-new Function(readFileSync(new URL('../plugins/viewers.js', import.meta.url), 'utf8'))();
+for (const file of ['kit', 'office', 'pages', 'table']) new Function(readFileSync(new URL(`../plugins/viewers/${file}.js`, import.meta.url), 'utf8'))();
 const viewers = page.window.noodleos.viewers;
 
 const text = (n: Node | string | (Node | string)[]): string =>
@@ -112,6 +112,90 @@ test('zip: stored and packed files read back as they were; one that isn\'t there
 
 test('zip: what isn\'t one is refused, not misread', async () => {
   await assert.rejects(viewers.unzip(new TextEncoder().encode('just some text, long enough to look for an end record')), /not a zip/);
+});
+
+test('zip: an archive written is read back; a file of another archive goes in as it was', async () => {
+  const first = await viewers.unzip(zip([{ name: 'kept.xml', data: '<kept>ünïcode</kept>'.repeat(40), pack: true }, { name: 'stored.txt', data: 'as it is', pack: false }]));
+  const bytes = viewers.zip([first.files.get('kept.xml'), await viewers.packed('new/ñ.txt', new TextEncoder().encode('written here '.repeat(30))), first.files.get('stored.txt')]);
+  const again = await viewers.unzip(bytes);
+  assert.deepEqual([...again.files.keys()], ['kept.xml', 'new/ñ.txt', 'stored.txt']);
+  assert.equal(await again.text('kept.xml'), '<kept>ünïcode</kept>'.repeat(40));
+  assert.equal(await again.text('new/ñ.txt'), 'written here '.repeat(30));
+  assert.equal(await again.text('stored.txt'), 'as it is');
+  assert.ok(bytes.length < 600, 'what was packed stays packed');
+});
+
+// ---- Tables: sorting, and writing them back ----------------------------
+
+test('sorting: numbers by their size, words with their numbers counted', () => {
+  assert.deepEqual(['10', '9', '-2', '1.5'].sort(viewers.compare), ['-2', '1.5', '9', '10']);
+  assert.deepEqual(['item 10', 'item 9', 'Item 1', 'apple'].sort(viewers.compare), ['apple', 'Item 1', 'item 9', 'item 10']);
+});
+
+test('csv: whatever the cells hold, what\'s written is read back the same', () => {
+  const bits = ['a', 'b c', '', '"', ',', ';', '\n', '\r\n', ' x ', '1.5', 'say "hi"', 'é漢'];
+  let seed = 5;
+  const next = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  for (let round = 0; round < 300; round++) {
+    const sep = [',', ';', '\t'][next(3)], eol = ['\n', '\r\n'][next(2)];
+    const rows = Array.from({ length: 1 + next(5) }, () => Array.from({ length: 2 + next(4) }, () => bits[next(bits.length)] + bits[next(bits.length)]));
+    assert.deepEqual(viewers.parseCsv(viewers.writeCsv(rows, sep, eol), sep), rows, JSON.stringify(rows));
+  }
+});
+
+const sheetXml = '<worksheet><dimension ref="A1:C3"/><sheetData>'
+  + '<row r="1" spans="1:3" ht="20"><c r="A1" t="s"><v>0</v></c><c r="B1" s="2"><v>45000</v></c><c r="C1"><f>SUM(A2:A3)</f><v>3</v></c></row>'
+  + '<row r="2"><c r="A2"><v>1</v></c></row><row r="3"><c r="A3"><v>2</v></c><c r="B3" s="5"/></row>'
+  + '</sheetData><pageMargins left="0.7"/></worksheet>';
+const cellsOf = (xml: string) => Object.fromEntries([...viewers.sheetCells(xml)].flatMap(([y, cells]) => cells.map(c => [`${y}/${c.x}`, c])));
+
+test('xlsx: a sheet with nothing done to it is written as it was', () => {
+  assert.equal(viewers.writeSheet(sheetXml, []).replace(' spans="1:3"', ''), sheetXml.replace(' spans="1:3"', ''));
+});
+
+test('xlsx: a cell typed into keeps its style and holds a number, a date or the text; the others stay as the file had them', () => {
+  const log = [
+    { kind: 'cell', y: 1, x: 0, was: 1, now: '7.5' },
+    { kind: 'cell', y: 0, x: 1, was: '2023-03-15', now: '2024-01-02' },
+    { kind: 'cell', y: 2, x: 1, was: '', now: 'a < b & "c"' },
+    { kind: 'cell', y: 4, x: 3, was: '', now: '007' },
+    { kind: 'cell', y: 2, x: 0, was: 2, now: '' },
+  ];
+  const out = viewers.writeSheet(sheetXml, log, [false, false, true]);
+  const cells = cellsOf(out);
+  assert.equal(cells['1/0'].raw, '7.5'); assert.equal(cells['1/0'].type, null);
+  assert.equal(cells['0/1'].raw, '45293', 'a date, as the count of days its style shows as one'); assert.equal(cells['0/1'].style, 2);
+  assert.equal(cells['2/1'].raw, 'a < b & "c"'); assert.equal(cells['2/1'].style, 5);
+  assert.equal(cells['4/3'].raw, '007', 'a code that looks like a number stays text'); assert.equal(cells['4/3'].type, 'inlineStr');
+  assert.equal(cells['2/0'], undefined, 'a cell emptied, with no style to keep, is gone');
+  assert.equal(cells['0/2'].formula, 'SUM(A2:A3)'); assert.equal(cells['0/0'].type, 's');
+  assert.match(out, /<dimension ref="A1:D5"\/>/);
+  assert.match(out, /<row r="1" ht="20">/, 'a row keeps what it says of itself');
+  assert.match(out, /<pageMargins left="0.7"\/><\/worksheet>$/, 'what comes after the cells is left');
+});
+
+test('xlsx: rows and columns put in and taken out move the cells after them; one added at the end moves nothing', () => {
+  const plain = '<x:worksheet><x:sheetData><x:row r="1"><x:c r="A1"><x:v>1</x:v></x:c><x:c r="B1"><x:v>2</x:v></x:c></x:row><x:row r="2"><x:c r="A2"><x:v>3</x:v></x:c><x:c r="B2"><x:v>4</x:v></x:c></x:row></x:sheetData></x:worksheet>';
+  const at = (log: unknown[]) => Object.fromEntries(Object.entries(cellsOf(viewers.writeSheet(plain, log))).map(([k, c]) => [k, (c as any).raw]));
+  assert.deepEqual(at([{ kind: 'row', at: 1, add: true, cells: [] }]), { '0/0': '1', '0/1': '2', '2/0': '3', '2/1': '4' });
+  assert.deepEqual(at([{ kind: 'row', at: 0, add: false, cells: [1, 2] }]), { '0/0': '3', '0/1': '4' });
+  assert.deepEqual(at([{ kind: 'col', at: 0, add: true, cells: [] }, { kind: 'cell', y: 0, x: 0, was: '', now: 'n' }]), { '0/0': 'n', '0/1': '1', '0/2': '2', '1/1': '3', '1/2': '4' });
+  assert.deepEqual(at([{ kind: 'col', at: 0, add: false, cells: [1, 3] }]), { '0/0': '2', '1/0': '4' });
+  assert.deepEqual(at([{ kind: 'row', at: 2, add: true, end: true, cells: [] }, { kind: 'col', at: 2, add: true, end: true, cells: [] }, { kind: 'cell', y: 2, x: 2, was: '', now: '9' }]),
+    { '0/0': '1', '0/1': '2', '1/0': '3', '1/1': '4', '2/2': '9' });
+  assert.match(viewers.writeSheet(plain, [{ kind: 'cell', y: 0, x: 0, was: 1, now: 'a' }]), /<x:c r="A1" t="inlineStr"><x:is><x:t xml:space="preserve">a<\/x:t><\/x:is><\/x:c>/, 'in the file\'s own namespace prefix');
+});
+
+test('xlsx: what\'s pushed past a sheet\'s last row or column isn\'t written: Excel opens no file that has it', () => {
+  const edge = '<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c><c r="XFD1" s="2"/></row><row r="1048576"><c r="A1048576" s="2"/></row></sheetData></worksheet>';
+  const out = viewers.writeSheet(edge, [{ kind: 'row', at: 0, add: true, cells: [] }, { kind: 'col', at: 0, add: true, cells: [] }]);
+  assert.deepEqual(Object.keys(cellsOf(out)), ['1/1']);
+});
+
+test('xlsx: a workbook changed has its formulas worked out again when next opened', () => {
+  assert.equal(viewers.recalculated('<workbook><sheets><sheet/></sheets></workbook>'), '<workbook><sheets><sheet/></sheets><calcPr fullCalcOnLoad="1"/></workbook>');
+  assert.equal(viewers.recalculated('<workbook><sheets/><definedNames><definedName/></definedNames><calcPr calcId="1"/></workbook>'), '<workbook><sheets/><definedNames><definedName/></definedNames><calcPr calcId="1" fullCalcOnLoad="1"/></workbook>');
+  assert.equal(viewers.recalculated('<x:workbook><x:sheets></x:sheets><x:definedNames></x:definedNames></x:workbook>'), '<x:workbook><x:sheets></x:sheets><x:definedNames></x:definedNames><x:calcPr fullCalcOnLoad="1"/></x:workbook>');
 });
 
 // ---- Markdown ----------------------------------------------------------

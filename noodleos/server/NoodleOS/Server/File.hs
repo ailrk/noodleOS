@@ -7,6 +7,7 @@ module NoodleOS.Server.File
   , rename
   , newFile
   , updateFile
+  , putFile
   , newFolder
   , copy
   , copy1
@@ -63,7 +64,7 @@ import Network.HTTP.Types (ByteRange(..), parseByteRanges, status304)
 import Network.HTTP.Types.Status (status302, status206, status200, status416, mkStatus)
 import Network.Wai (Request(..), Response, responseLBS, responseStream)
 import Prelude hiding (init, readFile)
-import Servant (Header , Headers  , addHeader, Tagged (..), Application, ServerError (..), FromHttpApiData (..), err404)
+import Servant (NoContent(..), Header , Headers  , addHeader, Tagged (..), Application, ServerError (..), FromHttpApiData (..), err404)
 import Servant.Multipart (MultipartData(..), Mem, FileData(..))
 import System.Directory (removeFile, getTemporaryDirectory, canonicalizePath)
 import System.FilePath (takeFileName, (</>), makeRelative, takeDirectory, dropTrailingPathSeparator)
@@ -105,17 +106,31 @@ rename sessionId _ _ mTargetId (RenameFile old new) = do
 
 updateFile :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> UpdatedFile -> NoodleOS (Html ())
 updateFile sessionId _ _ mTargetId (UpdatedFile clientPath content) = do
-  env      <- ask
   targetId <- withQueryParam mTargetId
+  save sessionId targetId clientPath (txt_encode content)
+  UI.view sessionId targetId
+
+
+-- | A file's content, replaced by the bytes sent.
+putFile :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Maybe ClientPath -> ByteString -> NoodleOS NoContent
+putFile sessionId _ _ mTargetId mClientPath content = do
+  targetId   <- withQueryParam mTargetId
+  clientPath <- withQueryParam mClientPath
+  NoContent <$ save sessionId targetId clientPath content
+
+
+-- | Write a file where the session may, and note that it was (or wasn't).
+save :: SessionId -> TargetId -> ClientPath -> ByteString -> NoodleOS ()
+save sessionId targetId clientPath content = do
+  env      <- ask
   storage  <- makeStorageForTargetId sessionId targetId
   root     <- withSession sessionId \s -> getRoot env s targetId
   path     <- fromClientPathChecked root clientPath
   withHistory sessionId (OpSave targetId clientPath) do
     storage.write $ defaultFileWithContent
       { path     = path
-      , content  = FileContentRaw (txt_encode content)
+      , content  = FileContentRaw content
       }
-  UI.view sessionId targetId
 
 
 newFile' :: SessionId -> TargetId -> Text -> (AbsPath -> NoodleOS FileInfo) -> NoodleOS (Html ())

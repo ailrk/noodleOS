@@ -4,8 +4,9 @@
 --
 -- Always:
 --
---   * the document viewers (viewers.js): Word, Excel, PowerPoint, CSV,
---     Markdown, web pages, PDFs and zips, opened in a window.
+--   * the document viewers (viewers/): Word and PowerPoint documents,
+--     Markdown, JSON, web pages, PDFs and zips, opened in a window; tables
+--     (CSV, Excel workbooks) opened as a sheet that's changed and saved.
 --   * the desktop tools (tools/): a calculator, notes, a clock and the
 --     like, each an icon on Home; and, for an admin, Telemetry (how this
 --     noodleOS is doing).
@@ -35,8 +36,8 @@ import NoodleOS.Plugin (PluginJsFile(..))
 -- | Those of every noodleOS.
 always :: [PluginJsFile]
 always =
-  one "viewers.js" $(FileEmbed.makeRelativeToProject "data/plugins/viewers.js" >>= FileEmbed.embedFile)
-  : folder "tools" $(FileEmbed.makeRelativeToProject "data/plugins/tools" >>= FileEmbed.embedDir)
+  folder "viewers" $(FileEmbed.makeRelativeToProject "data/plugins/viewers" >>= FileEmbed.embedDir)
+  <> folder "tools" $(FileEmbed.makeRelativeToProject "data/plugins/tools" >>= FileEmbed.embedDir)
 
 
 -- | Those of a noodleOS people sign in to.

@@ -9,6 +9,7 @@ build-type:               Simple
 extra-source-files:       data/plugins/*.js
                           data/plugins/games/*.js
                           data/plugins/tools/*.js
+                          data/plugins/viewers/*.js
                           data/messages/*.json
                           data/noodleos/**/*.js
                           data/noodleos/*.css

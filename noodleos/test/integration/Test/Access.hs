@@ -709,6 +709,12 @@ spec = describe "Access" do
     _ <- run env (File.updateFile sid ConfirmLogin ConfirmReadOnly (Just tid) (UpdatedFile file "new text"))
     readFile (root <> "docs/a.txt") `shouldReturn` "new text"
     noted `shouldReturn` [(Record.OpSave tid file, True)]
+    -- Saved as bytes (a workbook is): they're kept as they came, text or not.
+    let bytes = bs_pack [0x50, 0x4b, 0x03, 0x04, 0xff, 0x00, 0xfe]
+    _ <- run env (File.putFile sid ConfirmLogin ConfirmReadOnly (Just tid) (Just file) bytes)
+    bs_readFile (root <> "docs/a.txt") `shouldReturn` bytes
+    _ <- run env (File.updateFile sid ConfirmLogin ConfirmReadOnly (Just tid) (UpdatedFile file "new text"))
+    Left _ <- runNoodleOS env (File.putFile sid ConfirmLogin ConfirmReadOnly (Just tid) (Just (ClientPath "/private/secret.txt")) bytes)
     -- Where she may not write, it isn't done, and that's noted too.
     let secret = ClientPath "/private/secret.txt"
     Left _ <- runNoodleOS env (File.updateFile sid ConfirmLogin ConfirmReadOnly (Just tid) (UpdatedFile secret "mine"))

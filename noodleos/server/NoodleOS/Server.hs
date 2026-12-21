@@ -104,6 +104,7 @@ server env = Api
   , cd                         = NoodleOS.Server.File.cd
   , newFile                    = NoodleOS.Server.File.newFile
   , updateFile                 = NoodleOS.Server.File.updateFile
+  , putFile                    = NoodleOS.Server.File.putFile
   , rename                     = NoodleOS.Server.File.rename
   , delete                     = NoodleOS.Server.File.delete
   , newFolder                  = NoodleOS.Server.File.newFolder
