@@ -256,23 +256,39 @@ hr {
 
 
 /* ---------- No server (js/src/ui/offline.ts) ---------- */
-.offline-notice {
+/* The mark: at the foot of the screen, over everything but a dialog */
+.offline-mark {
   position: fixed;
   left: 50%;
   bottom: 64px;
   translate: -50% 0;
   z-index: var(--z-popup);
+  display: flex;
+  align-items: center;
+  gap: 10px;
   max-width: calc(100vw - 32px);
-  padding: 6px 14px;
-  border: 1px solid color-mix(in srgb, var(--frontground) 14%, transparent);
+  padding: 8px 8px 8px 16px;
+  border: 0;
   border-radius: 999px;
-  background: var(--background1);
+  background: #b45309;
   box-shadow: var(--shadow-md);
-  color: var(--frontground);
-  font-size: 0.8rem;
+  color: #fff;
+  font-size: 0.82rem;
+  text-align: left;
   cursor: pointer;
 }
-.offline-notice[hidden] { display: none; }
+.offline-mark[hidden] { display: none; }
+.offline-mark i { font-size: 1.1rem; }
+.offline-mark strong { font-weight: 700; letter-spacing: .02em; }
+.offline-mark > span:not(.offline-mark-again) { opacity: .9; }
+.offline-mark-again { padding: 3px 12px; border-radius: 999px; background: rgb(255 255 255 / .2); font-weight: 600; white-space: nowrap; }
+.offline-mark:hover .offline-mark-again { background: rgb(255 255 255 / .32); }
+@media (max-width: 640px) { .offline-mark > span:not(.offline-mark-again) { display: none; } }
+/* Storage isn't gone to, and nothing is known of whether it's reachable */
+body.is-offline .target-tab:not([data-target-type="home"]),
+body.is-offline .sidebar-add-target { opacity: .4; pointer-events: none; filter: grayscale(1); }
+body.is-offline .target-health { background: var(--muted); }
+body.is-offline .sidebar-brand-logo { filter: grayscale(1); opacity: .6; }
 
 /* ---------- Balloons (toasts) ---------- */
 

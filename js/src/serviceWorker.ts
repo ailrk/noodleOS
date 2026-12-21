@@ -13,7 +13,8 @@
  * The server is always asked first, so with it there, nothing is older than
  * it would be without this; what's kept is only what's answered with when it
  * doesn't answer. The page is one person's (their storage's names are on
- * it): when the server says they're no longer logged in, it's dropped.
+ * it), as Settings is: when the server says they're no longer logged in,
+ * they're dropped.
  *
  * So that everything is there, also what the page hasn't asked for yet (a
  * window never opened), the server lists what the shell is (GET /shell,
@@ -21,12 +22,13 @@
  * that version isn't the one kept.
  */
 
-// Required to tell typescript it's in service worker scope instead of DOM
-declare const self: ServiceWorkerGlobalScope;
-export {};
+// (A script, not a module: not every browser has service workers that are modules. So no imports, and no exports.)
+((self: ServiceWorkerGlobalScope) => {
 
 const SHELL = 'noodleos-shell';
 const PAGE = '/';
+/** One person's, like the page: asked for by the page when it's wanted, and kept then. */
+const THEIRS = ['/settings'];
 const LIST = '/shell';
 const OFFLINE_URL = '/offline';
 /** What the page is made of besides /static. */
@@ -45,7 +47,7 @@ self.addEventListener('fetch', (event: FetchEvent) => {
   const request = event.request, url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   if (request.mode === 'navigate') event.respondWith(page(event, request, url));
-  else if (url.pathname.startsWith('/static/') || BESIDES.includes(url.pathname)) event.respondWith(part(request));
+  else if (url.pathname.startsWith('/static/') || BESIDES.includes(url.pathname) || THEIRS.includes(url.pathname)) event.respondWith(part(request));
 });
 
 /** Keep an answer, where it can be kept. */
@@ -76,7 +78,7 @@ async function page(event: FetchEvent, request: Request, url: URL): Promise<Resp
         event.waitUntil(complete(cache));
       // Sent elsewhere (to log in), or refused: the page kept is no longer theirs to be shown.
       } else if (response.type === 'opaqueredirect' || response.status === 401 || response.status === 403) {
-        await cache.delete(PAGE);
+        for (const theirs of [PAGE, ...THEIRS]) await cache.delete(theirs, { ignoreSearch: true });
       }
     }
     return response;
@@ -102,8 +104,10 @@ async function complete(cache: Cache): Promise<void> {
       return !!response?.ok;
     }));
     // What isn't of the shell any more goes (a file an older version had).
-    const still = new Set([...wanted, PAGE, LIST]);
+    const still = new Set([...wanted, PAGE, LIST, ...THEIRS]);
     for (const kept of await cache.keys()) if (!still.has(new URL(kept.url).pathname)) await cache.delete(kept);
     if (fetched.every(Boolean)) await keep(cache, LIST, answer);
   } catch { /* the server went away meanwhile: next time */ }
 }
+
+})(self as unknown as ServiceWorkerGlobalScope);

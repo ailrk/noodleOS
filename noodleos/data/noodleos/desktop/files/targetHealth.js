@@ -7,6 +7,7 @@
  */
 import { tr } from '../../lib/i18n.js';
 import * as Client from '../../lib/client.js';
+import * as Offline from '../../ui/offline.js';
 const EVERY_MS = 15_000;
 let known = {};
 /** Start asking, and keep the marks up as the sidebar is drawn again. */
@@ -14,6 +15,9 @@ export function init() {
     void ask();
     setInterval(() => void ask(), EVERY_MS);
     document.body.addEventListener('htmx:afterSettle', draw);
+    // Without the server nothing is known of them (the marks are greyed: "No server" in style.css); with it again, it's asked at once.
+    Offline.listen(offline => { if (!offline)
+        void ask(); });
 }
 async function ask() {
     try {
@@ -23,7 +27,7 @@ async function ask() {
         known = await res.json();
         draw();
     }
-    catch { /* offline: the marks stay as they were */ }
+    catch { /* no server: nothing is known (ui/offline.ts) */ }
 }
 function draw() {
     for (const tab of document.querySelectorAll('.target-tab[data-target-id]')) {

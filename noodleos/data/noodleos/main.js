@@ -185,11 +185,27 @@ function showCurrentFolder() {
     if (crumb)
         crumb.scrollLeft = crumb.scrollWidth;
 }
+/** Home in place of the folder shown, made here: for when there's no server to ask for it (ui/offline.ts). */
+function showHomeHere() {
+    const view = document.getElementById('view');
+    if (!view || !workspaceStore)
+        return;
+    view.removeAttribute('data-at');
+    view.innerHTML = '<div id="home-canvas" class="home-canvas"></div>';
+    document.getElementById('tool-bar')?.replaceChildren();
+    document.getElementById('control-panel')?.replaceChildren();
+    for (const tab of document.querySelectorAll('.target-tab'))
+        tab.classList.toggle('current-target', tab.dataset.targetType === 'home');
+    Home.mountOn(document.getElementById('home-canvas'));
+    Home.renderSidebarSummary();
+}
+if (window.top === window.self) {
+    window.addEventListener('load', () => Offline.watch({ back: () => workspaceStore?.pull(), showHome: showHomeHere }));
+}
 if ('serviceWorker' in navigator && window.top === window.self) {
     window.addEventListener('load', () => {
         // (From the top, so it answers for the page too. The one that was registered under /static answered for nothing but that: it goes.)
-        Offline.watch(() => workspaceStore?.pull());
-        navigator.serviceWorker.register('/sw.js', { type: 'module', scope: '/' })
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
             .catch(err => console.error('Service worker registration failed:', err));
         navigator.serviceWorker.getRegistrations()
             .then(all => all.filter(r => new URL(r.scope).pathname !== '/').forEach(r => void r.unregister()))
