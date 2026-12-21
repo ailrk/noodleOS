@@ -70,6 +70,7 @@ module NoodleOS.Session
   , getControlPanelState
   , firstTargetId
   , makeStorage
+  , storageWith
   , makeStorageForTarget
   , makeStorageForTargetId
   , targetStorageOf
@@ -579,7 +580,13 @@ targetStorageOf target =
 -- | A target's storage as a session may use it: only what its user's grants
 -- allow gets through (NoodleOS.Access).
 makeStorage :: TargetView -> NoodleOS (Storage NoodleOS)
-makeStorage (TargetView target td) = do
+makeStorage (TargetView target td) = storageWith td.access target
+
+
+-- | A target's storage, letting through what an access allows: a session's,
+-- or that of whoever else acts as a user (a synced folder: NoodleOS.Sync).
+storageWith :: Access -> AnyTarget -> NoodleOS (Storage NoodleOS)
+storageWith access target = do
   env <- ask
   -- Every folder listed is noted (NoodleOS.Freshness), whole: before any of
   -- it is held back from this session. (Not being able to note it isn't a
@@ -590,7 +597,7 @@ makeStorage (TargetView target td) = do
             files <- storage.ls dir
             for_ (Location.inside target dir) \at -> liftIO (tryAny (Freshness.noted env at Nothing files))
             pure files }
-  guardStorage td.access . noting <$> targetStorageOf target
+  guardStorage access . noting <$> targetStorageOf target
 
 
 makeStorageForTarget :: SessionId -> AnyTarget -> NoodleOS (Storage NoodleOS)

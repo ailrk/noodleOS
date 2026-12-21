@@ -312,6 +312,8 @@ library noodleos-core
                           NoodleOS.Auth.OIDC
                           NoodleOS.Auth.Simple
                           NoodleOS.Room
+                          NoodleOS.Sync
+                          NoodleOS.Sync.Types
                           NoodleOS.Plugin.Versions
                           NoodleOS.Plugin.Added
                           NoodleOS.BuiltinPlugins
@@ -409,6 +411,7 @@ library noodleos-server
                           NoodleOS.Server.Presence
                           NoodleOS.Server.Admin
                           NoodleOS.Server.Transfer
+                          NoodleOS.Server.Sync
                           NoodleOS.Server.Telemetry
                           NoodleOS.Server.People
                           NoodleOS.Server.Handler

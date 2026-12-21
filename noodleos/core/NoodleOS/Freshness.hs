@@ -35,8 +35,9 @@ import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session.Types (Pool(..), Session(..), TargetSessionData(..))
 import NoodleOS.Storage.Changes (Stamp)
 import NoodleOS.Storage.Follow (Follower(..))
+import NoodleOS.Sync.Types (Sync(..))
 import NoodleOS.Target.Types (TargetId)
-import UnliftIO.STM (checkSTM, registerDelay)
+import UnliftIO.STM (checkSTM, registerDelay, writeTChan)
 import NoodleOS.Storage.Follow qualified as Follow
 import NoodleOS.Target.Types (AnyTarget, getTargetId)
 import NoodleOS.Location (Location)
@@ -58,6 +59,8 @@ noted env at stamp files = do
       there <- readTVar td.currentDir
       when (plain there == plain (Location.pathOf at)) $
         Notifier.notify s.notifications FolderChanged { at }
+    -- The devices that keep a folder the same hear of every one (NoodleOS.Sync): each takes what's under its own.
+    atomically (writeTChan env.sync.changes at)
   where
     plain (AbsPath p) = reverse (dropWhile (== '/') (reverse p))
 
@@ -103,10 +106,11 @@ follower env target = Follower
   , keep   = liftIO . FileIndex.keepCursor env.fileIndex tid
   , stamps = \after -> liftIO (FileIndex.stampsAfter env.fileIndex tid after stampsAtOnce)
   , stamped = \dir -> liftIO (maybe (pure False) (FileIndex.isStamped env.fileIndex) (Location.inside target dir))
-  -- Where each session is in this target.
+  -- Where each session is in this target, and the folders kept the same on someone's machine.
   , open = do
       sessions <- readTVar env.sessionPool.pool
-      set_fromList <$> traverse (readTVar . (.currentDir)) (mapMaybe (map_lookup tid . (.targets)) (map_elems sessions))
+      synced   <- map_findWithDefault set_empty tid <$> readTVar env.sync.watched
+      set_union synced . set_fromList <$> traverse (readTVar . (.currentDir)) (mapMaybe (map_lookup tid . (.targets)) (map_elems sessions))
   , asked = atomically do
       isWanted <- maybe False (.wanted) . map_lookup tid <$> readTVar env.fileIndex.status
       checkSTM isWanted

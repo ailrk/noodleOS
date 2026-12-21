@@ -40,6 +40,7 @@ data CollectionName
   | RoomOccupants  -- ^ auth id → the room that user is in now (its name)
   | Avatars        -- ^ auth id → { version, jpeg (base64) }: the picture they uploaded
   | TargetCredentials -- ^ target id → what signing in to it made (its plugin's to read): secret
+  | SyncDevices    -- ^ the hash of a device's token → the synced folder it's for (NoodleOS.Sync)
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 
@@ -58,6 +59,7 @@ collectionTable = \case
   RoomOccupants -> "room_occupants"
   Avatars     -> "avatars"
   TargetCredentials -> "target_credentials"
+  SyncDevices -> "sync_devices"
 
 
 -- | Documents by key.

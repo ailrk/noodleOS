@@ -19,6 +19,7 @@ module NoodleOS.Server.File
   , upload
   , serve
   , thumbnail
+  , answerError
   ) where
 
 import NoodleOS.Prelude

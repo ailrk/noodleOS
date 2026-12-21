@@ -17,6 +17,7 @@ import NoodleOS.Env (Env(..))
 import NoodleOS.History qualified as History
 import NoodleOS.FileIndex qualified as FileIndex
 import NoodleOS.Telemetry qualified as Telemetry
+import NoodleOS.Sync.Types (newSync)
 import NoodleOS.Locale (Locale(..))
 import NoodleOS.RateLimit qualified as RateLimit
 import NoodleOS.Sidecar.Log qualified as Sidecar.Log
@@ -56,6 +57,7 @@ defaultEnv = do
   followersVar   <- newTVarIO mempty
   recoveringVar  <- newTVarIO False
   roomsVar       <- newTVarIO mempty
+  syncState      <- newSync mempty
   pluginLog      <- Sidecar.Log.new
   roomOccupantsVar <- newTVarIO mempty
   avatarsVar     <- newTVarIO mempty
@@ -105,6 +107,7 @@ defaultEnv = do
           , telemetry         = telemetry
           , followers         = followersVar
           , rooms             = roomsVar
+          , sync              = syncState
           , roomOccupants     = roomOccupantsVar
           , avatars           = avatarsVar
           , userEvents        = Setup.userEvents env

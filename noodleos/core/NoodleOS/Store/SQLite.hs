@@ -114,6 +114,7 @@ migrations =
   , [ "UPDATE users SET value = json_set(value, '$.root', json('true')) WHERE key = (SELECT key FROM users WHERE json_extract(value, '$.admin') ORDER BY updated, rowid LIMIT 1)" ]
   , [ table JsPluginVersions ]
   , [ table TargetCredentials ]
+  , [ table SyncDevices ]
   ]
   where
     table name = Query [i|CREATE TABLE #{collectionTable name} (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated INTEGER NOT NULL)|]

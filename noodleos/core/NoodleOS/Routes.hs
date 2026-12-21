@@ -762,6 +762,29 @@ data Api mode = Api
                           :> QueryParam "hours" Double
                           :> Get '[JSON] Aeson.Value
 
+  -- Synced folders (NoodleOS.Server.Sync): what the program on someone's machine asks, by its token.
+  , sync                  :: mode :- "sync" :> Raw
+
+  -- One's own devices: those there are, one more, one taken away.
+  , syncDevices           :: mode
+                          :- "synced"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  , syncAddDevice         :: mode
+                          :- "synced"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Post '[JSON] Aeson.Value
+
+  , syncRemoveDevice      :: mode
+                          :- "synced" :> Capture "id" Text
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Delete '[JSON] Aeson.Value
+
   -- The state as a file (NoodleOS.Server.Transfer): one room, or everything.
   , adminExportState      :: mode
                           :- "admin" :> "transfer"

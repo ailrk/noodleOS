@@ -17,6 +17,7 @@ import NoodleOS.Store (Store)
 import NoodleOS.Access.Types (Users)
 import NoodleOS.Avatar.Types (Avatar)
 import NoodleOS.Room.Types (Room)
+import NoodleOS.Sync.Types (Sync)
 import NoodleOS.Users.State (UserEvents)
 import NoodleOS.Prelude
 import NoodleOS.ActiveUser qualified as ActiveUser
@@ -124,6 +125,8 @@ data Env = Env
   , workspaceStates   :: TVar (Map AuthId (Int, Value))
     -- The rooms to share (NoodleOS.Room), and who is in which now: they have
     -- its workspace document, not their own. Kept in the state file.
+    -- The synced folders (NoodleOS.Sync): the devices there are, and what they're told of.
+  , sync              :: Sync
   , rooms             :: TVar (Map Text Room)
   , roomOccupants     :: TVar (Map AuthId Text)
     -- The pictures users uploaded of themselves (NoodleOS.Avatar). Kept in the state file.

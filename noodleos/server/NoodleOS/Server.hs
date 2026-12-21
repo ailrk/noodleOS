@@ -38,6 +38,7 @@ import NoodleOS.Routes (Api (..))
 import NoodleOS.Routes qualified as Routes
 import NoodleOS.Server.Admin qualified
 import NoodleOS.Server.Transfer qualified
+import NoodleOS.Server.Sync qualified
 import NoodleOS.Server.Telemetry qualified
 import NoodleOS.Telemetry qualified as Telemetry
 import GHC.Clock (getMonotonicTimeNSec)
@@ -144,6 +145,10 @@ server env = Api
   , shell                      = pure NoodleOS.Server.Static.shell
   , serve                      = NoodleOS.Server.File.serve env
   , thumbnail                  = NoodleOS.Server.File.thumbnail env
+  , sync                       = NoodleOS.Server.Sync.sync env
+  , syncDevices                = NoodleOS.Server.Sync.syncDevices
+  , syncAddDevice              = NoodleOS.Server.Sync.syncAddDevice
+  , syncRemoveDevice           = NoodleOS.Server.Sync.syncRemoveDevice
   , toggleSidebar              = NoodleOS.Server.UI.toggleSidebar
   , sidebarUsage               = \sessionId _ mTargetId ->
                                    withQueryParam mTargetId >>= sidebarUsage sessionId
@@ -333,7 +338,14 @@ displayMiddleware  env app req respond = toIO onErr env do
 -- If session exists, extend it by adding `env.sessionDuration` to the current
 -- UTCTime.
 sessionMiddleware :: Env -> Middleware
-sessionMiddleware env app req respond = toIO onErr env do
+sessionMiddleware env app req respond
+  -- A synced folder's program says who it is with its token (NoodleOS.Server.Sync): it has no session, and none is made for it.
+  | "sync" : _ <- pathInfo req = app req respond
+  | otherwise = withSessionOf env app req respond
+
+
+withSessionOf :: Env -> Middleware
+withSessionOf env app req respond = toIO onErr env do
   let mCookie    = lookup "Cookie" (requestHeaders req)
   let mSessionId = mCookie >>= parseHeader' >>= Cookies.fromCookies
   case mSessionId of
@@ -443,6 +455,8 @@ stripCookiesForStatic app req respond
 rateLimitMiddleware :: Env -> Middleware
 rateLimitMiddleware env app req respond
   | "/static" `BC.isPrefixOf` rawPathInfo req = app req respond
+  -- A synced folder's program asks once a file: many at once is what it's for. (Without a token it's refused at a look-up's cost.)
+  | "sync" : _ <- pathInfo req = app req respond
   | otherwise = do
       ok <- RateLimit.check env.rateLimiters.global (clientIP env.trustProxy req)
       if ok

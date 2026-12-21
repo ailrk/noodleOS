@@ -30,6 +30,8 @@ import NoodleOS.Telemetry.Sample qualified as Sample
 import NoodleOS.Freshness qualified as Freshness
 import NoodleOS.Monad (runNoodleOS)
 import NoodleOS.Room qualified as Room
+import NoodleOS.Sync qualified as Sync
+import NoodleOS.Sync.Types (newSync)
 import NoodleOS.Workspace qualified as Workspace
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Store (Store(..))
@@ -242,6 +244,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       roomsVar         <- liftIO (Room.loadRooms (store.collection Store.Rooms)) >>= newTVarIO
       roomOccupantsVar <- liftIO (Room.loadOccupants (store.collection Store.RoomOccupants)) >>= newTVarIO
       avatarsVar       <- liftIO (Avatar.load (store.collection Store.Avatars)) >>= newTVarIO
+      syncState        <- liftIO (Sync.load (store.collection Store.SyncDevices) >>= newSync)
 
       -- What Settings changed, as it is now: saved after each change, and exported.
       let currentSettings = do
@@ -299,6 +302,7 @@ main = Log.withColoredStdoutLogger \logger -> do
         , telemetry         = telemetry
         , followers         = followersVar
         , rooms             = roomsVar
+        , sync              = syncState
         , roomOccupants     = roomOccupantsVar
         , avatars           = avatarsVar
         , userEvents        = Setup.userEvents env
