@@ -85,6 +85,7 @@ module NoodleOS.Session
   , requireAdmin
   , requireUser
   , isHome
+  , firstStorageId
   , pruneStored
   )
   where
@@ -532,6 +533,16 @@ firstTargetId sessionId = do
     case seen <> map_keys s.targets of
       targetId : _ -> pure targetId
       []           -> throwSTM (NoodleOSError InvalidSession "Invalid session")
+
+
+-- | The first target the session sees that holds files (not Home); Home, if that's all there is.
+firstStorageId :: SessionId -> NoodleOS TargetId
+firstStorageId sessionId = do
+  env <- ask
+  storages <- withSession sessionId \s -> do
+    views <- getTargetViews env s
+    pure [ getTargetId target | TargetView target _ <- views, not (isHome target) ]
+  maybe (firstTargetId sessionId) pure (listToMaybe storages)
 
 
 makeStorageHome :: Storage NoodleOS

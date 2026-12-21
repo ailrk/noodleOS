@@ -182,7 +182,8 @@ document.addEventListener('DOMContentLoaded', () => {
       Home.renderSidebarSummary();
     }
     showCurrentFolder();
-    if (display === 'Desktop') { initVideoHover(); Thumbnails.scan(); }
+    if (display === 'Desktop') initVideoHover();
+    Thumbnails.scan();
   });
 
 
@@ -194,7 +195,8 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   showCurrentFolder();
-  if (display === 'Desktop') { initVideoHover(); Thumbnails.scan(); }
+  if (display === 'Desktop') initVideoHover();
+  Thumbnails.scan();
 });
 
 

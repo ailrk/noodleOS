@@ -60,7 +60,7 @@ import NoodleOS.Server.UI.Platform.Common (sidebarUsage)
 import NoodleOS.Server.UI.Platform.Desktop qualified as Server.Desktop
 import NoodleOS.Server.UI.Platform.Mobile qualified as Server.Mobile
 import NoodleOS.Server.Util (withQueryParam)
-import NoodleOS.Session (SessionId(..), getDisplay, firstTargetId, withSession_, withSession, extendSession, newSession, restoreSession, sessionIsAdmin)
+import NoodleOS.Session (SessionId(..), getDisplay, firstStorageId, firstTargetId, withSession_, withSession, extendSession, newSession, restoreSession, sessionIsAdmin)
 import Control.Exception (fromException)
 import NoodleOS.Template.Common qualified as Template
 import NoodleOS.Types (Display (..), Resolution, NoodleOSEvent (..))
@@ -234,7 +234,8 @@ home sessionId _ mTargetId = do
         $ (.: "theme_color")
   targetId <- case mTargetId of
     Just tid -> pure tid
-    Nothing  -> firstTargetId sessionId
+    -- (A phone starts among files: Home is the desktop's.)
+    Nothing  -> if display == Mobile then firstStorageId sessionId else firstTargetId sessionId
   clear sessionId
   case display of
     NoDisplay -> pure Template.bootstrap

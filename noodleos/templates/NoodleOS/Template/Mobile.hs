@@ -16,11 +16,13 @@ import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import NoodleOS.Location (Location)
 import NoodleOS.Location qualified as Location
 import Data.ClientPath (ClientPath(..), AbsPath (..))
-import Data.File (File(..), FileInfo, IsLink (..))
+import Data.File (File(..), FileInfo, FileType(..), IsLink (..))
 import Data.String.Interpolate (iii)
 import NoodleOS.Locale (Phrase(..), phrase)
 import NoodleOS.Routes (Api(..))
-import NoodleOS.Session (selectedElem, selectedToList)
+import NoodleOS.Session (selectedElem, selectedToList, TargetView(..))
+import NoodleOS.Target.Types qualified as Target
+import Data.File qualified as File
 import NoodleOS.Display (toReadableSize)
 import NoodleOS.Template (Template, TemplateContext(..), runTemplate)
 import NoodleOS.Template.Common qualified as Template
@@ -109,17 +111,21 @@ sortTool = do
     , detail_size
     } <- phrase <$> asks (.locale)
 
-  pure do
-    div_ [ id_ sortControlId ] do
-      span_ [ class_ "field ", term "data-sort-field" "name" ] do
-        (toHtml detail_filename)
-        sortIconName order
-      span_ [ class_ "field ", term "data-sort-field" "mtime" ] do
-        (toHtml detail_modified)
-        sortIconMTime order
-      span_ [ class_ "field ", term "data-sort-field" "size" ] do
-        (toHtml detail_size)
-        sortIconSize order
+  locale <- asks (.locale)
+  -- A menu at the end of the bar (it opens under its button): the row is for where you are.
+  pure $ saying locale do
+    details_ [ id_ sortControlId ] do
+      summary_ [ title_ (tr "Sort"), term "aria-label" (tr "Sort") ] (i_ [ class_ "bx bx-sort-alt-2" ] mempty)
+      div_ [ class_ "sort-menu " ] do
+        span_ [ class_ "field ", term "data-sort-field" "name" ] do
+          (toHtml detail_filename)
+          sortIconName order
+        span_ [ class_ "field ", term "data-sort-field" "mtime" ] do
+          (toHtml detail_modified)
+          sortIconMTime order
+        span_ [ class_ "field ", term "data-sort-field" "size" ] do
+          (toHtml detail_size)
+          sortIconSize order
 
 
 table :: [FileInfo] -> Template (Html ())
@@ -142,6 +148,7 @@ entry :: FileInfo -> Template (Html ())
 entry file = do
   root                  <- asks (.root)
   selected              <- asks (.selected)
+  TargetView target _   <- asks (.currentTarget)
 
   let fileName = txt_pack (takeFileName file.path.unAbsPath)
       mtimeStr = maybe "" (txt_pack . time_format "%Y-%m-%dT%H:%M:%S") file.mtime
@@ -161,14 +168,21 @@ entry file = do
         ]
         <> [class_ "selected " | clientPath `selectedElem` selected]
       ClientPathView { clientPath, hashPath  } = asClientPathView root file.path
+      thumbnail
+        | "image/" `bs_isPrefixOf` file.mimetype =
+            Just ("/thumbnail?file=" <> txt_pack (coerce clientPath) <> "&target=" <> Target.toText (Target.getTargetId target) <> "&v=" <> txt_pack (File.version file))
+        | otherwise = Nothing
 
   pure do
     tr_ attrs do
       td_  do
-        fileNameElement file True `with` [class_ "field"]
-        span_ [class_ "file-meta mobile "] do
-          modifiedDateElement file
-          sizeElement file
+        -- What it is at a glance: a picture is shown as itself (a small one, made by the server).
+        div_ [ class_ "entry-art " ] (Template.fileArt thumbnail file)
+        div_ [ class_ "entry-what " ] do
+          span_ [ class_ "entry-name field ", title_ fileName ] (toHtml fileName)
+          span_ [class_ "file-meta mobile "] do
+            modifiedDateElement file
+            unless (file.content == Dir) (sizeElement file)
         `with` Template.open clientPath file
         `with` [ class_ "entry-preview " ]
       `with` [ case file.isLink of
@@ -430,7 +444,7 @@ editorModal :: Saying => (ClientPath, String) -> ByteString -> Template (Html ()
 editorModal (ClientPath path, filename) content = do
   readOnly <- asks (.readOnly)
   Phrase
-    { modal_edit
+    { editor_save
     , confirm_save_edit
     } <- phrase <$> asks (.locale)
 
@@ -449,6 +463,8 @@ editorModal (ClientPath path, filename) content = do
             span_ [ class_ "field "] do
               i_ [ class_ "bx bx-chevron-left" ] mempty
 
+          span_ [ class_ "editor-name " ] (toHtml filename)
+
           case readOnly of
             True ->
               mempty
@@ -456,7 +472,7 @@ editorModal (ClientPath path, filename) content = do
             False -> do
               button_ [ class_ "btn btn-modal-confirm mr-2 field "
                       , type_ "submit"
-                      ] (toHtml modal_edit)
+                      ] (toHtml editor_save)
 
         input_ [ class_ "form-control "
                , type_ "text"

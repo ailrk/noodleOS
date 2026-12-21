@@ -164,10 +164,9 @@ document.addEventListener('DOMContentLoaded', () => {
             Home.renderSidebarSummary();
         }
         showCurrentFolder();
-        if (display === 'Desktop') {
+        if (display === 'Desktop')
             initVideoHover();
-            Thumbnails.scan();
-        }
+        Thumbnails.scan();
     });
     document.addEventListener('animationend', (e) => {
         const el = e.target;
@@ -176,10 +175,9 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     });
     showCurrentFolder();
-    if (display === 'Desktop') {
+    if (display === 'Desktop')
         initVideoHover();
-        Thumbnails.scan();
-    }
+    Thumbnails.scan();
 });
 /** A long path scrolls sideways: keep its end, the current folder, in view. */
 function showCurrentFolder() {

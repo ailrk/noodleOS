@@ -226,24 +226,57 @@ tfoot td {
   background: var(--background2);
 }
 
-#tool-bar #sort-control {
+/* How it's sorted: a button at the end of the row, its menu under it. (The
+   row is for where you are.) */
+#tool-bar { overflow: visible; }
+
+#tool-bar #sort-control { position: relative; flex: none; }
+
+#tool-bar #sort-control summary {
+  list-style: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-sm);
+  color: var(--muted);
+  font-size: 1.25rem;
+  cursor: pointer;
+}
+
+#tool-bar #sort-control summary::-webkit-details-marker { display: none; }
+
+#tool-bar #sort-control[open] summary,
+#tool-bar #sort-control summary:active { background: var(--background3); color: var(--frontground); }
+
+#tool-bar #sort-control .sort-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  z-index: 5;
+  min-width: 170px;
+  padding: 6px;
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  background: var(--background1);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
 }
 
 #tool-bar #sort-control .field {
-  font-size: 0.8rem;
-  color: var(--muted);
-  padding: 3px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
   border-radius: var(--radius-sm);
+  font-size: 0.95rem;
+  color: var(--frontground);
   cursor: pointer;
-  transition: background var(--fast) var(--ease), color var(--fast) var(--ease);
 }
 
-#tool-bar #sort-control .field:active {
-  background: var(--background3);
-  color: var(--frontground);
-}
+#tool-bar #sort-control .field:active { background: var(--background3); }
 
 #tool-bar #path-breadcrumb {
   white-space: nowrap;
@@ -441,13 +474,49 @@ tfoot td {
   padding: 5px 12px;
   border-radius: 999px;
   box-shadow: var(--shadow-md);
-  top: calc(env(safe-area-inset-top) + 100px);
-  right: 12px;
+  /* Low, beside the button that opens what's done with them: clear of the bar. */
+  bottom: calc(1.5rem + 10px + env(safe-area-inset-bottom));
+  left: 16px;
   gap: 6px;
   z-index: 1200;
 }
 
 #selected-counter.show i { font-size: 1rem; }
+
+
+/* ---------- A file's row ---------- */
+
+/* What it is (a picture of it, or of its kind), then its name over when and how big. */
+.table-item td.entry-preview {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 16px;
+  min-height: 60px;
+}
+
+.entry-art {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.entry-art .file-art { --art: 44px; }
+/* (A picture fills its square here: in a list they line up.) */
+.entry-art .file-art[data-art="photo"] img { width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; border-radius: var(--radius-sm); }
+
+.entry-what { min-width: 0; flex: 1; display: flex; flex-direction: column; }
+
+.entry-name {
+  font-size: 1rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
 
 /* ---------- File meta ---------- */
@@ -526,3 +595,32 @@ tfoot td {
 
 /* Targets are added in Settings, which a phone doesn't have */
 .sidebar-add-target { display: none; }
+
+
+/* ---------- The sheet of things to do ---------- */
+
+/* What's done with what's picked comes first, then what's done here; the page's own (the theme, leaving) last, apart. */
+.panel [data-cancel-hide], .panel [data-action="share-selected"] { order: -1; }
+.panel [data-action="toggle-theme"] { order: 90; margin-top: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); border-radius: 0; }
+.panel [hx-post="/logout"] { order: 91; }
+.panel #scroll2top-btn { order: 80; }
+
+
+/* ---------- Reading and editing text ---------- */
+
+#editor-modal .editor-name {
+  flex: 1;
+  min-width: 0;
+  text-align: center;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+
+/* ---------- A picture, opened ---------- */
+
+/* On a narrow screen it has the whole width. */
+.viewer-canvas > img { max-width: 100% !important; max-height: 82% !important; }
+

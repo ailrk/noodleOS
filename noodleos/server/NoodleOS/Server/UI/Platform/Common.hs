@@ -1,6 +1,7 @@
 {-# LANGUAGE NamedFieldPuns #-}
 module NoodleOS.Server.UI.Platform.Common
   ( sideBar
+  , sideBarOf
   , sidebarUsage
   )
   where
@@ -13,11 +14,16 @@ import NoodleOS.Template (runTemplate, makeTemplateContext)
 import NoodleOS.Template.Common qualified as Template
 import Lucid
 import Control.Monad.Reader (ask)
-import NoodleOS.Target.Types (TargetId)
+import NoodleOS.Target.Types (AnyTarget, TargetId)
 
 
 sideBar :: SessionId -> TargetId -> NoodleOS (Html ())
-sideBar sessionId targetId = do
+sideBar = sideBarOf (const True)
+
+
+-- | The sidebar, with the targets of the session's that are `offered`.
+sideBarOf :: (AnyTarget -> Bool) -> SessionId -> TargetId -> NoodleOS (Html ())
+sideBarOf offered sessionId targetId = do
   env   <- ask
   admin <- sessionIsAdmin sessionId
   join $ withSession sessionId \s -> do
@@ -25,7 +31,7 @@ sideBar sessionId targetId = do
     currentTarget <- getTarget env s targetId
     pure do
       ctx      <- makeTemplateContext sessionId targetId
-      targets' <- for targetViews \(TargetView target td) -> do
+      targets' <- for [ v | v@(TargetView target _) <- targetViews, offered target ] \(TargetView target td) -> do
         selected' <- readTVarIO td.selected
         let selCount = case selected' of
               Selected _ sels -> length sels + 1

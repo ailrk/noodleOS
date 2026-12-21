@@ -11,7 +11,8 @@ module NoodleOS.Server.UI.Platform.Mobile
 import NoodleOS.Prelude
 import NoodleOS.Location qualified as Location
 import Data.ClientPath (AbsPath(..))
-import NoodleOS.Server.UI.Platform.Common (sideBar)
+import NoodleOS.Server.UI.Platform.Common (sideBarOf)
+import NoodleOS.Session (isHome)
 import NoodleOS.Server.Util (withQueryParam)
 import NoodleOS.Template (makeTemplateContext, runTemplate, TemplateContext(..))
 import NoodleOS.Session (SessionId, TargetView(..), Storage(..), getTargetViews, getRoot, makeStorageForTargetId, makeStorageForTarget, targetRoot, fromClientPathChecked, AllSelected(..), withSession, firstTargetId, getAllSelected, lsCurrentDir)
@@ -31,7 +32,8 @@ index :: SessionId -> TargetId -> NoodleOS (Html ())
 index sessionId targetId = do
   env         <- ask
   ctx         <- makeTemplateContext sessionId targetId
-  sideBar'    <- sideBar sessionId targetId
+  -- (Home is the desktop: a phone is for the files, and isn't offered it.)
+  sideBar'    <- sideBarOf (not . isHome) sessionId targetId
   view'       <- view sessionId targetId
   toolBar'    <- toolBar sessionId targetId
   targetViews <- withSession sessionId \s -> getTargetViews env s
