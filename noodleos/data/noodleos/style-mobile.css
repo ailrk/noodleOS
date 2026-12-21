@@ -478,7 +478,7 @@ tfoot td {
   bottom: calc(1.5rem + 10px + env(safe-area-inset-bottom));
   left: 16px;
   gap: 6px;
-  z-index: 1200;
+  z-index: 998;        /* under the sheets and what dims the page for them */
 }
 
 #selected-counter.show i { font-size: 1rem; }
@@ -600,7 +600,8 @@ tfoot td {
 /* ---------- The sheet of things to do ---------- */
 
 /* What's done with what's picked comes first, then what's done here; the page's own (the theme, leaving) last, apart. */
-.panel [data-cancel-hide], .panel [data-action="share-selected"] { order: -1; }
+.panel::before { order: -2; }
+.panel [data-cancel-hide], .panel [hx-delete], .panel [data-action="share-selected"] { order: -1; }
 .panel [data-action="toggle-theme"] { order: 90; margin-top: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); border-radius: 0; }
 .panel [hx-post="/logout"] { order: 91; }
 .panel #scroll2top-btn { order: 80; }

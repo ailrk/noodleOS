@@ -324,8 +324,13 @@ hr {
 }
 
 #global-spinner i {
-  animation: spin 0.8s linear infinite;
+  animation: spin 1s linear infinite;
 }
+
+/* Shown only once the wait is long enough to notice (and gone at once when
+   it's over): what's answered straight away has nothing flashing by. */
+#global-spinner               { opacity: 0; transition: opacity 120ms ease-out; }
+#global-spinner.htmx-request  { opacity: 1; transition: opacity 180ms ease-in 300ms; }
 
 @keyframes spin {
   from { transform: rotate(0deg); }
@@ -2199,10 +2204,12 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 
 /* ---------- View loading ---------- */
 
+/* (Dimmed only once the wait is noticeable, like the spinner.) */
+#view { transition: opacity 120ms ease-out; }
 #view.view-loading {
   opacity: 0.35;
   pointer-events: none;
-  transition: opacity 0.15s var(--ease);
+  transition: opacity 180ms var(--ease) 300ms;
 }
 
 
