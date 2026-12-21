@@ -34,7 +34,7 @@ document.addEventListener('keydown', (e: KeyboardEvent) => {
 
 let _topZ = 800;
 const Z_BAND = 10; // each window occupies +0 (body) and +1 (per-window overlays)
-const Z_WIN_MAX = 4900; // must stay below Z_MODAL in CSS
+const Z_WIN_MAX = 4800; // under what's over the windows ("z-index" in style.css: popups, the context menu, the workspaces' islands)
 
 let _front: HTMLElement | null = null;
 
@@ -44,7 +44,7 @@ function stackOnTop(el: HTMLElement) {
   el.dispatchEvent(new CustomEvent('noodleos:windowmoved'));
 }
 
-/** The window in front has this class (a maximised one is then over what floats above the windows: see the CSS). */
+/** The window in front has this class (while it's maximised, what floats above the windows is gone: see the CSS). */
 const FRONT = 'is-front';
 
 function bringToFront(el: HTMLElement) {

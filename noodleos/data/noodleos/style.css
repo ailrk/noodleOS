@@ -30,18 +30,23 @@
  *   --z-tooltip       400
  *   --z-lock          550   the workspace lock overlay (over content, under the taskbar)
  *   --z-taskbar       600
- *   750 .. 4950             windows and the node graph, set from JS:
- *                           windows 800 .. 4900 (window.ts, Z_WIN_MAX), each
+ *   750 .. 4800             windows and the node graph, set from JS:
+ *                           windows 800 .. 4800 (window.ts, Z_WIN_MAX), each
  *                           window's ports and cables just under it, ports docked
- *                           on the taskbar 760, a cable being dragged 4950
- *   --z-popup         4960  what's opened from the page or the taskbar for a moment,
+ *                           on the taskbar 760
+ *   --z-popup         4840  what's opened from the page or the taskbar for a moment,
  *                           and is over the windows while it's open: the workspace
  *                           list, an open box on Home, a menu of the control bar
+ *   --z-contextmenu   4860  the context menu: over the windows and what's opened
+ *                           over them, under the workspaces' islands
+ *   4880 .. 4950            the workspaces' islands (4880) and their sockets (4890):
+ *                           always there to be cabled to, so over all of the above
+ *                           (but gone while a maximised window is in front: it has
+ *                           the whole screen); a cable being dragged 4950
  *   --z-balloon       1500  notices (between windows: a focused window covers them)
  *   --z-modal         5000
  *   --z-modal-top     6000  session expired: blocks everything else
  *   --z-spinner       9999
- *   --z-contextmenu   10000 the context menu, over everything
  */
 :root {
   --z-raised: 1;
@@ -51,12 +56,12 @@
   --z-tooltip: 400;
   --z-lock: 550;
   --z-taskbar: 600;
-  --z-popup: 4960;
+  --z-popup: 4840;
   --z-balloon: 1500;
   --z-modal: 5000;
   --z-modal-top: 6000;
   --z-spinner: 9999;
-  --z-contextmenu: 10000;
+  --z-contextmenu: 4860;
 }
 
 :where(:root) {
@@ -876,8 +881,14 @@ body.is-offline .sidebar-brand-logo { filter: grayscale(1); opacity: .6; }
   resize: none   !important;
   transform: none !important;
 }
-/* Maximised and in front, it's the whole screen: over the workspaces' islands and their sockets (4880, 4890), under menus and what's being dragged. */
-.noodleos-window-maximized.is-front { z-index: 4895 !important; }
+/*
+ * Maximised and in front (and shown: its workspace is, and it isn't put away),
+ * it has the whole screen: the workspaces' islands and their sockets, which
+ * are over the windows, are gone until it isn't.
+ */
+body:has(.noodleos-workspace-layer:not([style*="display: none"]) > .noodleos-window-maximized.is-front:not([style*="display: none"])) :is(.noodleos-ws-islands, .node-port[data-window-id^="workspace:"]) {
+  visibility: hidden !important;
+}
 .noodleos-window-closing { animation: zoomOut 90ms var(--ease) forwards; }
 
 .noodleos-window-titlebar {
@@ -1118,8 +1129,8 @@ tr.pasted-new td, div.pasted-new { animation: pastedFlash 2s ease-out forwards; 
 }
 
 .sidebar-brand-logo {
-  width: 30px;
-  height: 30px;
+  width: 32px;                  /* (pixel art: half its 64, each of its pixels whole) */
+  height: 32px;
   image-rendering: pixelated;
 }
 
