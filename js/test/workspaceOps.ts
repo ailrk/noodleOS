@@ -3,8 +3,8 @@
  * an edit, `genOp` picks one that makes sense for a doc, `applyOp` performs it.
  */
 
-import * as Doc from '../workspace/doc.ts';
-import type { Stamp, WorkspaceDoc, TableName } from '../workspace/doc.ts';
+import * as Doc from '../src/sync/doc.ts';
+import type { Stamp, WorkspaceDoc, TableName } from '../src/sync/doc.ts';
 import { bool, constant, elements, frequency, int, map, tuple, type Gen } from './lib/gen.ts';
 
 export type Op =

@@ -71,7 +71,7 @@ controlPanelBtn =
     i_ [ class_ "bx bx-plus" ] mempty
 
 
--- | `at`: the folder it shows, for the page to know (js/liveFolder.ts).
+-- | `at`: the folder it shows, for the page to know (js/src/ui/liveFolder.ts).
 view :: Maybe Location -> Html () -> Html ()
 view at table' = do
   div_ ([ id_ viewId ] <> [ data_ "at" (Location.toText l) | Just l <- [at] ]) do

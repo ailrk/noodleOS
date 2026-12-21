@@ -423,7 +423,7 @@ textarea:focus {
 #new-file-modal   { width: 420px; }
 #new-folder-modal { width: 420px; }
 #rename-modal     { width: 420px; }
-/* ---------- Text editor window (hdesktop/editor.ts) ---------- */
+/* ---------- Text editor window (desktop/files/editor.ts) ---------- */
 
 .noodleos-window-body.editor {
   display: flex;
@@ -704,7 +704,7 @@ body.has-taskbar #index {
   translate: -5px -38px;
 }
 
-/* ---------- Search everywhere (js/hdesktop/palette.ts) ----------
+/* ---------- Search everywhere (js/src/desktop/palette.ts) ----------
  * One box over the desktop: what's typed, and under it what was found, in groups. */
 .palette {
   position: fixed;
@@ -795,7 +795,7 @@ body.has-taskbar #index {
 }
 .palette-note { text-align: right; }
 
-/* ---------- Presence (js/hdesktop/presence.ts) ----------
+/* ---------- Presence (js/src/desktop/windows/presence.ts) ----------
  * Who else has this workspace open: a small circle each, with their initial,
  * in a colour of their own. Stacked where there are several. */
 .presence-avatar {
@@ -842,7 +842,7 @@ body.has-taskbar #index {
 /* With the avatars there, they take the space the panel would push away */
 .noodleos-taskbar-presence:not(:empty) + #noodleos-taskbar-panel { margin-left: 0; }
 
-/* A window's seats (hdesktop/seats.ts): who may use it. Taken ones show who,
+/* A window's seats (desktop/windows/seats.ts): who may use it. Taken ones show who,
    a free one asks to be taken, one's own has a ring. */
 .noodleos-window-seats {
   --presence-size: 18px;
@@ -877,7 +877,7 @@ body.has-taskbar #index {
 .noodleos-seat.is-mine { box-shadow: 0 0 0 2px var(--primary); }
 .noodleos-seat.is-away { opacity: 0.45; filter: saturate(0.4); }
 .noodleos-seat-watching { display: inline-flex; margin: 0 2px; font-size: 0.9rem; color: var(--muted); }
-/* Someone else's to place (widget.ts: HELD): no moving it, no resizing, no closing */
+/* Someone else's to place (window.ts: HELD): no moving it, no resizing, no closing */
 .noodleos-window.is-held { resize: none; }
 .noodleos-window.is-held > .noodleos-window-titlebar { cursor: default; }
 .noodleos-window.is-held .noodleos-window-btn:is([aria-label]):not(:nth-child(2)) { opacity: 0.3; cursor: default; }
@@ -1129,7 +1129,7 @@ body.has-taskbar #index {
   background: var(--wallpaper, none) center / cover no-repeat;
 }
 
-/* ---------- Wallpaper (js/wallpaper.ts) ----------
+/* ---------- Wallpaper (js/src/ui/wallpaper.ts) ----------
  * --wallpaper is the chosen image, .has-wallpaper says there is one. Labels
  * get a shadow so they read on any picture. */
 .has-wallpaper .hlink-label { color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
@@ -1214,7 +1214,7 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
 }
 
 /* ------------------------------------------------------------------ */
-/* Home: selection and boxes (js/hdesktop/home.ts)                      */
+/* Home: selection and boxes (js/src/desktop/home/home.ts)                      */
 /* ------------------------------------------------------------------ */
 
 .hlink-icon.selected {
@@ -1355,7 +1355,7 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
 @keyframes home-box-fade { from { opacity: 0; } }
 @keyframes home-box-open { from { opacity: 0; scale: 0.92; } }
 
-/* What an ambient plugin draws over the desktop (hdesktop/ambient.ts): clicks
+/* What an ambient plugin draws over the desktop (desktop/plugins/ambient.ts): clicks
    go through it, except to what it makes take them. */
 .noodleos-ambient-layer {
   position: fixed;

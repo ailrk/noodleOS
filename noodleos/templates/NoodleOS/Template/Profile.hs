@@ -69,7 +69,7 @@ profileTab p = do
   sessionsList p.sessions
 
 
--- | The picture, with the ways to change it: choose one (js/avatar.ts cuts
+-- | The picture, with the ways to change it: choose one (js/src/ui/avatar.ts cuts
 -- it square and sends it), or remove the one uploaded. Both answer with this.
 picture :: Saying => ProfileView -> Html ()
 picture p =

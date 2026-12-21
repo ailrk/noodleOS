@@ -45,7 +45,7 @@ import NoodleOS.Location qualified as Location
 
 -- | What a folder holds now. If that's not what it held, every session
 -- that's in the folder is told to show it again. (The page that was just
--- shown it, having listed it, takes no notice: see js/liveFolder.ts.)
+-- shown it, having listed it, takes no notice: see js/src/ui/liveFolder.ts.)
 --
 -- `stamp`: the folder's own from just before it was listed, where whoever
 -- listed it took one (NoodleOS.Storage.Follow).

@@ -594,7 +594,7 @@ live only: nothing about it is stored.
 
 This works without a central lock: every change carries a timestamp and the replicas
 merge what they have, so edits made at the same time in two places both survive. The code
-is in `js/workspace/` and `noodleos/server/NoodleOS/Server/WorkspaceDoc.hs`, if you're curious.
+is in `js/src/sync/` and `noodleos/server/NoodleOS/Server/WorkspaceDoc.hs`, if you're curious.
 
 ## Plugins
 
@@ -990,6 +990,20 @@ both where the server takes them from at compile time: the compiled desktop in
 `noodleos/data/noodleos`, the plugins as they are in `noodleos/data/plugins`. Both are
 checked in. Run `just buildjs` after changing anything in `js/`; nothing under
 `noodleos/data` but the translations (`messages/`) is written by hand.
+
+`js/` is laid out like the server, each folder built only on the ones before it:
+
+- `src/lib`: what has no screen of its own (the page's text in the person's language,
+  requests to the server, the types of what the server says);
+- `src/ui`: parts any page uses (windows, modals, balloons, the viewer and its player);
+- `src/sync`: the workspace document everyone on a desktop shares, and keeping it in step;
+- `src/desktop`: the desktop, by what it's of: `windows/` (the windows open, who's at
+  them, cables), `home/` (the icons on Home), `plugins/` (running, listing and editing
+  plugins), `files/` (the file view: menus, dragging, selecting, thumbnails);
+- `src/mobile`: the phone's page;
+- `src/main.ts`, which starts it all; `theme.ts` and `serviceWorker.ts`, loaded by themselves;
+- `plugins/`: the plugins that come with noodleOS; `assets/`: styles, icons, fonts and
+  the libraries used as they are (`vendor/`); `test/`: the tests.
 
 The server is the `noodleos` package, in `noodleos/`, split into libraries by folder,
 each built only on the ones before it:

@@ -619,7 +619,7 @@ data Api mode = Api
 
 
 
-  -- Light or dark is the browser's choice (js/theme.ts): the server gives
+  -- Light or dark is the browser's choice (js/src/theme.ts): the server gives
   -- both themes, and a script that picks one before the page paints.
   , themeCss              :: mode :- "theme.css" :> Get '[Css] ByteString
   , themeBoot             :: mode :- "theme.js"  :> Get '[JavaScript] Text

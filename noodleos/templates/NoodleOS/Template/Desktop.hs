@@ -85,7 +85,7 @@ index i18nScript sideBar' view' toolBar' controlPanel' = do
          else []
 
 
--- | `at`: the folder it shows (none on Home), for the page to know (js/liveFolder.ts).
+-- | `at`: the folder it shows (none on Home), for the page to know (js/src/ui/liveFolder.ts).
 view :: Maybe Location -> Html () -> Html ()
 view at table' = do
   div_ ([ id_ viewId ] <> [ data_ "at" (Location.toText l) | Just l <- [at] ]) do
@@ -103,7 +103,7 @@ toolBar = do
 
 
 -- | The control panel: actions on files, so the Home desktop has none. The
--- sidebar and theme toggles, and logout, are on the taskbar (js/hdesktop/workspace.ts).
+-- sidebar and theme toggles, and logout, are on the taskbar (js/src/desktop/windows/workspace.ts).
 controlPanel :: Template (Html ())
 controlPanel = do
   TargetView { target } <- asks (.currentTarget)
@@ -140,7 +140,7 @@ fileControlPanel = join do
 
 
 -- | "New": a folder, a file, or files from this computer (the menu is
--- showNewMenu in js/hdesktop/contextmenu.ts; an empty spot's menu has the same).
+-- showNewMenu in js/src/desktop/files/contextmenu.ts; an empty spot's menu has the same).
 -- The one control with its name on it: it's where making things starts.
 newBtn :: Template (Html ())
 newBtn = do

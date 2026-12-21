@@ -112,7 +112,7 @@ toolBar sessionId targetId = do
 
 
 -- | The modal editor of the mobile layout. Desktop opens text files in the
--- built-in editor window instead (js/hdesktop/editor.ts).
+-- built-in editor window instead (js/src/desktop/files/editor.ts).
 editorModal :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> Maybe TargetId -> NoodleOS (Html ())
 editorModal sessionId _ = Server.Mobile.editorModal sessionId
 

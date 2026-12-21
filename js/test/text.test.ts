@@ -1,5 +1,5 @@
 /*
- * Tests for workspace/text.ts, the Fugue text CRDT.
+ * Tests for sync/text.ts, the Fugue text CRDT.
  *
  *   1. Edits do what they say on one replica (set, insert, remove).
  *   2. Replicas converge: same text whatever the delivery order, also with
@@ -11,9 +11,9 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as Doc from '../workspace/doc.ts';
-import * as Text from '../workspace/text.ts';
-import type { Clock, Stamp, TextOwner, WorkspaceDoc } from '../workspace/doc.ts';
+import * as Doc from '../src/sync/doc.ts';
+import * as Text from '../src/sync/text.ts';
+import type { Clock, Stamp, TextOwner, WorkspaceDoc } from '../src/sync/doc.ts';
 import { array, chain, elements, frequency, int, map, record, tuple, type Gen } from './lib/gen.ts';
 import { forAll } from './lib/prop.ts';
 import { deliveries } from './lib/exhaust.ts';

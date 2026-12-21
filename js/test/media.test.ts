@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { clock, srtToVtt } from '../mediaTime.ts';
+import { clock, srtToVtt } from '../src/ui/mediaTime.ts';
 
 test('a time is minutes and seconds, with hours when there are any', () => {
   assert.equal(clock(0), '0:00');

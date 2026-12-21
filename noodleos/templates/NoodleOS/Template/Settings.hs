@@ -68,7 +68,7 @@ defaultLanguageId = "settings-default-language"
 
 
 ------------------------------------
--- Settings panel (shown in a window, see js/main.ts)
+-- Settings panel (shown in a window, see js/src/main.ts)
 ------------------------------------
 
 
@@ -101,13 +101,13 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
         profileTab profile
 
       when admin $ panel "plugins" do
-        -- Files dropped anywhere on the tab are tried and added (js/hdesktop/pluginInstall.ts).
+        -- Files dropped anywhere on the tab are tried and added (js/src/desktop/plugins/pluginInstall.ts).
         div_ [class_ "plugin-tab", data_ "plugin-drop" ""] do
           -- Finding one among many, and adding one, come first. The add form
           -- opens without script: the checkbox shows it ("Plugins" in style.css).
           addPluginToggle
           div_ [class_ "plugin-bar"] do
-            -- js/hdesktop/pluginList.ts hides the rows that don't match.
+            -- js/src/desktop/plugins/pluginList.ts hides the rows that don't match.
             input_ [ type_ "search", id_ "plugin-search", class_ "form-control"
                    , placeholder_ (tr "Search plugins"), term "aria-label" (tr "Search plugins"), autocomplete_ "off" ]
             label_ [ term "for" addPluginToggleId, class_ "btn btn-accent", role_ "button"
@@ -121,7 +121,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
             input_ [type_ "file", accept_ ".js,.mjs,text/javascript", multiple_ "", hidden_ ""]
           div_ [id_ "plugin-drop-result", class_ "plugin-drop-result"] mempty
           -- A plugin is a row that opens. Those from files only exist once the
-          -- browser has run them: js/hdesktop/pluginList.ts draws them.
+          -- browser has run them: js/src/desktop/plugins/pluginList.ts draws them.
           pluginGroup (tr "Added") do
             addedJsList addedJs
           pluginGroup (tr "From files") do
@@ -131,7 +131,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
             -- The JavaScript that comes with noodleOS: a plugin file like the config's, where it's loaded.
             div_ [class_ "plugin-rows", data_ "plugin-files" (txt_intercalate "\n" (map (.file) (BuiltinPlugins.always <> BuiltinPlugins.withLogins)))] mempty
           p_ [id_ "plugin-search-none", class_ "settings-hint", hidden_ ""] (say_ "No plugin matches.")
-          -- Which editor "Edit" opens, when there's a choice (js/hdesktop/pluginList.ts knows the editors there are).
+          -- Which editor "Edit" opens, when there's a choice (js/src/desktop/plugins/pluginList.ts knows the editors there are).
           div_ [id_ "plugin-editor-choice", class_ "plugin-editor-choice"] mempty
 
       when admin $ panel "targets" do
@@ -181,7 +181,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
              , term "hx-trigger" "change from:#settings-tab-history"
              , term "hx-swap" "innerHTML" ] mempty
 
-      -- Drawn by the page (js/hdesktop/debugPanel.ts): most of it is the browser's own.
+      -- Drawn by the page (js/src/desktop/debugPanel.ts): most of it is the browser's own.
       panel "debug" (div_ [id_ "settings-debug"] mempty)
   where
     tab :: Text -> Text -> Text -> Bool -> Html ()
@@ -201,7 +201,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
 
 
 -- | How a plugin's windows sync, with the badge windows show in their titlebar
--- (syncLevelBadge in js/hdesktop/workspace.ts has the same icons and words).
+-- (syncLevelBadge in js/src/desktop/windows/workspace.ts has the same icons and words).
 data SyncLevel = Local | Live
 
 syncBadge :: Saying => SyncLevel -> Html ()
@@ -222,8 +222,8 @@ pluginGroup title body =
     body
 
 
--- | One plugin: a row saying what it is, that opens (js/hdesktop/pluginList.ts)
--- to show the rest. `shown` follows the name in the row; js/hdesktop/pluginList.ts
+-- | One plugin: a row saying what it is, that opens (js/src/desktop/plugins/pluginList.ts)
+-- to show the rest. `shown` follows the name in the row; js/src/desktop/plugins/pluginList.ts
 -- draws the same rows for plugins from files.
 pluginRow :: [Attribute] -> Text -> Html () -> Html () -> Html ()
 pluginRow attrs name shown rest =
@@ -239,12 +239,12 @@ pluginRow attrs name shown rest =
 builtinPlugins :: Saying => Html ()
 builtinPlugins =
   div_ [class_ "plugin-rows"] do
-    row (tr "Viewer") "/static/viewer.js" (tr "Opens images, videos and audio; its place follows you across tabs and devices.")
+    row (tr "Viewer") "/static/ui/viewer.js" (tr "Opens images, videos and audio; its place follows you across tabs and devices.")
       [tr "Images", tr "Videos", tr "Audio"]
-    row (tr "Text editor") "/static/hdesktop/editor.js" (tr "Opens text files; several people can edit the same file at once.")
+    row (tr "Text editor") "/static/desktop/files/editor.js" (tr "Opens text files; several people can edit the same file at once.")
       [tr "Text files"]
   where
-    -- `code`: where its code is, to be read (js/hdesktop/pluginScripts.ts).
+    -- `code`: where its code is, to be read (js/src/desktop/plugins/pluginScripts.ts).
     row :: Text -> Text -> Text -> [Text] -> Html ()
     row name code desc opens =
       pluginRow [] name
@@ -268,9 +268,9 @@ addedJsListId :: Text
 addedJsListId = "settings-js-added"
 
 
--- | The JavaScript plugins added in Settings. js/hdesktop/pluginList.ts fills
+-- | The JavaScript plugins added in Settings. js/src/desktop/plugins/pluginList.ts fills
 -- in what each adds, its badge and errors. "Edit" opens the code, named by
--- its hash, in the editor chosen (js/hdesktop/pluginScripts.ts).
+-- its hash, in the editor chosen (js/src/desktop/plugins/pluginScripts.ts).
 addedJsList :: Saying => [JsPluginSource] -> Html ()
 addedJsList added =
   div_ [id_ addedJsListId, class_ "plugin-rows"] do
@@ -425,7 +425,7 @@ addTargetForm backends =
 
 
 -- | The wallpaper behind the Home desktop. It lives in this browser only
--- (js/wallpaper.ts keeps it in IndexedDB), so nothing here goes to the server.
+-- (js/src/ui/wallpaper.ts keeps it in IndexedDB), so nothing here goes to the server.
 wallpaperSection :: Saying => Html ()
 wallpaperSection = do
   p_ [class_ "settings-hint"]
@@ -444,7 +444,7 @@ wallpaperSection = do
         " "; say_ "Remove"
 
 
--- | Light or dark, for this browser. The buttons are js/theme.ts's: nothing
+-- | Light or dark, for this browser. The buttons are js/src/theme.ts's: nothing
 -- is sent, and the one in use is marked by CSS from the page's data-theme.
 themeSection :: Saying => Html ()
 themeSection =

@@ -1,5 +1,5 @@
 /*
- * Tests for workspace/doc.ts, the workspace CRDT.
+ * Tests for sync/doc.ts, the workspace CRDT.
  *
  *   1. Laws: mergeDocs is a join (commutative, associative, idempotent) on any
  *      docs, including hand-made ones with clashing stamps. This is what makes
@@ -15,8 +15,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import * as Doc from '../workspace/doc.ts';
-import type { Stamp, WorkspaceDoc, Clock, Tables, TableName } from '../workspace/doc.ts';
+import * as Doc from '../src/sync/doc.ts';
+import type { Stamp, WorkspaceDoc, Clock, Tables, TableName } from '../src/sync/doc.ts';
 import { array, bool, chain, constant, elements, int, map, oneOf, record, tuple, unfold, type Gen } from './lib/gen.ts';
 import { forAll } from './lib/prop.ts';
 import { inflationary, semilattice } from './lib/laws.ts';

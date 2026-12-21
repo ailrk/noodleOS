@@ -74,7 +74,7 @@ instance Debug CustomTheme where debug = show
 
 
 -- | A custom theme as CSS, standing in for the built-in light or dark one
--- (the page's root says which is shown: see js/theme.ts).
+-- (the page's root says which is shown: see js/src/theme.ts).
 customTheme2Css :: Theme -> CustomTheme -> ByteString
 customTheme2Css theme CustomTheme
   { frontground, background1, background2, background3, primary, secondary, tertiary, dark, light } =

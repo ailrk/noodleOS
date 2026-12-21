@@ -20,7 +20,7 @@ import Servant (Header , Headers  , addHeader    , err404     , errBody)
 
 
 -- | Both themes in one stylesheet, each under its name: the page's root says
--- which is shown (data-theme, set by `themeBoot` and js/theme.ts). The
+-- which is shown (data-theme, set by `themeBoot` and js/src/theme.ts). The
 -- config's own themes stand in for the built-in ones.
 themeCss :: NoodleOS ByteString
 themeCss = do
@@ -35,7 +35,7 @@ themeCss = do
 
 
 -- | Run in the page's head, before anything is painted: show the theme this
--- browser chose (js/theme.ts keeps it), or else the config's.
+-- browser chose (js/src/theme.ts keeps it), or else the config's.
 themeBoot :: NoodleOS Text
 themeBoot = do
   fallback <- asks (.theme)

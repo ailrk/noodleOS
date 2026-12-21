@@ -1,14 +1,14 @@
 // Chat bubbles: say something to whoever is in the same workspace, the way
 // people in a comic do. Built into noodleOS where there are logins.
 //
-// It's an ambient plugin (js/hdesktop/ambient.ts): there with the desktop,
+// It's an ambient plugin (js/src/desktop/plugins/ambient.ts): there with the desktop,
 // not in a window. Ctrl+Enter (or its button in the taskbar) opens a line to
 // type in; what's said pops up as a bubble beside whoever said it, for
 // everyone showing that workspace, and is gone a few seconds later. Nothing
 // is kept, here or on the server.
 //
 // A whisper: pick who should hear before sending. The server sends it to
-// them alone (js/hdesktop/channel.ts); their bubble has a dashed outline.
+// them alone (js/src/desktop/windows/channel.ts); their bubble has a dashed outline.
 (() => {
   const T = window.noodleos.t;
   const MOST = 280;                       // characters in one bubble

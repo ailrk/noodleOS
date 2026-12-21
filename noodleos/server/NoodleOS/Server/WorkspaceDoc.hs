@@ -5,7 +5,7 @@
 --
 -- Merging workspace docs on the server.
 --
--- The workspace doc is the CRDT the desktop syncs (js/workspace/doc.ts). The
+-- The workspace doc is the CRDT the desktop syncs (js/src/sync/doc.ts). The
 -- server keeps one per user and merges every push into it, so its copy only
 -- ever grows: a push that lacks another device's recent change can't replace
 -- that change any more.
@@ -120,7 +120,7 @@ compareStamps (Stamp w1 c1 r1) (Stamp w2 c2 r2) =
 
 
 -- | The total order on JSON values used to break ties, identical to
--- @compareJson@ in js/workspace/doc.ts:
+-- @compareJson@ in js/src/sync/doc.ts:
 --
 --   * null < false < true < numbers < strings < arrays < objects
 --   * numbers by value; strings by UTF-16 code units (JavaScript's @<@)

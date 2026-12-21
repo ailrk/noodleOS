@@ -6,7 +6,7 @@
  */
 
 import { array, bool, chain, constant, elements, frequency, map, record, tuple, type Gen } from './lib/gen.ts';
-import type { Stamp } from '../workspace/doc.ts';
+import type { Stamp } from '../src/sync/doc.ts';
 
 /** '￿' > '\u{1F600}' in JavaScript (UTF-16), but < by code point. */
 export const trickyString: Gen<string> = elements('', 'a', 'b', 'ab', 'é', '￿', '\u{1F600}', 'a\u{1F600}');

@@ -59,7 +59,7 @@ index sessionId targetId = do
 
 
 -- | What the page's code needs to know of the session, and its text: the
--- phrases it names (js/i18n.ts: i18n()), and every translation of the
+-- phrases it names (js/src/lib/i18n.ts: i18n()), and every translation of the
 -- session's language, for text looked up by its English (t()).
 i18nPayload :: Bool -> Bool -> Bool -> Text -> Maybe Text -> Locale -> Text
 i18nPayload readOnly noLogin admin document room locale =
@@ -129,7 +129,7 @@ i18nPayload readOnly noLogin admin document room locale =
 
 -- | The plugins for the page: each JS plugin file. A file's code is passed to a loader as a string, not inlined: then a
 -- syntax error in one file is caught and reported with its name (see
--- js/pluginLog.ts) instead of the browser silently skipping the file.
+-- js/src/desktop/plugins/pluginLog.ts) instead of the browser silently skipping the file.
 pluginsDataEl :: [PluginJsFile] -> Html ()
 pluginsDataEl jsFiles =
   div_ [id_ "noodleos-plugins"] $ do
@@ -153,7 +153,7 @@ pluginLoader = txt_intercalate "\n"
   , "var f=window.noodleos=window.noodleos||{};"
   , "f._jsPlugins=[];f._sources={};f._pluginErrors=f._pluginErrors||[];f._currentPluginFile=null;"
   , "f._reportPlugin=f._reportPlugin||function(e){f._pluginErrors.push(e);};"
-  -- A plugin's own text, in the person's language where there's a translation (as js/i18n.ts: t).
+  -- A plugin's own text, in the person's language where there's a translation (as js/src/lib/i18n.ts: t).
   , "f.t=function(s,v){var r=(window.noodleosMessages||{})[s]||s;for(var k in v||{})r=r.split('{'+k+'}').join(v[k]);return r;};"
   -- An element, as plugins make theirs: h('a', { href, class: 'x', onclick: f, style: '...' }, child, [children]...).
   , "f.h=function(tag,attrs){var el=document.createElement(tag);"

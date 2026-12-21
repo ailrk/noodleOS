@@ -45,7 +45,7 @@ import NoodleOS.Telemetry (Telemetry)
 data Env = Env
   { -- The port number the noodleos listens on.
     port              :: !Int
-    -- Light or dark, for a browser that hasn't chosen (js/theme.ts keeps its choice).
+    -- Light or dark, for a browser that hasn't chosen (js/src/theme.ts keeps its choice).
   , theme             :: Theme
     -- The session pool that maps from `SessionId` to `session`
   , sessionPool       :: Session.Pool

@@ -1,15 +1,11 @@
 build:
     #!/usr/bin/env bash
     tsc
-    cp ./css/*.css ./dist
-    cp ./icons/*.png ./dist
-    cp ./icons/*.ico ./dist
-    cp ./fonts/* ./dist
+    cp ./assets/css/*.css ./dist
+    cp ./assets/icons/*.png ./dist
+    cp ./assets/icons/*.ico ./dist
+    cp ./assets/fonts/* ./dist
 
 
 build_with_external:
-    just build && cp -r ./external/* ./dist
-
-
-dot:
-    dot -Tpng imgviewer.dot -o imgviewer.png
+    just build && cp -r ./assets/vendor/* ./dist

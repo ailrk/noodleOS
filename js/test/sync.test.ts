@@ -1,5 +1,5 @@
 /*
- * Tests for workspace/sync.ts: the sync rules, run over a simulated world.
+ * Tests for sync/sync.ts: the sync rules, run over a simulated world.
  *
  * World: two browsers (devices), each with its own storage (IndexedDB: saves
  * merge atomically, loading is asynchronous), cross-tab channel and 1-3 tabs, plus a server that behaves like the real one: it merges each
@@ -24,10 +24,10 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import * as Doc from '../workspace/doc.ts';
-import * as Sync from '../workspace/sync.ts';
-import type { WorkspaceDoc } from '../workspace/doc.ts';
-import type { Effect, SyncEvent, SyncState } from '../workspace/sync.ts';
+import * as Doc from '../src/sync/doc.ts';
+import * as Sync from '../src/sync/sync.ts';
+import type { WorkspaceDoc } from '../src/sync/doc.ts';
+import type { Effect, SyncEvent, SyncState } from '../src/sync/sync.ts';
 import { bool, constant, int, oneOf, type Gen, type Source } from './lib/gen.ts';
 import { forAll } from './lib/prop.ts';
 import { applyOp, genOp } from './workspaceOps.ts';

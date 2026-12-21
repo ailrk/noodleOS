@@ -14,8 +14,8 @@
  * UTF-16 code unit than by code point. Some registers are malformed.
  */
 
-import * as Doc from '../../workspace/doc.ts';
-import type { WorkspaceDoc } from '../../workspace/doc.ts';
+import * as Doc from '../../src/sync/doc.ts';
+import type { WorkspaceDoc } from '../../src/sync/doc.ts';
 import { bool, elements, frequency, map, record, makeSource, type Gen } from '../lib/gen.ts';
 import { deriveSeed, splitmix32 } from '../lib/random.ts';
 import { jsonValue, trickyString } from '../jsonGen.ts';

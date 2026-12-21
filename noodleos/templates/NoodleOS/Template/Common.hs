@@ -92,7 +92,7 @@ offline = do
 
 
 -- | In a page's head: the themes, and which one to show. Light or dark is
--- the browser's choice (js/theme.ts); the script sets it before the page
+-- the browser's choice (js/src/theme.ts); the script sets it before the page
 -- paints, so it never shows in the other one first.
 themeHead :: Html ()
 themeHead = do
@@ -118,7 +118,7 @@ withDefault :: Display -> Text -> Html () -> Html ()
 withDefault display background html = do
   themeHead
   script_ [ src_ "/static/htmx2.0.3.js" ] ("" :: Text)
-  script_ [ src_ "/static/viewer.js", type_ "module" ] ("" :: Text)
+  script_ [ src_ "/static/ui/viewer.js", type_ "module" ] ("" :: Text)
   script_ [ src_ "/static/main.js", type_ "module" ] ("" :: Text)
 
   meta_ [ name_ "viewport", content_ "width=device-width, initial-scale=1.0, viewport-fit=cover" ]
@@ -321,10 +321,10 @@ controlPanel
 
 -- | A file's icon: the app's one icon system. This builds the markup; the
 -- "File art" block in js/css/style.css draws it (shape, size and colour), and
--- js/fileArt.ts builds the same markup on the client (Home). Keep the two in step.
+-- js/src/ui/fileArt.ts builds the same markup on the client (Home). Keep the two in step.
 --
 -- With a thumbnail URL, images and videos show the picture itself (loaded by
--- js/hdesktop/thumbnails.ts); without one, they get a page like other files.
+-- js/src/desktop/files/thumbnails.ts); without one, they get a page like other files.
 fileArt :: Maybe Text -> FileInfo -> Html ()
 fileArt thumbnail file =
   case file.content of

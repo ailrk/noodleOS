@@ -2,7 +2,7 @@
 // here for anyone's games too, as `window.noodleos.games`.
 //
 // A game is two kinds of window. The table, in the middle, is the game:
-// everyone sees it. A hand is one player's: it has one seat (js/hdesktop/
+// everyone sees it. A hand is one player's: it has one seat (js/src/desktop/
 // seats.ts), and those not in it see its back. A hand is cabled into its
 // table (the table's "Add a player" opens one, plugged in), and a table's
 // output can be cabled on, into the Scoreboard at the bottom of this file.

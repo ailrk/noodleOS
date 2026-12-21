@@ -272,7 +272,7 @@
 }
 
 /* ==========================================================================
- * The player (js/mediaPlayer.ts): a video or a song, with controls of ours.
+ * The player (js/src/ui/mediaPlayer.ts): a video or a song, with controls of ours.
  * ========================================================================== */
 .mp {
   --mp-accent: var(--primary, #e07a4f);

@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isFree, seatFor, seatOf, sitDown, type Sitter, type SeatList } from '../hdesktop/seatRules.ts';
+import { isFree, seatFor, seatOf, sitDown, type Sitter, type SeatList } from '../src/desktop/windows/seatRules.ts';
 
 const who = (user: string): Sitter => ({ user, name: user.toUpperCase() });
 const present = (...users: string[]) => (user: string) => users.includes(user);

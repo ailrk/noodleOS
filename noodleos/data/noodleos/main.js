@@ -1,45 +1,48 @@
-'use strict';
-import * as Balloon from './widget.js';
-import * as Cookie from './cookie.js';
-import * as DesktopContextmenu from './hdesktop/contextmenu.js';
-import * as DesktopDrag from './hdesktop/drag.js';
-import * as PluginInstall from './hdesktop/pluginInstall.js';
-import * as TargetHealth from './hdesktop/targetHealth.js';
-import * as Palette from './hdesktop/palette.js';
-import * as LiveFolder from './liveFolder.js';
-import * as PluginScripts from './hdesktop/pluginScripts.js';
-import * as ScriptEditor from './hdesktop/scriptEditor.js';
-import * as CodeEditor from './codeEditor.js';
-import * as DesktopScroll from './hdesktop/scroll.js';
-import * as DesktopSelected from './hdesktop/selected.js';
-import * as DesktopSort from './hdesktop/sort.js';
-import * as Thumbnails from './hdesktop/thumbnails.js';
-import * as MobileCloseSidebar from './hmobile/closeSidebar.js';
-import * as MobilePanel from './hmobile/panel.js';
-import * as MobileSelected from './hmobile/selected.js';
-import { registerModal } from './widget.js';
-import { showNewFileModal, showNewFolderModal } from './hshared-modal.js';
-import * as Home from './hdesktop/home.js';
-import * as Editor from './hdesktop/editor.js';
-import * as NodeGraph from './hdesktop/nodeGraph.js';
-import * as Workspace from './hdesktop/workspace.js';
-import * as Plugins from './hdesktop/pluginLaunch.js';
-import * as WorkspaceStore from './workspace/browser.js';
-import * as Doc from './workspace/doc.js';
-import Viewer, { setWindowProvider } from './viewer.js';
-import { createPluginUI } from './hdesktop/pluginUI.js';
-import { i18n, tr } from './i18n.js';
-import * as Client from './client.js';
-import * as PluginLog from './pluginLog.js';
-import * as Wallpaper from './wallpaper.js';
-import * as Presence from './hdesktop/presence.js';
-import * as Channels from './hdesktop/channel.js';
-import * as Ambient from './hdesktop/ambient.js';
+/*
+ * The page: everything is started from here, and what the server says while
+ * the page is open (/listen) is handed to whoever it's for.
+ */
 import './theme.js'; // the light/dark toggle
-import * as Sidebar from './sidebar.js';
-import * as PluginList from './hdesktop/pluginList.js';
-import * as DebugPanel from './hdesktop/debugPanel.js';
-import * as Avatar from './avatar.js';
+import * as Client from './lib/client.js';
+import * as Cookie from './lib/cookie.js';
+import { i18n, tr } from './lib/i18n.js';
+import * as Avatar from './ui/avatar.js';
+import * as Balloon from './ui/balloon.js';
+import * as CodeEditor from './ui/codeEditor.js';
+import * as LiveFolder from './ui/liveFolder.js';
+import { registerModal } from './ui/modal.js';
+import { showNewFileModal, showNewFolderModal } from './ui/shareModal.js';
+import * as Sidebar from './ui/sidebar.js';
+import Viewer, { setWindowProvider } from './ui/viewer.js';
+import * as Wallpaper from './ui/wallpaper.js';
+import * as WorkspaceStore from './sync/browser.js';
+import * as Doc from './sync/doc.js';
+import * as Channels from './desktop/windows/channel.js';
+import * as NodeGraph from './desktop/windows/nodeGraph.js';
+import * as Presence from './desktop/windows/presence.js';
+import * as Workspace from './desktop/windows/workspace.js';
+import * as Home from './desktop/home/home.js';
+import * as Ambient from './desktop/plugins/ambient.js';
+import * as PluginInstall from './desktop/plugins/pluginInstall.js';
+import * as Plugins from './desktop/plugins/pluginLaunch.js';
+import * as PluginList from './desktop/plugins/pluginList.js';
+import * as PluginLog from './desktop/plugins/pluginLog.js';
+import * as PluginScripts from './desktop/plugins/pluginScripts.js';
+import { createPluginUI } from './desktop/plugins/pluginUI.js';
+import * as ScriptEditor from './desktop/plugins/scriptEditor.js';
+import * as DesktopContextmenu from './desktop/files/contextmenu.js';
+import * as DesktopDrag from './desktop/files/drag.js';
+import * as Editor from './desktop/files/editor.js';
+import * as DesktopScroll from './desktop/files/scroll.js';
+import * as DesktopSelected from './desktop/files/selected.js';
+import * as DesktopSort from './desktop/files/sort.js';
+import * as TargetHealth from './desktop/files/targetHealth.js';
+import * as Thumbnails from './desktop/files/thumbnails.js';
+import * as DebugPanel from './desktop/debugPanel.js';
+import * as Palette from './desktop/palette.js';
+import * as MobileCloseSidebar from './mobile/closeSidebar.js';
+import * as MobilePanel from './mobile/panel.js';
+import * as MobileSelected from './mobile/selected.js';
 const balloonWaitTime = 2000;
 let display = Cookie.getCookie('display');
 // Cookie can be stale when switching between desktop/mobile emulation in DevTools.
@@ -354,7 +357,7 @@ function fileOf(row) {
     return Plugins.fileParams(Client.getCurrentTargetId() ?? '', row.dataset.path ?? '', row.dataset.name ?? '', row.dataset.mime ?? '');
 }
 // ---------------------------------------------------------------------------
-// Reopening synced windows (see hdesktop/workspace.ts)
+// Reopening synced windows (see desktop/windows/workspace.ts)
 // ---------------------------------------------------------------------------
 const windowKinds = {
     canReopen: pluginName => pluginName === Doc.VIEWER_PLUGIN || pluginName === Editor.EDITOR_PLUGIN || NodeGraph.getDef(pluginName) !== undefined,
@@ -571,11 +574,11 @@ function startListenSSE() {
     evtSource.addEventListener('FolderChanged', e => {
         LiveFolder.changed(JSON.parse(e.data).at);
     });
-    // Someone else in the workspace moved (see hdesktop/presence.ts).
+    // Someone else in the workspace moved (see desktop/windows/presence.ts).
     evtSource.addEventListener('PresenceChanged', e => {
         Presence.fromServer(JSON.parse(e.data).peers);
     });
-    // Someone said something (see hdesktop/channel.ts).
+    // Someone said something (see desktop/windows/channel.ts).
     evtSource.addEventListener('Said', e => {
         Channels.fromServer(JSON.parse(e.data));
     });
@@ -590,7 +593,7 @@ async function clearWorkspace() {
  * Settings, in a window of its own (local to this tab). Opening it again brings
  * the open one to the front. The panel comes from the server; htmx.ajax swaps
  * it in, so the usual after-swap setup (plugin editors, toggles) runs. Its
- * Debug tab is drawn here (hdesktop/debugPanel.ts).
+ * Debug tab is drawn here (desktop/debugPanel.ts).
  */
 function openSettingsWindow(tab) {
     // The tab asked for, if there is one (an admin's tab isn't there for anyone else).

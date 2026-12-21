@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { freeSpot, freeSpots, overlaps, type Spot } from '../hdesktop/homeSpots.ts';
+import { freeSpot, freeSpots, overlaps, type Spot } from '../src/desktop/home/homeSpots.ts';
 
 /** The same "random" numbers every run: a failure can be run again. */
 function random(seed: number): () => number {
