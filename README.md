@@ -691,6 +691,11 @@ the node gets its own copy, from the moment it's connected, so several nodes can
 one connected late joins in. A node that changes a stream as it passes returns another
 (`value.pipeThrough(...)`).
 
+A node has one output, by its title. One that holds several things can give each an output
+of its own: `const out = output.port(name, { produces, beside })` adds a port level with
+`beside` (an element in the window), `out.emit(data)` sends from it, and `out.remove()`
+takes it away with its cables.
+
 A `file` is `{ path, name, mime, target, url }`: where it is, and `url` to fetch its bytes
 from, as a stream (`(await fetch(url)).body`) or all at once. The window a picture, a video
 or a sound opens in is a node too: its output is the file it shows, and whatever is cabled

@@ -13,10 +13,11 @@ export function onCableChangedListener(cb) { _cableChangedCb = cb; }
 let _cableMenuCb = null;
 export function onCableMenuListener(cb) { _cableMenuCb = cb; }
 function registerNode(windowId, hasOutput) {
-    nodes.set(windowId, { inputHandlers: new Map(), hasOutput });
+    nodes.set(windowId, { inputHandlers: new Map(), hasOutput, outs: new Map() });
 }
 function unregisterNode(windowId) {
-    endLive(nodes.get(windowId));
+    for (const out of nodes.get(windowId)?.outs.values() ?? [])
+        endLive(out);
     nodes.delete(windowId);
     for (const [id, c] of cables) {
         if (c.fromWindowId === windowId || c.toWindowId === windowId) {
@@ -27,13 +28,13 @@ function unregisterNode(windowId) {
 function registerInputHandler(windowId, portName, handler) {
     nodes.get(windowId)?.inputHandlers.set(portName, handler);
 }
-function connect(fromWindowId, toWindowId, toPortName) {
+function connect(fromWindowId, toWindowId, toPortName, fromPortName = '') {
     const id = 'cable-' + (++cableCounter);
-    const cable = { id, fromWindowId, toWindowId, toPortName };
+    const cable = { id, fromWindowId, fromPortName, toWindowId, toPortName };
     cables.set(id, cable);
-    // What the node holds now goes down the new cable: connecting is asking for it.
-    const node = nodes.get(fromWindowId);
-    const now = node?.live && !node.live.over ? copyFor(node.live, id) : node?.last;
+    // What the output holds now goes down the new cable: connecting is asking for it.
+    const out = nodes.get(fromWindowId)?.outs.get(fromPortName);
+    const now = out?.live && !out.live.over ? copyFor(out.live, id) : out?.last;
     if (now)
         deliver(cable, now, new Set([fromWindowId]));
     return id;
@@ -68,28 +69,32 @@ async function passOn(live) {
     }
     live.copies.clear();
 }
-function endLive(node) {
-    node?.live?.reader.cancel().catch(() => { });
-    if (node)
-        node.live = undefined;
+function endLive(out) {
+    out?.live?.reader.cancel().catch(() => { });
+    if (out)
+        out.live = undefined;
 }
-/** What a node sends, to every cable from it; kept, for the cables to come. */
-function send(fromWindowId, data, visited) {
+/** What a node sends from one of its outputs, to every cable from it; kept, for the cables to come. */
+function send(fromWindowId, data, visited, port = '') {
     const node = nodes.get(fromWindowId);
     if (!node)
         return;
-    endLive(node);
-    node.last = data.kind === 'stream' ? undefined : data;
+    const out = node.outs.get(port) ?? {};
+    node.outs.set(port, out);
+    endLive(out);
+    out.last = data.kind === 'stream' ? undefined : data;
     const live = data.kind === 'stream' ? { format: data.format, reader: data.value.getReader(), copies: new Map(), over: false } : undefined;
-    node.live = live;
+    out.live = live;
     for (const c of getCablesFrom(fromWindowId))
-        deliver(c, live ? copyFor(live, c.id) : data, visited);
+        if (c.fromPortName === port)
+            deliver(c, live ? copyFor(live, c.id) : data, visited);
     if (live)
         void passOn(live);
 }
 function disconnect(cableId) {
     // Its copy of a stream, if it has one, ends here.
-    const copies = nodes.get(cables.get(cableId)?.fromWindowId ?? '')?.live?.copies;
+    const cable = cables.get(cableId);
+    const copies = cable && nodes.get(cable.fromWindowId)?.outs.get(cable.fromPortName)?.live?.copies;
     try {
         copies?.get(cableId)?.close();
     }
@@ -103,8 +108,8 @@ function getCablesFrom(windowId) {
 function getCablesTo(windowId) {
     return [...cables.values()].filter(c => c.toWindowId === windowId);
 }
-function runtimeEmit(fromWindowId, data) {
-    send(fromWindowId, data, new Set([fromWindowId]));
+function runtimeEmit(fromWindowId, data, port = '') {
+    send(fromWindowId, data, new Set([fromWindowId]), port);
 }
 function deliver(cable, data, visited) {
     const handler = nodes.get(cable.toWindowId)?.inputHandlers.get(cable.toPortName);
@@ -224,7 +229,9 @@ function placeAll(windowId) {
         r.el.style.visibility = (windowVisible.get(windowId) !== false) ? '' : 'hidden';
         if (r.kind === 'output') {
             const cx = rect.right;
-            const cy = rect.top + TITLEBAR_H / 2;
+            // Beside the title; or level with what in the window it's the output of, as far as the window reaches.
+            const beside = r.beside?.getBoundingClientRect();
+            const cy = beside ? Math.max(rect.top + TITLEBAR_H / 2, Math.min(rect.bottom - SOCKET_D, beside.top + beside.height / 2)) : rect.top + TITLEBAR_H / 2;
             r.el.style.left = (cx - SOCKET_D / 2) + 'px';
             r.el.style.top = (cy - SOCKET_D / 2) + 'px';
         }
@@ -246,7 +253,7 @@ const DOCKED_Z = '760';
 function placeDocked(windowId, recs, chip) {
     const rect = chip.getBoundingClientRect();
     const visible = windowVisible.get(windowId) !== false && rect.width > 0;
-    const inputs = recs.filter(r => r.kind === 'input');
+    const inputs = recs.filter(r => r.kind === 'input'), outputs = recs.filter(r => r.kind === 'output');
     const d = SOCKET_D * 0.7;
     for (const r of recs) {
         r.el.style.zIndex = DOCKED_Z;
@@ -254,7 +261,7 @@ function placeDocked(windowId, recs, chip) {
         r.el.style.visibility = visible ? '' : 'hidden';
         const i = inputs.indexOf(r);
         const cx = r.kind === 'output'
-            ? rect.left + rect.width * 0.85
+            ? rect.left + rect.width * (outputs.length === 1 ? 0.85 : 0.65 + 0.3 * (outputs.indexOf(r) + 1) / (outputs.length + 1))
             : rect.left + rect.width * 0.6 * (i + 1) / (inputs.length + 1);
         const cy = rect.top;
         r.el.style.left = (cx - d / 2) + 'px';
@@ -265,7 +272,7 @@ function getCenter(windowId, kind, portName) {
     const recs = portRegistry.get(windowId);
     if (!recs)
         return null;
-    const r = recs.find(r => r.kind === kind && (kind === 'output' ? true : r.portName === portName));
+    const r = recs.find(r => r.kind === kind && r.portName === portName);
     if (!r)
         return null;
     const rect = r.el.getBoundingClientRect();
@@ -281,8 +288,8 @@ function getAllInputPorts() {
     }
     return out;
 }
-function getOutputProduces(windowId) {
-    return portRegistry.get(windowId)?.find(r => r.kind === 'output')?.produces;
+function getOutputProduces(windowId, portName = '') {
+    return portRegistry.get(windowId)?.find(r => r.kind === 'output' && r.portName === portName)?.produces;
 }
 function portSetWindowVisible(windowId, visible) {
     windowVisible.set(windowId, visible);
@@ -290,8 +297,41 @@ function portSetWindowVisible(windowId, visible) {
         r.el.style.visibility = (visible && r.placed) ? '' : 'hidden';
     });
 }
-function getOutputEl(windowId) {
-    return portRegistry.get(windowId)?.find(r => r.kind === 'output')?.el ?? null;
+function getOutputEl(windowId, portName = '') {
+    return portRegistry.get(windowId)?.find(r => r.kind === 'output' && r.portName === portName)?.el ?? null;
+}
+/** A further output for a window (see NodeOutputPort.port). One of that name already there is the one. */
+function addOutput(windowId, name, opts) {
+    const recs = portRegistry.get(windowId);
+    if (!recs || recs.some(r => r.kind === 'output' && r.portName === name))
+        return;
+    const el = makePortEl('output', windowId, name);
+    setKind(el, opts.produces ?? 'any');
+    el.title = `${name}: ${opts.produces ?? 'any'}${opts.type ? ` (${opts.type})` : ''}`;
+    el.addEventListener('mousedown', e => { e.stopPropagation(); beginDrag(windowId, name); });
+    document.body.appendChild(el);
+    recs.push({ el, windowId, kind: 'output', portName: name, placed: false, produces: opts.produces, jsonType: opts.type, beside: opts.beside });
+    // (What's in the window has moved to make room, and a cable kept from before may have been waiting for this.)
+    relayout(windowId);
+}
+/** Take an output away, and its cables with it (told as the person's doing: they're not kept). */
+function removeOutput(windowId, name) {
+    const recs = portRegistry.get(windowId);
+    const at = recs?.findIndex(r => r.kind === 'output' && r.portName === name) ?? -1;
+    if (!recs || at < 0)
+        return;
+    const gone = getCablesFrom(windowId).filter(c => c.fromPortName === name);
+    for (const c of gone) {
+        disconnect(c.id);
+        removeCable(c.id);
+    }
+    if (gone.length)
+        _cableChangedCb?.();
+    recs.splice(at, 1)[0].el.remove();
+    const outs = nodes.get(windowId)?.outs;
+    endLive(outs?.get(name));
+    outs?.delete(name);
+    relayout(windowId);
 }
 function makePortEl(kind, windowId, name) {
     const el = document.createElement('div');
@@ -300,7 +340,7 @@ function makePortEl(kind, windowId, name) {
     el.dataset.windowId = windowId;
     el.dataset.portName = name;
     el.dataset.portKind = kind;
-    if (name) {
+    if (name && kind === 'input') {
         const lbl = document.createElement('span');
         lbl.className = 'node-port-label';
         lbl.textContent = name;
@@ -349,9 +389,9 @@ function cableInit() {
     document.addEventListener('mousemove', onCableMove);
     document.addEventListener('mouseup', onCableUp);
 }
-function addCable(cableId, fromWindowId, toWindowId, toPortName) {
+function addCable(cableId, fromWindowId, toWindowId, toPortName, fromPortName = '') {
     const path = makeCablePath(false);
-    const out = portRegistry.get(fromWindowId)?.find(r => r.kind === 'output');
+    const out = portRegistry.get(fromWindowId)?.find(r => r.kind === 'output' && r.portName === fromPortName);
     const inp = portRegistry.get(toWindowId)?.find(r => r.kind === 'input' && r.portName === toPortName);
     const kind = cableKind(out?.produces, inp?.accepts);
     setKind(path, kind);
@@ -374,7 +414,7 @@ function addCable(cableId, fromWindowId, toWindowId, toPortName) {
         e.stopPropagation();
         const c = cablePaths.get(cableId);
         if (c)
-            _cableMenuCb?.({ fromWindowId, toWindowId, toPortName }, c.under, { x: e.clientX, y: e.clientY });
+            _cableMenuCb?.(endsOf(c), c.under, { x: e.clientX, y: e.clientY });
     });
     path.addEventListener('click', (e) => {
         e.stopPropagation();
@@ -386,7 +426,7 @@ function addCable(cableId, fromWindowId, toWindowId, toPortName) {
     layer.appendChild(path);
     if (label)
         layer.appendChild(label);
-    cablePaths.set(cableId, { id: cableId, fromWindowId, toWindowId, toPortName, under: false, layer, path, label });
+    cablePaths.set(cableId, { id: cableId, fromWindowId, fromPortName, toWindowId, toPortName, under: false, layer, path, label });
     redrawCable(cableId);
 }
 function removeCable(cableId) {
@@ -410,7 +450,7 @@ function redrawCable(cableId) {
     const c = cablePaths.get(cableId);
     if (!c)
         return;
-    const from = getCenter(c.fromWindowId, 'output', '');
+    const from = getCenter(c.fromWindowId, 'output', c.fromPortName);
     const to = getCenter(c.toWindowId, 'input', c.toPortName);
     if (!from || !to)
         return;
@@ -422,12 +462,12 @@ function redrawCable(cableId) {
     }
     c.layer.style.zIndex = c.under ? BENEATH_Z : String(Math.max(depthOf(c.fromWindowId), depthOf(c.toWindowId)));
 }
-function beginDrag(fromWindowId) {
+function beginDrag(fromWindowId, fromPortName = '') {
     const ghost = makeCablePath(true);
-    const produces = getOutputProduces(fromWindowId);
+    const produces = getOutputProduces(fromWindowId, fromPortName);
     setKind(ghost, produces ?? 'any');
     dragLayer.appendChild(ghost);
-    drag = { fromWindowId, ghost, snap: null };
+    drag = { fromWindowId, fromPortName, ghost, snap: null };
     // Dim the ports this output can't connect to for the duration of the drag.
     for (const inp of getAllInputPorts()) {
         if (inp.windowId !== fromWindowId && !isCompatible(produces, inp.accepts)) {
@@ -438,12 +478,12 @@ function beginDrag(fromWindowId) {
 function onCableMove(e) {
     if (!drag)
         return;
-    const from = getCenter(drag.fromWindowId, 'output', '');
+    const from = getCenter(drag.fromWindowId, 'output', drag.fromPortName);
     if (!from)
         return;
     let tx = e.clientX, ty = e.clientY;
     let snap = null;
-    const produces = getOutputProduces(drag.fromWindowId);
+    const produces = getOutputProduces(drag.fromWindowId, drag.fromPortName);
     for (const inp of getAllInputPorts()) {
         if (inp.windowId === drag.fromWindowId)
             continue;
@@ -472,8 +512,8 @@ function onCableUp(_e) {
         return;
     drag.ghost.remove();
     if (drag.snap) {
-        const cableId = connect(drag.fromWindowId, drag.snap.windowId, drag.snap.portName);
-        addCable(cableId, drag.fromWindowId, drag.snap.windowId, drag.snap.portName);
+        const cableId = connect(drag.fromWindowId, drag.snap.windowId, drag.snap.portName, drag.fromPortName);
+        addCable(cableId, drag.fromWindowId, drag.snap.windowId, drag.snap.portName, drag.fromPortName);
         _cableChangedCb?.();
     }
     getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap', 'node-port-incompatible'));
@@ -540,6 +580,13 @@ export function preparePorts(pluginName, def) {
     };
     const output = {
         emit(data) { p.emitter.fn(data); },
+        port(name, opts = {}) {
+            const windowId = p.windowIdRef.current;
+            if (windowId === null)
+                throw new Error('an output is added once the window is there');
+            addOutput(windowId, name, opts);
+            return { emit: data => runtimeEmit(windowId, data, name), remove: () => removeOutput(windowId, name) };
+        },
     };
     return { inputs, output };
 }
@@ -582,18 +629,18 @@ export function onWindowClosed(windowId) {
 }
 /** The cables currently connected. */
 export function getCables() {
-    return [...cables.values()].map(c => ({
-        fromWindowId: c.fromWindowId,
-        toWindowId: c.toWindowId,
-        toPortName: c.toPortName,
-    }));
+    return [...cables.values()].map(endsOf);
+}
+/** A cable's ends, as they're kept: the output it leaves from is only said where it isn't the window's one. */
+function endsOf(c) {
+    return { fromWindowId: c.fromWindowId, toWindowId: c.toWindowId, toPortName: c.toPortName, ...(c.fromPortName ? { fromPortName: c.fromPortName } : {}) };
 }
 /** Connect a cable (from the synced state; not reported as a user change). */
 export function addCableBetween(ends) {
-    const cableId = connect(ends.fromWindowId, ends.toWindowId, ends.toPortName);
-    addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName);
+    const cableId = connect(ends.fromWindowId, ends.toWindowId, ends.toPortName, ends.fromPortName ?? '');
+    addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName, ends.fromPortName ?? '');
 }
-const sameEnds = (a, b) => a.fromWindowId === b.fromWindowId && a.toWindowId === b.toWindowId && a.toPortName === b.toPortName;
+const sameEnds = (a, b) => a.fromWindowId === b.fromWindowId && a.toWindowId === b.toWindowId && a.toPortName === b.toPortName && (a.fromPortName ?? '') === (b.fromPortName ?? '');
 /** Connect a cable as if the person had drawn it: it's reported, so it's kept and synced. `under`: beneath the windows from the start. */
 export function connectCable(ends, under = false) {
     if (getCables().some(c => sameEnds(c, ends)))

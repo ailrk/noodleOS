@@ -245,7 +245,7 @@ export function removeWorkspace(doc, workspaceId, stamp) {
 }
 /** One id per connection, so two replicas making the same connection create one cable. */
 export function cableId(ends) {
-    return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
+    return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}` + (ends.fromPortName ? `|${ends.fromPortName}` : '');
 }
 /**
  * Where the viewer keeps its location ({ path, mime, targetId }), as one value

@@ -155,6 +155,8 @@ export interface CableEnds {
   fromWindowId: string;
   toWindowId: string;
   toPortName: string;
+  /** Which of the window's outputs it leaves from, where the window has more than its one (see NodeOutputPort.port). */
+  fromPortName?: string;
 }
 
 /** A cable's id is derived from its ends (see cableId), so the ends never change. */
@@ -435,7 +437,7 @@ export function removeWorkspace(doc: WorkspaceDoc, workspaceId: string, stamp: S
 
 /** One id per connection, so two replicas making the same connection create one cable. */
 export function cableId(ends: CableEnds): string {
-  return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}`;
+  return `${ends.fromWindowId}|${ends.toWindowId}|${ends.toPortName}` + (ends.fromPortName ? `|${ends.fromPortName}` : '');
 }
 
 /**
