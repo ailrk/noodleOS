@@ -1,0 +1,14 @@
+tree.golden: what the server says is under a folder (GET /sync/tree), for the
+folder tests make with the names, sizes and times below. It's the one thing
+the three that speak this must agree on to the byte: the server
+(NoodleOS.Server.Sync; noodleos/test/integration/Test/Api/Sync.hs), the
+program (sync/src/sync/sync_state.c; tests/plan_test.c) and the tests'
+stand-in server (tests/server.py; tests/run.sh). Lines are in the order of
+their bytes.
+
+  a.txt            5 bytes   odd/back\slash  1 byte    (a backslash in its name)
+  empty            0 bytes   odd/tab<TAB>name 1 byte    (a tab in its name)
+  sub/b c.txt      4 bytes   odd/new<LF>line  2 bytes   (a new line in its name)
+                             odd/ünï ☃        3 bytes
+
+All changed at 1700000000.123 (seconds since 1970), but sub/b c.txt: at 1700000001.

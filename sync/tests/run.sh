@@ -32,6 +32,17 @@ python3 "$HERE/server.py" "$T/there" "$PORT" secret &
 SERVER=$!
 until_ "curl -s -o /dev/null $URL/test/count"
 
+# --- the stand-in says what the server says, to the byte (tests/fixtures)
+mkdir -p "$T/there/sub" "$T/there/odd"
+printf 'hello' > "$T/there/a.txt"; : > "$T/there/empty"; printf 'deep' > "$T/there/sub/b c.txt"
+printf 'x' > "$T/there/odd/back\\slash"; printf 'x' > "$T/there/odd/tab	name"; printf 'xy' > "$T/there/odd/new
+line"; printf 'xyz' > "$T/there/odd/ünï ☃"
+find "$T/there" -type f -exec touch -d @1700000000.123 {} +; touch -d @1700000001 "$T/there/sub/b c.txt"
+curl -s -H "Authorization: Bearer secret" "$URL/sync/tree" | LC_ALL=C sort > "$T/tree"
+cmp -s "$T/tree" "$HERE/fixtures/tree.golden" || { diff "$T/tree" "$HERE/fixtures/tree.golden" | cat -A; fail "the stand-in's listing isn't the server's"; }
+rm -r "$T/there/sub" "$T/there/odd" "$T/there/a.txt" "$T/there/empty"
+ok "the stand-in server lists a folder as the real one does"
+
 # --- init
 if "$NS" init "$URL" wrong "$T/here" > "$T/out" 2>&1; then fail "a wrong token is refused"; fi
 said "doesn't know that token"

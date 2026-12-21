@@ -7,6 +7,7 @@ import Test.AuthPlugin qualified
 import Test.Api.Setup qualified
 import Test.Api.Workspace qualified
 import Test.Api.Sync qualified
+import Test.Invariants qualified
 import Test.Api.Settings qualified
 import Test.Api.Storage qualified
 import Test.Cache qualified
@@ -34,6 +35,7 @@ main = hspecWith
     Test.Api.Setup.spec
     Test.Api.Workspace.spec
     Test.Api.Sync.spec
+    Test.Invariants.spec
     Test.Api.Settings.spec
     Test.Api.Storage.spec
     Test.Middleware.spec

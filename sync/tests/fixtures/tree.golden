@@ -1,0 +1,9 @@
+D	0	0	odd
+D	0	0	sub
+F	0	1700000000123	empty
+F	1	1700000000123	odd/back\\slash
+F	1	1700000000123	odd/tab\tname
+F	2	1700000000123	odd/new\nline
+F	3	1700000000123	odd/ünï ☃
+F	4	1700000001000	sub/b c.txt
+F	5	1700000000123	a.txt

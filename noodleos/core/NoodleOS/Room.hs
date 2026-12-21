@@ -14,6 +14,7 @@ module NoodleOS.Room
   ( loadRooms
   , loadOccupants
   , roomName
+  , roomNameAtMost
   , saveRoom
   , removeRoom
   , add
@@ -63,7 +64,12 @@ loadOccupants c = do
 
 -- | A room's name as it's kept: trimmed, not empty, not too long.
 roomName :: Text -> Maybe Text
-roomName raw = let name = txt_strip raw in if txt_null name || txt_length name > 64 then Nothing else Just name
+roomName raw = let name = txt_strip raw in if txt_null name || txt_length name > roomNameAtMost then Nothing else Just name
+
+
+-- | How long a room's name may be.
+roomNameAtMost :: Int
+roomNameAtMost = 64
 
 
 -- | Make or change a room, in memory and in the state file. Nothing: there

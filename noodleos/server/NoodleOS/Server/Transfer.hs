@@ -13,6 +13,10 @@
 module NoodleOS.Server.Transfer
   ( adminExportState
   , adminImportState
+    -- * What a file comes to here (tested by itself: Test.Invariants)
+  , RoomIn(..)
+  , Taken(..)
+  , takeIn
   ) where
 
 import NoodleOS.Prelude
@@ -23,7 +27,7 @@ import NoodleOS.Access (Grant(..), User(..))
 import NoodleOS.Auth.Types (AuthId, authIdFromKey, authIdKey)
 import NoodleOS.Error (NoodleOSError(..))
 import NoodleOS.Monad (NoodleOS)
-import NoodleOS.Room (roomName, saveRoom)
+import NoodleOS.Room (roomNameAtMost, roomName, saveRoom)
 import NoodleOS.Room qualified as Room
 import NoodleOS.Room.Types (Room(..))
 import NoodleOS.Server.Handler (ConfirmLogin)
@@ -99,8 +103,10 @@ takeIn isUser isTarget taken roomsIn desktopsIn = Taken
     here r  = [ aid | (k, _) <- r.members, Just aid <- [authIdFromKey k], isUser aid ]
     named   = snd (foldl' name1 (taken, []) roomsIn)
     name1 (used, done) r =
-      -- (A name that's taken, here or by a room before it in the file: the next one free.)
-      let as = fromMaybe r.name (find (not . (`set_member` used)) (mapMaybe roomName (r.name : [ r.name <> " (" <> txt_show n <> ")" | n <- [2 :: Int ..] ])))
+      -- (A name that's taken, here or by a room before it in the file: the next one free. A long
+      -- name gives way to the number after it: a name has only so much room, and there's always one free.)
+      let numbered n = let mark = " (" <> txt_show n <> ")" in txt_stripEnd (txt_take (roomNameAtMost - txt_length mark) r.name) <> mark
+          as = fromMaybe r.name (find (not . (`set_member` used)) (r.name : map numbered [2 :: Int ..]))
       in (set_insert as used, done <> [(r, as)])
 
 

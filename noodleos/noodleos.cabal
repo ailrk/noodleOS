@@ -478,6 +478,7 @@ test-suite noodleos_test_integration
                           Test.Api.File
                           Test.Api.Workspace
                           Test.Api.Sync
+                          Test.Invariants
                           Test.Api.Settings
                           Test.Api.Storage
                           Test.Sidecar
@@ -497,6 +498,8 @@ test-suite noodleos_test_integration
                         , filepath
                         , hspec
                         , hspec-wai
+                        , QuickCheck
+                        , aeson
                         , http-api-data
                         , http-types
                         , http-client-tls

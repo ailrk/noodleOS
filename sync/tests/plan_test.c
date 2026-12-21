@@ -139,8 +139,35 @@ internal void test_addresses(Arena *arena) {
           Str8Expand(Http_Escape(arena, Str8Lit("a b/c&d=e?f#g%h+\xc3\xbc"))));
 }
 
+/* The server's own words (tests/fixtures): each line is read, and written
+ * again as the program writes paths, to the byte. */
+internal void test_golden(Arena *arena) {
+    String8 text = OS_FileRead(arena, Str8Lit("tests/fixtures/tree.golden"));
+    Check(text.size > 0, "tests/fixtures/tree.golden is there (run from sync/)");
+    SyncTree tree = Sync_ParseTree(arena, text);
+    Check(tree.count == 9, "nine entries, got %u", tree.count);
+    u32 lines = 0;
+    b32 tab = b_false, newline = b_false, backslash = b_false;
+    for (String8 rest = text; rest.size;) {
+        String8 line = Str8Eat(&rest, '\n');
+        SyncItem item;
+        if (!line.size) continue;
+        lines++;
+        Check(Sync_ParseEntry(arena, line, &item), "a line that isn't read: %.*s", Str8Expand(line));
+        String8 again = Str8F(arena, "%s\t%llu\t%llu\t%.*s", item.st.kind == Sync_Dir ? "D" : "F",
+                              (unsigned long long)item.st.size, (unsigned long long)item.st.mtime, Str8Expand(Sync_PathEscape(arena, item.path)));
+        Check(Str8Match(again, line), "read and written again it's another: %.*s", Str8Expand(again));
+        tab       |= Str8Match(item.path, Str8Lit("odd/tab\tname"));
+        newline   |= Str8Match(item.path, Str8Lit("odd/new\nline"));
+        backslash |= Str8Match(item.path, Str8Lit("odd/back\\slash"));
+        if (Str8Match(item.path, Str8Lit("sub/b c.txt"))) Check(item.st.size == 4 && item.st.mtime == 1700000001000ULL, "a file's size and time");
+    }
+    Check(lines == 9 && tab && newline && backslash, "the names with a tab, a new line and a backslash are read as they are");
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(MB(64));
+    test_golden(arena);
     test_addresses(arena);
     test_one_path(arena);
     test_folders(arena);
