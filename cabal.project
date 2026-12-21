@@ -7,6 +7,7 @@ packages: noodleos
           plugins/onenote
           plugins/sftp
           plugins/smb
+          plugins/nfs
           plugins/webdav
           plugins/s3
           store

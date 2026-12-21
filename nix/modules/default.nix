@@ -115,7 +115,7 @@ in
           description = ''
             Other backend plugins: programs noodleos starts to serve more kinds of storage,
             each adding a target type (see the README's "Backend plugins"). The ones that
-            come with noodleos have options of their own (gdrive, onenote, s3, gcs, webdav, sftp, smb).
+            come with noodleos have options of their own (gdrive, onenote, s3, gcs, webdav, sftp, smb, nfs).
             Targets of these types go in configFile or extraConfigs.
           '';
           type = lib.types.listOf (lib.types.submodule {
@@ -225,6 +225,23 @@ in
           };
         };
 
+        nfs = pluginOptions {
+          name = "NFS export";
+          package = "noodleos-nfs";
+          targetsDescription = ''
+            Folders other machines export over NFS (version 3). The server must
+            take calls from ports above 1023 (the export's `insecure` option).
+          '';
+          target = {
+            host = lib.mkOption { type = lib.types.str; description = "The server: its name, or its address."; };
+            export = lib.mkOption { type = lib.types.str; description = "The folder it exports, e.g. /srv/files."; };
+            uid = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; description = "The user to act as there, by number; default the one noodleos runs as."; };
+            gid = lib.mkOption { type = lib.types.nullOr lib.types.int; default = null; description = "The group to act as there; default the one noodleos runs as."; };
+            port = lib.mkOption { type = lib.types.nullOr lib.types.port; default = null; description = "Where its NFS listens; default as its port mapper says, or 2049."; };
+            mountPort = lib.mkOption { type = lib.types.nullOr lib.types.port; default = null; description = "Where its MOUNT service listens; default as its port mapper says."; };
+          };
+        };
+
         sftp = pluginOptions {
           name = "SFTP";
           package = "noodleos-sftp";
@@ -288,6 +305,10 @@ in
           { type = "smb"; program = "noodleos-smb"; options = cfg.smb;
             named = t: [ (if t.username == null then null else if t.passwordEnv == null then "NOODLEOS_SMB_PASSWORD" else t.passwordEnv) ];
             settings = t: { inherit (t) host share folder username port; password_env = t.passwordEnv; };
+          }
+          { type = "nfs"; program = "noodleos-nfs"; options = cfg.nfs;
+            named = _: [];
+            settings = t: { inherit (t) host export uid gid port; mount_port = t.mountPort; };
           }
           { type = "sftp"; program = "noodleos-sftp"; options = cfg.sftp;
             named = _: [];

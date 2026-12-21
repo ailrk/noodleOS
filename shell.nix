@@ -1,7 +1,7 @@
 { pkgs, hspkgs }:
 hspkgs.shellFor {
   withHoogle = true;
-  packages = p: [ p.noodleos p.noodleos-sidecar p.noodleos-oauth p.noodleos-gdrive p.noodleos-gcs p.noodleos-smb p.noodleos-onenote p.noodleos-sftp p.noodleos-webdav p.noodleos-s3 p.noodleos-store ];
+  packages = p: [ p.noodleos p.noodleos-sidecar p.noodleos-oauth p.noodleos-gdrive p.noodleos-gcs p.noodleos-nfs p.noodleos-smb p.noodleos-onenote p.noodleos-sftp p.noodleos-webdav p.noodleos-s3 p.noodleos-store ];
   buildInputs = [
     hspkgs.cabal-install
     hspkgs.haskell-language-server
@@ -19,6 +19,7 @@ hspkgs.shellFor {
     # for tests
     pkgs.tree
     pkgs.samba      # the SMB plugin's, which run smbd
+    pkgs.unfs3      # the NFS plugin's, which run unfsd
   ];
 
   shellHook = ''

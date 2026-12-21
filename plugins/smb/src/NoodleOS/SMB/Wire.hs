@@ -43,6 +43,7 @@ import Data.Text.Encoding.Error qualified as TE
 import Data.Time.Clock (UTCTime)
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Data.Word (Word16, Word32, Word64, Word8)
+import NoodleOS.Sidecar.Get
 
 
 ------------------------------------------------------------
@@ -358,33 +359,6 @@ fileTime = (\t -> posixSecondsToUTCTime (fromIntegral t / 10000000 - 11644473600
 
 ------------------------------------------------------------
 -- Reading bytes
-
-newtype Get a = Get (ByteString -> Maybe (a, ByteString))
-
-instance Functor Get where
-  fmap f (Get g) = Get \s -> (\(a, r) -> (f a, r)) <$> g s
-
-instance Applicative Get where
-  pure a = Get \s -> Just (a, s)
-  Get f <*> Get g = Get \s -> f s >>= \(h, r) -> g r >>= \(a, r') -> Just (h a, r')
-
-instance Monad Get where
-  Get g >>= k = Get \s -> g s >>= \(a, r) -> let Get h = k a in h r
-
-run :: ByteString -> Get a -> Maybe a
-run s (Get g) = fst <$> g s
-
-failed :: Get a
-failed = Get (const Nothing)
-
-byte :: Get Word8
-byte = Get BS.uncons
-
-bytes :: Int -> Get ByteString
-bytes n = Get \s -> if BS.length s < n then Nothing else Just (BS.splitAt n s)
-
-little :: Num a => Int -> Get a
-little n = BS.foldr' (\b acc -> acc * 256 + fromIntegral b) 0 <$> bytes n
 
 word16 :: Get Word16
 word16 = little 2

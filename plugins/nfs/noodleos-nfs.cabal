@@ -1,0 +1,72 @@
+cabal-version:            3.0
+name:                     noodleos-nfs
+version:                  0.1.0.0
+synopsis:                 NFS exports for noodleOS, as a backend plugin
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          MultiWayIf
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+                          TupleSections
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.NFS.Nfs3
+                          NoodleOS.NFS.Plugin
+                          NoodleOS.NFS.Rpc
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , bytestring
+                        , containers
+                        , mime-types
+                        , network
+                        , noodleos-sidecar
+                        , stm
+                        , text
+                        , time
+                        , unix
+
+
+executable noodleos-nfs
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  -- (Memory let go of goes back to the system at once: what the plugin is seen to use is what it uses.)
+  ghc-options:            -threaded -rtsopts "-with-rtsopts=--disable-delayed-os-memory-return"
+  build-depends:          base
+                        , noodleos-nfs
+                        , noodleos-sidecar
+
+
+test-suite noodleos-nfs-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , aeson
+                        , bytestring
+                        , containers
+                        , directory
+                        , filepath
+                        , hspec
+                        , network
+                        , noodleos-nfs
+                        , noodleos-sidecar
+                        , process
+                        , stm
+                        , text

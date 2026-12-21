@@ -32,6 +32,7 @@ import Data.Text (Text)
 import Data.Text.Encoding qualified as TE
 import Data.Text.Encoding.Error qualified as TE
 import Data.Word (Word32, Word64, Word8)
+import NoodleOS.Sidecar.Get
 
 
 -- | What a file is opened for.
@@ -160,7 +161,7 @@ decodeReply payload = run payload do
     103 -> Data <$> string
     104 -> do
       n <- word32
-      Names <$> times n ((,) <$> string <* string <*> attrs)   -- the name, a listing line (unused), its attributes
+      Names <$> times (fromIntegral n) ((,) <$> string <* string <*> attrs)   -- the name, a listing line (unused), its attributes
     105 -> AttrsOf <$> attrs
     201 -> ExtendedReply <$> rest
     _   -> failed
@@ -174,7 +175,7 @@ attrs = do
   _     <- whenBit flags 1 (word32 *> word32)                 -- uid, gid
   perms <- whenBit flags 2 word32
   times' <- whenBit flags 3 ((,) <$> word32 <*> word32)
-  _     <- whenBit flags 31 (word32 >>= \n -> times n (string *> string))
+  _     <- whenBit flags 31 (word32 >>= \n -> times (fromIntegral n) (string *> string))
   pure Attrs { size, perms, atime = fst <$> times', mtime = snd <$> times' }
   where whenBit flags bit g = if testBit flags bit then Just <$> g else pure Nothing
 
@@ -198,48 +199,11 @@ decodeStatVfs payload = run payload do
 ------------------------------------------------------------
 -- Reading bytes
 
-newtype Get a = Get (ByteString -> Maybe (a, ByteString))
-
-instance Functor Get where
-  fmap f (Get g) = Get \s -> (\(a, r) -> (f a, r)) <$> g s
-
-instance Applicative Get where
-  pure a = Get \s -> Just (a, s)
-  Get f <*> Get g = Get \s -> f s >>= \(h, r) -> g r >>= \(a, r') -> Just (h a, r')
-
-instance Monad Get where
-  Get g >>= k = Get \s -> g s >>= \(a, r) -> let Get h = k a in h r
-
-run :: ByteString -> Get a -> Maybe a
-run s (Get g) = fst <$> g s
-
-failed :: Get a
-failed = Get (const Nothing)
-
-orElse :: Get a -> Get a -> Get a
-orElse (Get a) (Get b) = Get \s -> maybe (b s) Just (a s)
-
-rest :: Get ByteString
-rest = Get \s -> Just (s, BS.empty)
-
-byte :: Get Word8
-byte = Get BS.uncons
-
-bytes :: Int -> Get ByteString
-bytes n = Get \s -> if BS.length s < n then Nothing else Just (BS.splitAt n s)
-
 word32 :: Get Word32
-word32 = BS.foldl' (\acc b -> acc * 256 + fromIntegral b) 0 <$> bytes 4
+word32 = big 4
 
 word64 :: Get Word64
-word64 = BS.foldl' (\acc b -> acc * 256 + fromIntegral b) 0 <$> bytes 8
+word64 = big 8
 
 string :: Get ByteString
 string = word32 >>= bytes . fromIntegral
-
-times :: Word32 -> Get a -> Get [a]
-times n g = mapM (const g) [1 .. n]
-
--- | As many as there are, to the end.
-many' :: Get a -> Get [a]
-many' g = ((:) <$> g <*> many' g) `orElse` pure []

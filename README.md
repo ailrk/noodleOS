@@ -537,6 +537,39 @@ server either: signing in is NTLMv2, which proves the password is known without 
   drops. Files move a megabyte at a time where the server allows.
 - Links in a share are shown as what they lead to, and deleted as themselves.
 
+### NFS
+
+Folders other machines export over NFS are served by the [`noodleos-nfs`](plugins/nfs)
+plugin (`nix build .#noodleos-nfs`, or `cabal build exe:noodleos-nfs`). It speaks NFS
+version 3 itself: nothing is mounted, and it needn't be root.
+
+```toml
+[[backend_plugin]]
+type    = "nfs"
+command = ["noodleos-nfs"]
+
+[[target]]
+type   = "nfs"
+host   = "nas.local"
+export = "/srv/files"
+# uid = 1000          # the user to act as there, by number (default: the one noodleOS runs as)
+# gid = 100           # and the group
+# port       = 2049   # default: as the server's port mapper says
+# mount_port = 20048
+```
+
+- A program that isn't root calls from a port above 1023, which NFS servers refuse unless
+  told otherwise: export the folder with `insecure`
+  (`/srv/files 192.168.1.0/24(rw,insecure)` in `/etc/exports`).
+- NFS takes the caller's word for who it is: `uid` and `gid` are who noodleOS says it is,
+  and the server's own rules (`root_squash`, `all_squash`, which machines may ask) are
+  what limit it. Nothing is encrypted or signed, as with any NFS 3: keep it to a network
+  you trust.
+- Links are shown as what they lead to, and followed. One that leads out of the export
+  (above it, or from `/`) is shown broken.
+- NFS says nothing of what others change, so an export is walked every six hours, and a
+  folder is seen afresh whenever it's opened.
+
 ### Login
 
 Out of the box, anyone who can reach the server can use it. To have people log in, give
@@ -1090,7 +1123,7 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 ```
 
 The server and the storage plugins are separate packages: `noodleos`, and `noodleos-s3`,
-`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-smb`, `noodleos-gdrive` and `noodleos-onenote` (`nix build .#noodleos-s3`, and
+`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-smb`, `noodleos-nfs`, `noodleos-gdrive` and `noodleos-onenote` (`nix build .#noodleos-s3`, and
 so on). The module's `<plugin>.enable` starts the plugin with the server, and
 `<plugin>.targets` are its targets, with the same settings as in a config file (in Nix's
 spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, …). A
@@ -1108,7 +1141,7 @@ separate programs as everywhere else.
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin
-docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote, smb)
+docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote, smb, nfs)
 docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
 ```
 
