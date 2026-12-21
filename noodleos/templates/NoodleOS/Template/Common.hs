@@ -95,7 +95,7 @@ offline = do
       style_ "body{margin:0;min-height:100vh;display:grid;place-items:center;font-family:system-ui,sans-serif;background:var(--background1,#fff);color:var(--frontground,#222)}main{display:grid;justify-items:center;gap:12px;padding:24px;text-align:center}h1{margin:0;font-size:1.25rem}p{margin:0;max-width:32rem;opacity:.75}a{margin-top:8px;padding:8px 20px;border-radius:999px;background:#b45309;color:#fff;text-decoration:none;font-weight:600}"
     body_ do
       main_ do
-        img_ [ src_ "/static/favicon-96x96.png", alt_ "", width_ "64", height_ "64" ]
+        img_ [ src_ "/static/icon-64.png", alt_ "", width_ "64", height_ "64" ]
         h1_ "noodleOS can't be reached"
         p_ "The server isn't answering, and this page isn't kept in this browser. The desktop is, once it has been opened here: it opens without the server."
         a_ [ href_ "/" ] "Open the desktop"
@@ -133,7 +133,7 @@ withDefault display background html = do
 
   meta_ [ name_ "viewport", content_ "width=device-width, initial-scale=1.0, viewport-fit=cover" ]
   link_ [ rel_ "manifest", href_ "/manifest.json" ]
-  link_ [ rel_ "icon", type_ "image/png", href_ "/favicon-96x96.png", sizes_ "96x96"]
+  link_ [ rel_ "icon", type_ "image/png", href_ "/static/icon-64.png", sizes_ "64x64"]
   link_ [ rel_ "shortcut icon", href_ "/favicon.ico"]
   link_ [ rel_ "apple-touch-icon", sizes_ "180x180", href_ "/static/apple-touch-icon.png"]
 
@@ -519,7 +519,7 @@ sideBar admin targets (TargetView currentTarget _) = do
   pure do
     div_ [ id_ sideBarId ] do
       div_ [ class_ "sidebar-brand" ] do
-        img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "sidebar-brand-logo" ]
+        img_ [ src_ "/static/icon-64.png", alt_ "", class_ "sidebar-brand-logo" ]
         span_ "noodleOS"
       div_ [ class_ "sidebar-tabs" ] do
         traverse_ targetTab targets

@@ -24,7 +24,7 @@ login = do
     meta_   [ name_ "viewport", content_ "width=device-width, initial-scale=1.0, viewport-fit=cover" ]
     link_   [ rel_ "stylesheet", href_ "/static/login.css" ]
     link_   [ rel_ "stylesheet", href_ "/static/boxicons2.1.4.css" ]
-    link_   [ rel_ "icon", type_ "image/png", href_ "/favicon-96x96.png", sizes_ "96x96"]
+    link_   [ rel_ "icon", type_ "image/png", href_ "/static/icon-64.png", sizes_ "64x64"]
     link_   [ rel_ "shortcut icon", href_ "/favicon.ico"]
     html
 
@@ -49,7 +49,7 @@ setup' = do
       div_ [ id_ "top-bar" ] themeBtn'
       div_ [ id_ "login-form" ] do
         div_ [ class_ "login-brand" ] do
-          img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "login-brand-logo" ]
+          img_ [ src_ "/static/icon-64.png", alt_ "", class_ "login-brand-logo" ]
           span_ (say_ "Set up noodleOS")
         form_ [ hxPost @Text "/setup"
               , hxTarget "#login-error"
@@ -84,7 +84,7 @@ signIn' = do
 
       div_ [ id_ "login-form" ] do
         div_ [ class_ "login-brand" ] do
-          img_ [ src_ "/static/favicon-96x96.png", alt_ "", class_ "login-brand-logo" ]
+          img_ [ src_ "/static/icon-64.png", alt_ "", class_ "login-brand-logo" ]
           span_ "noodleOS"
         form_ [ hxPost @Text "/login"
               , hxTarget "#login-error"

@@ -38,7 +38,7 @@ input, button { font: inherit; }
   user-select: none;
 }
 
-.login-brand-logo { width: 56px; height: 56px; }
+.login-brand-logo { width: 64px; height: 64px; image-rendering: pixelated; }
 
 /* A line of help above a form's fields (the setup page) */
 .login-hint { margin: 0 0 1rem; font-size: 0.88rem; line-height: 1.45; color: var(--muted); }
