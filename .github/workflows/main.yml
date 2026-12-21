@@ -15,6 +15,25 @@ on:
           - all
 
 jobs:
+  # The page's own tests (js/test): the workspace document and its merging,
+  # shared text, what a workspace file holds, the viewers' reading and writing.
+  test-js:
+    name: Tests (JavaScript)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Test"
+        run: |
+          nix develop -c just test_js
+
   build-linux:
     name: Build (Linux)
     runs-on: ubuntu-latest

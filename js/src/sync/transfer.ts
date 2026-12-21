@@ -118,7 +118,8 @@ export function placesFor(slice: WorkspaceSlice, newId: () => string): Places {
 /** Add a slice to a document, as a new workspace called `name`. (Its texts are written after: `textsOf`.) */
 export function addSlice(doc: WorkspaceDoc, slice: WorkspaceSlice, at: Places, name: string, newId: () => string, stamp: Stamp): WorkspaceDoc {
   const ws = at.workspaceId, to = (id: string) => at.of.get(id);
-  const box = (id: string | null | undefined) => (id && to(id)) || null;
+  /** The box a link or an icon is in, as it's kept here: said only where the file said it. */
+  const boxOf = (id: string | null | undefined) => id === undefined ? {} : { box: (id && to(id)) || null };
   doc = Doc.create(doc, 'workspaces', ws, { name, ...(slice.io ? { io: slice.io } : {}) }, stamp);
   for (const { id, ...w } of slice.windows) doc = Doc.create(doc, 'windows', to(id)!, { ...w, meta: { ...w.meta, workspaceId: ws } }, stamp);
   for (const b of slice.boxes) doc = Doc.create(doc, 'boxes', to(b.id)!, { home: { workspaceId: ws }, name: b.name, position: b.position }, stamp);
@@ -132,9 +133,9 @@ export function addSlice(doc: WorkspaceDoc, slice: WorkspaceSlice, at: Places, n
     const windowId = to(s.owner.windowId);
     if (windowId && !SEAT.test(s.owner.key)) doc = Doc.setWindowState(doc, windowId, s.owner.key, s.value, stamp);
   }
-  for (const l of slice.links) doc = Doc.create(doc, 'hLinks', newId(), { ...l, target: { ...l.target, workspaceId: ws }, box: box(l.box) }, stamp);
+  for (const l of slice.links) doc = Doc.create(doc, 'hLinks', newId(), { ...l, target: { ...l.target, workspaceId: ws }, ...boxOf(l.box) }, stamp);
   for (const t of slice.toolIcons) {
-    doc = Doc.create(doc, 'toolIcons', Doc.toolIconId(ws, t.owner.tool), { owner: { workspaceId: ws, tool: t.owner.tool }, position: t.position, box: box(t.box) }, stamp);
+    doc = Doc.create(doc, 'toolIcons', Doc.toolIconId(ws, t.owner.tool), { owner: { workspaceId: ws, tool: t.owner.tool }, position: t.position, ...boxOf(t.box) }, stamp);
   }
   return doc;
 }

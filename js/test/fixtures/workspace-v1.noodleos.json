@@ -1,0 +1,111 @@
+{
+ "noodleos": 1,
+ "level": "workspace",
+ "workspace": {
+  "id": "a",
+  "name": "Sound",
+  "io": {
+   "inputs": [
+    {
+     "name": "in 1",
+     "kind": "any"
+    }
+   ],
+   "outputs": []
+  },
+  "windows": [
+   {
+    "id": "w1",
+    "meta": {
+     "pluginName": "Signal source",
+     "title": "Signal source",
+     "workspaceId": "a"
+    },
+    "geometry": {
+     "x": 1,
+     "y": 2,
+     "width": 300,
+     "height": 200
+    },
+    "minimized": false
+   },
+   {
+    "id": "w2",
+    "meta": {
+     "pluginName": "Oscilloscope",
+     "title": "Oscilloscope",
+     "workspaceId": "a"
+    },
+    "geometry": {
+     "x": 1,
+     "y": 2,
+     "width": 300,
+     "height": 200
+    },
+    "minimized": false
+   }
+  ],
+  "cables": [
+   {
+    "ends": {
+     "fromWindowId": "w1",
+     "toWindowId": "w2",
+     "toPortName": "signal"
+    }
+   },
+   {
+    "ends": {
+     "fromWindowId": "workspace:a",
+     "fromPortName": "in:in 1",
+     "toWindowId": "w1",
+     "toPortName": "file"
+    }
+   }
+  ],
+  "state": [
+   {
+    "owner": {
+     "windowId": "w1",
+     "key": "speed"
+    },
+    "value": 2
+   }
+  ],
+  "texts": [
+   {
+    "owner": {
+     "windowId": "w2",
+     "key": "note"
+    },
+    "text": "hello"
+   }
+  ],
+  "links": [],
+  "toolIcons": [
+   {
+    "owner": {
+     "workspaceId": "a",
+     "tool": "Speaker"
+    },
+    "position": {
+     "x": 3,
+     "y": 4
+    },
+    "box": "box"
+   }
+  ],
+  "boxes": [
+   {
+    "id": "box",
+    "home": {
+     "workspaceId": "a"
+    },
+    "name": "Tools",
+    "position": {
+     "x": 0,
+     "y": 0
+    }
+   }
+  ]
+ }
+}
