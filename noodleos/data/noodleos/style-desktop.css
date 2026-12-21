@@ -477,6 +477,8 @@ textarea:focus {
 
 
 .control-panel-dropdown-btn { display: inline-block; position: relative; }
+/* (A menu of the bar is over the windows: the bar, which the menu is in, is brought up while one is open.) */
+#control-panel:has(.control-panel-dropdown-btn:hover) { z-index: var(--z-popup); }
 .control-panel-dropdown-btn .dropdown-content {
   display: none;
   top: calc(100% + 4px);
@@ -1319,7 +1321,9 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
   border-color: var(--primary);
 }
 
-/* An open box: its contents in a panel over the desktop */
+/* An open box: its contents in a panel over the desktop, and over the windows
+   on it (the view the desktop is in is under them: it's brought up while a box is open). */
+#view:has(.home-box-backdrop) { position: relative; z-index: var(--z-popup); }
 .home-box-backdrop {
   position: absolute;
   inset: 0;

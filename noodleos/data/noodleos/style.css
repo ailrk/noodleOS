@@ -30,11 +30,13 @@
  *   --z-tooltip       400
  *   --z-lock          550   the workspace lock overlay (over content, under the taskbar)
  *   --z-taskbar       600
- *   --z-popup         700   taskbar popups (workspace switcher)
  *   750 .. 4950             windows and the node graph, set from JS:
  *                           windows 800 .. 4900 (window.ts, Z_WIN_MAX), each
  *                           window's ports and cables just under it, ports docked
  *                           on the taskbar 760, a cable being dragged 4950
+ *   --z-popup         4960  what's opened from the page or the taskbar for a moment,
+ *                           and is over the windows while it's open: the workspace
+ *                           list, an open box on Home, a menu of the control bar
  *   --z-balloon       1500  notices (between windows: a focused window covers them)
  *   --z-modal         5000
  *   --z-modal-top     6000  session expired: blocks everything else
@@ -49,7 +51,7 @@
   --z-tooltip: 400;
   --z-lock: 550;
   --z-taskbar: 600;
-  --z-popup: 700;
+  --z-popup: 4960;
   --z-balloon: 1500;
   --z-modal: 5000;
   --z-modal-top: 6000;
