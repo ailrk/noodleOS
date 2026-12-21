@@ -44,7 +44,7 @@ let activeWorkspaceId = sessionStorage.getItem(SESSION_WS_KEY) ?? Doc.DEFAULT_WO
 let focusedWindowId = null;
 /** Set while reopening a window from the doc, so it lands in its own workspace. */
 let reopeningInWorkspace = null;
-const homeListeners = [];
+const homeListeners = new Set();
 const stateSubscriptions = new Set();
 const textSubscriptions = new Set();
 /** Plugin state of windows that aren't synced: kept in this tab only. */
@@ -729,7 +729,7 @@ function renderPresence() {
 // ---------------------------------------------------------------------------
 /** Called when the active workspace, or its home links, change. */
 export function addHomeListener(cb) {
-    homeListeners.push(cb);
+    homeListeners.add(cb);
 }
 export function getHLinks() {
     if (!store)

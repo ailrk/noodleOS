@@ -32,10 +32,20 @@ let openBoxId = null;
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
-export function isMounted() {
-    return canvasEl !== null;
+/**
+ * Home is drawn on `el`, the desktop the page has now; on nothing, when the
+ * page shows something else. The page's content is replaced as a whole when
+ * someone goes somewhere, Home to Home too: the desktop then is a new element,
+ * and what was drawn on the old one is gone with it.
+ */
+export function mountOn(el) {
+    if (el === canvasEl)
+        return;
+    unmount();
+    if (el)
+        mount(el);
 }
-export function mount(el) {
+function mount(el) {
     canvasEl = el;
     Workspace.addHomeListener(refresh);
     // The desktop changes size (sidebar shown or hidden, browser resized): keep icons inside.
@@ -46,7 +56,7 @@ export function mount(el) {
     document.addEventListener('keydown', onKeyDown);
     render();
 }
-export function unmount() {
+function unmount() {
     canvasResize?.disconnect();
     canvasResize = null;
     canvasEl?.removeEventListener('pointerdown', startMarquee);

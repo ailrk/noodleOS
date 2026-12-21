@@ -132,8 +132,7 @@ document.addEventListener('DOMContentLoaded', () => {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') workspaceStore?.pull();
     });
-    const homeCanvas = document.getElementById('home-canvas');
-    if (homeCanvas) Home.mount(homeCanvas);
+    Home.mountOn(document.getElementById('home-canvas'));
     Workspace.addHomeListener(Home.renderSidebarSummary);
   }
 
@@ -173,12 +172,7 @@ document.addEventListener('DOMContentLoaded', () => {
       updatePluginToolbarActions();
       patchRegisterPlugin();
       Workspace.rerender();
-      const homeCanvas = document.getElementById('home-canvas');
-      if (homeCanvas && !Home.isMounted()) {
-        Home.mount(homeCanvas);
-      } else if (!homeCanvas && Home.isMounted()) {
-        Home.unmount();
-      }
+      Home.mountOn(document.getElementById('home-canvas'));
       Home.renderSidebarSummary();
     }
     showCurrentFolder();

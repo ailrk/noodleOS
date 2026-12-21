@@ -149,7 +149,7 @@ let focusedWindowId: string | null = null;
 /** Set while reopening a window from the doc, so it lands in its own workspace. */
 let reopeningInWorkspace: string | null = null;
 
-const homeListeners: Array<() => void> = [];
+const homeListeners = new Set<() => void>();
 const stateSubscriptions = new Set<StateSubscription>();
 const textSubscriptions = new Set<TextSubscription>();
 /** Plugin state of windows that aren't synced: kept in this tab only. */
@@ -844,7 +844,7 @@ function renderPresence(): void {
 
 /** Called when the active workspace, or its home links, change. */
 export function addHomeListener(cb: () => void): void {
-  homeListeners.push(cb);
+  homeListeners.add(cb);
 }
 
 export function getHLinks(): HLink[] {
