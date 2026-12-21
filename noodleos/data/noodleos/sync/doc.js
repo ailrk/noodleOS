@@ -77,6 +77,11 @@ export function observe(clock, doc) {
     });
     return { replica: clock.replica, wall, counter };
 }
+/** A workspace as an end of cables: the id its cables name, in place of a window's. */
+export const workspaceNodeId = (workspaceId) => `workspace:${workspaceId}`;
+export const isWorkspaceNode = (id) => id.startsWith('workspace:');
+/** The name a cable knows a workspace's input, or output, by. */
+export const workspacePortName = (side, name) => `${side}:${name}`;
 export const TABLE_NAMES = ['workspaces', 'windows', 'hLinks', 'cables', 'windowState', 'toolIcons', 'boxes', 'textRuns', 'textDeletes'];
 export const DOC_VERSION = 2;
 /**
@@ -232,7 +237,7 @@ export function removeWorkspace(doc, workspaceId, stamp) {
     const doomed = [
         ['workspaces', workspaceId],
         ...[...windowIds].map(id => ['windows', id]),
-        ...live(doc, 'cables').filter(c => windowIds.has(c.ends.fromWindowId) || windowIds.has(c.ends.toWindowId))
+        ...live(doc, 'cables').filter(c => [c.ends.fromWindowId, c.ends.toWindowId].some(id => windowIds.has(id) || id === workspaceNodeId(workspaceId)))
             .map(c => ['cables', c.id]),
         ...live(doc, 'windowState').filter(s => windowIds.has(s.owner.windowId)).map(s => ['windowState', s.id]),
         ...live(doc, 'textRuns').filter(t => windowIds.has(t.owner.windowId)).map(t => ['textRuns', t.id]),
@@ -324,7 +329,8 @@ export function visibleWindows(doc) {
  * its cables; they're hidden, and come back if the window does.
  */
 export function visibleCables(doc) {
-    const shown = new Set(visibleWindows(doc).map(w => w.id));
+    // (A workspace's inputs and outputs are ends too, there as long as the workspace is.)
+    const shown = new Set([...visibleWindows(doc).map(w => w.id), ...live(doc, 'workspaces').map(w => workspaceNodeId(w.id))]);
     return live(doc, 'cables').filter(c => shown.has(c.ends.fromWindowId) && shown.has(c.ends.toWindowId));
 }
 /**

@@ -25,6 +25,7 @@
 import { createWindow, isHeld } from '../../ui/window.js';
 import { i18n, tr } from '../../lib/i18n.js';
 import * as NodeGraph from './nodeGraph.js';
+import * as WorkspaceIO from './workspaceIO.js';
 import * as ContextMenu from '../files/contextmenu.js';
 import * as Presence from './presence.js';
 import * as Theme from '../../theme.js';
@@ -66,6 +67,7 @@ export function init(theStore, theKinds) {
     workspaceBtnEl.id = 'noodleos-workspace-btn';
     workspaceBtnEl.className = 'noodleos-workspace-btn';
     workspaceBtnEl.addEventListener('click', toggleWsPopup);
+    workspaceBtnEl.addEventListener('contextmenu', e => { e.preventDefault(); workspaceSettings(activeWorkspaceId); });
     chipContainer = document.createElement('div');
     chipContainer.className = 'noodleos-taskbar-chips';
     // The sidebar's toggle, left of the workspaces (Home has no control panel).
@@ -127,6 +129,7 @@ export function rerender() {
 function render(doc) {
     renderWorkspaces(doc);
     renderWindows(doc);
+    WorkspaceIO.renderIslands(doc, activeWorkspaceId, workspaceSettings);
     renderCables(doc);
     applyVisibility();
     refreshChips();
@@ -647,6 +650,9 @@ function switchWorkspace(toId) {
     activeWorkspaceId = toId;
     sessionStorage.setItem(SESSION_WS_KEY, toId);
     focusedWindowId = null;
+    // (The islands turn about: the workspace come to shows its own ends from inside, the one left from outside.)
+    if (store)
+        WorkspaceIO.renderIslands(store.doc(), toId, workspaceSettings);
     applyVisibility();
     refreshChips();
     renderWorkspaceLabel();
@@ -883,8 +889,9 @@ function intoBox(doc, ws, places, box, stamp) {
 function sameValue(a, b) {
     return Doc.canonicalJson(a) === Doc.canonicalJson(b);
 }
+/** Are both of a cable's ends there: a window that's open, or a workspace's own inputs and outputs? */
 function bothWindowsOpen(ends) {
-    return windows.has(ends.fromWindowId) && windows.has(ends.toWindowId);
+    return [ends.fromWindowId, ends.toWindowId].every(id => windows.has(id) || Doc.isWorkspaceNode(id));
 }
 function byCableId(ends) {
     return new Map(ends.map(e => [Doc.cableId(e), e]));
@@ -983,9 +990,18 @@ function toggleWsPopup() {
         row.className = 'noodleos-ws-popup-row';
         const item = document.createElement('button');
         item.className = 'noodleos-ws-popup-item' + (ws.id === activeWorkspaceId ? ' active' : '');
-        item.textContent = ws.name;
+        const name = document.createElement('span');
+        name.textContent = ws.name;
+        item.append(WorkspaceIO.preview(store.doc(), ws.id), name);
         item.addEventListener('click', () => switchWorkspace(ws.id));
+        row.addEventListener('contextmenu', e => { e.preventDefault(); closeWsPopup(); workspaceSettings(ws.id); });
         row.appendChild(item);
+        const set = document.createElement('button');
+        set.className = 'noodleos-ws-popup-delete';
+        set.title = tr('Settings of "{name}"', { name: ws.name });
+        set.setAttribute('aria-label', set.title);
+        set.innerHTML = '<i class="bx bx-cog"></i>';
+        set.addEventListener('click', e => { e.stopPropagation(); closeWsPopup(); workspaceSettings(ws.id); });
         // Who's showing this workspace.
         const there = Presence.peers().filter(p => p.workspace === ws.id);
         if (there.length > 0) {
@@ -994,6 +1010,7 @@ function toggleWsPopup() {
             slot.append(...Presence.stack(there, whereabouts));
             row.appendChild(slot);
         }
+        row.appendChild(set);
         if (all.length > 1) {
             const del = document.createElement('button');
             del.className = 'noodleos-ws-popup-delete';
@@ -1022,14 +1039,83 @@ function closeWsPopup() {
     wsPopup?.remove();
     wsPopup = null;
 }
+/** The workspace's button: a small picture of the one shown, and its name. */
 function renderWorkspaceLabel() {
     if (!workspaceBtnEl || !store)
         return;
-    workspaceBtnEl.textContent = Doc.get(store.doc(), 'workspaces', activeWorkspaceId)?.name ?? '';
+    const name = document.createElement('span');
+    name.textContent = Doc.get(store.doc(), 'workspaces', activeWorkspaceId)?.name ?? '';
+    workspaceBtnEl.replaceChildren(WorkspaceIO.preview(store.doc(), activeWorkspaceId), name);
+}
+/** The window a workspace is set up in (a right click on its button, or on it in the list). It's this tab's own. */
+function workspaceSettings(workspaceId) {
+    if (store)
+        WorkspaceIO.openSettings(store, workspaceId, title => openWindow('Workspace settings', { title, width: 400, height: 480, transient: true }));
 }
 // ---------------------------------------------------------------------------
 // Taskbar chips
 // ---------------------------------------------------------------------------
+/**
+ * The order the tabs are in, once someone has put one somewhere: before that,
+ * and for windows opened since, the order they were opened in. It's this
+ * browser tab's own, kept while it's open.
+ */
+const CHIP_ORDER_KEY = 'noodleos.taskbarOrder';
+let chipOrder = (() => { try {
+    return JSON.parse(sessionStorage.getItem(CHIP_ORDER_KEY) ?? '[]');
+}
+catch {
+    return [];
+} })();
+/**
+ * A tab is dragged along the bar to where it's wanted: it takes the place of
+ * a tab once the pointer is past that tab's middle. `dragged` says whether
+ * the press that just ended was one (and so not a click on the tab).
+ */
+function makeChipMovable(chip) {
+    let moved = false;
+    chip.addEventListener('pointerdown', down => {
+        if (down.button !== 0 || down.target.closest('.noodleos-taskbar-chip-close'))
+            return;
+        moved = false;
+        const move = (e) => {
+            if (!moved && Math.abs(e.clientX - down.clientX) < 6)
+                return;
+            if (!moved) {
+                moved = true;
+                chip.classList.add('chip-moving');
+                chip.setPointerCapture(down.pointerId);
+            }
+            for (const other of chip.parentElement?.children ?? []) {
+                if (other === chip)
+                    continue;
+                const r = other.getBoundingClientRect(), middle = r.left + r.width / 2;
+                const after = !!(chip.compareDocumentPosition(other) & Node.DOCUMENT_POSITION_FOLLOWING);
+                if (after && e.clientX > middle && e.clientX < r.right)
+                    other.after(chip);
+                else if (!after && e.clientX < middle && e.clientX > r.left)
+                    other.before(chip);
+                else
+                    continue;
+                NodeGraph.relayout(); // the tabs' docked ports go with them
+                break;
+            }
+        };
+        const up = () => {
+            chip.removeEventListener('pointermove', move);
+            chip.classList.remove('chip-moving');
+            if (!moved)
+                return;
+            const here = [...(chip.parentElement?.children ?? [])].map(c => c.dataset.windowId ?? '');
+            chipOrder = [...chipOrder.filter(id => !here.includes(id)), ...here];
+            sessionStorage.setItem(CHIP_ORDER_KEY, JSON.stringify(chipOrder));
+        };
+        chip.addEventListener('pointermove', move);
+        chip.addEventListener('pointerup', up, { once: true });
+        chip.addEventListener('pointercancel', up, { once: true });
+    });
+    return { dragged: () => moved };
+}
 function createChip(mw, id) {
     if (!chipContainer)
         return;
@@ -1052,8 +1138,9 @@ function createChip(mw, id) {
     chip.appendChild(icon);
     chip.appendChild(label);
     chip.appendChild(closeBtn);
+    const movable = makeChipMovable(chip);
     chip.addEventListener('click', (e) => {
-        if (e.target.closest('.noodleos-taskbar-chip-close'))
+        if (e.target.closest('.noodleos-taskbar-chip-close') || movable.dragged())
             return;
         // Someone else's to place: it's brought to the front here, and that's all.
         if (isHeld(mw.handle.root)) {
@@ -1083,6 +1170,8 @@ function updateChip(id) {
         return;
     chip.classList.toggle('chip-minimized', mw.minimized);
     chip.classList.toggle('chip-active', !mw.minimized && focusedWindowId === id);
+    // (A window put away says so with its picture too, not by its colour alone.)
+    chip.querySelector('i').className = mw.minimized ? 'bx bx-dock-bottom' : 'bx bx-window-alt';
 }
 function updateAllChips() {
     for (const id of chipEls.keys())
@@ -1093,11 +1182,11 @@ function refreshChips() {
         return;
     chipContainer.innerHTML = '';
     chipEls.clear();
-    for (const [id, mw] of windows) {
-        if (mw.workspaceId === activeWorkspaceId) {
-            createChip(mw, id);
-        }
-    }
+    const place = (id) => { const at = chipOrder.indexOf(id); return at < 0 ? Infinity : at; };
+    const here = [...windows].filter(([, mw]) => mw.workspaceId === activeWorkspaceId);
+    // (Those nobody has placed are all "last": they stay in the order they were opened in.)
+    for (const [id, mw] of here.sort(([a], [b]) => (place(a) === place(b) ? 0 : place(a) - place(b))))
+        createChip(mw, id);
     NodeGraph.relayout();
 }
 function removeChip(id) {

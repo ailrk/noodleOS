@@ -606,27 +606,45 @@ body.has-taskbar #index {
               border-color var(--fast) var(--ease);
 }
 
+/* Three states, told apart at a glance. A window that's open: a filled tab
+   with a line under it. The one in front: brighter, the line in the accent.
+   One put away: an empty outline, dashed, its name fainter and slanted. */
+.noodleos-taskbar-chip {
+  color: var(--frontground);
+  background: var(--background3);
+  border-color: var(--border);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--muted) 55%, transparent);
+}
+
 .noodleos-taskbar-chip:hover {
+  background: var(--hover);
+}
+
+.noodleos-taskbar-chip.chip-active {
+  background: var(--background1);
+  box-shadow: inset 0 -2px 0 var(--primary), var(--shadow-sm);
+  font-weight: 600;
+}
+
+.noodleos-taskbar-chip.chip-minimized {
+  color: var(--muted);
+  background: none;
+  border-style: dashed;
+  box-shadow: none;
+  font-style: italic;
+}
+
+.noodleos-taskbar-chip.chip-minimized:hover {
   color: var(--frontground);
   background: var(--hover);
 }
 
-/* Focused / active window */
-.noodleos-taskbar-chip.chip-active {
-  color: var(--frontground);
-  background: var(--background1);
-  border-color: var(--border);
-  box-shadow: var(--shadow-sm);
-}
-
-/* Minimized window — slightly dimmed */
-.noodleos-taskbar-chip.chip-minimized {
-  color: var(--muted);
-  opacity: 0.65;
-}
-
-.noodleos-taskbar-chip.chip-minimized.chip-active {
-  opacity: 1;
+/* Being dragged to another place on the bar */
+.noodleos-taskbar-chip.chip-moving {
+  cursor: grabbing;
+  opacity: 0.85;
+  box-shadow: var(--shadow-md);
+  transition: none;
 }
 
 .noodleos-taskbar-chip > i {
@@ -1364,3 +1382,96 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
   pointer-events: none;
 }
 .plugin-ambient { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; font-size: 0.8rem; cursor: pointer; }
+
+
+/* ==========================================================================
+ * Workspaces: their small pictures, the islands of their inputs and outputs,
+ * and the window they're set up in (desktop/windows/workspaceIO.ts)
+ * ========================================================================== */
+
+/* A workspace in small: its windows where they stand */
+.noodleos-ws-preview {
+  position: relative;
+  flex: none;
+  display: block;
+  width: 34px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--background3);
+}
+.noodleos-ws-preview-window {
+  position: absolute;
+  box-sizing: border-box;
+  min-width: 3px;
+  min-height: 3px;
+  border: 1px solid color-mix(in srgb, var(--frontground) 35%, transparent);
+  border-top-width: 2px;
+  border-top-color: var(--primary);
+  border-radius: 1.5px;
+  background: var(--background1);
+}
+.noodleos-workspace-btn { display: inline-flex; align-items: center; gap: 8px; }
+
+/* In the list, the picture is what's looked at: large, the name under it */
+.noodleos-ws-popup { padding: 6px; }
+.noodleos-ws-popup-row { border-radius: var(--radius-sm); }
+.noodleos-ws-popup-row .noodleos-ws-popup-item { flex: 1; min-width: 0; padding: 8px 10px; gap: 12px; }
+.noodleos-ws-popup-row .noodleos-ws-preview { width: 112px; border-radius: 6px; }
+.noodleos-ws-popup-row .noodleos-ws-popup-item.active .noodleos-ws-preview { outline: 2px solid var(--primary); outline-offset: 1px; }
+.noodleos-ws-popup-row .noodleos-ws-popup-item > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The islands: along the top of the screen, over the windows */
+.noodleos-ws-islands {
+  position: fixed;
+  top: 6px;
+  left: 0;
+  right: 0;
+  z-index: 4880;
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  pointer-events: none;
+}
+.noodleos-ws-island {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 14px 0;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--background1) 92%, transparent);
+  box-shadow: var(--shadow-md);
+  backdrop-filter: blur(8px);
+  font-size: 0.75rem;
+  color: var(--frontground);
+  user-select: none;
+}
+.noodleos-ws-island.is-here { border-color: var(--primary); }
+.noodleos-ws-island-name { display: inline-flex; align-items: center; gap: 5px; font-weight: 650; white-space: nowrap; }
+.noodleos-ws-island.is-here .noodleos-ws-island-name { color: var(--primary); }
+.noodleos-ws-island-ports { display: inline-flex; gap: 8px; }
+.noodleos-ws-island-ports:empty { display: none; }
+/* (An end's name, and under it room for its socket, which hangs on the island's lower edge.) */
+.noodleos-ws-island-port {
+  min-width: 26px;
+  padding: 0 4px 9px;
+  color: var(--muted);
+  text-align: center;
+  white-space: nowrap;
+}
+.noodleos-ws-island-name { padding-bottom: 9px; }
+
+/* The settings window */
+.noodleos-ws-settings { display: flex; flex-direction: column; gap: 14px; padding: 14px; font-size: 0.82rem; color: var(--frontground); }
+.noodleos-ws-settings-name { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.noodleos-ws-settings-name input { flex: 1; min-width: 0; }
+.noodleos-ws-settings-lists { display: flex; flex-direction: column; gap: 16px; }
+.noodleos-ws-settings section { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+.noodleos-ws-settings h3 { margin: 0; font-size: 0.85rem; }
+.noodleos-ws-settings p { margin: 0 0 2px; color: var(--muted); line-height: 1.4; }
+.noodleos-ws-settings-port { display: flex; align-items: center; gap: 6px; width: 100%; }
+.noodleos-ws-settings-port input { flex: 1; min-width: 0; }
+.noodleos-ws-settings-port select { flex: none; width: 110px; }

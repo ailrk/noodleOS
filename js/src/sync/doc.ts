@@ -119,7 +119,23 @@ export type Table<F> = { readonly [id: string]: Entry<F> };
 
 export interface WorkspaceFields {
   name: string;
+  /**
+   * What the workspace takes in and gives out, if it's been given any: the
+   * ends it shows to the other workspaces, to be cabled to from there, and to
+   * its own windows, to be cabled to from inside (desktop/windows/workspaceIO.ts).
+   */
+  io?: WorkspaceIO;
 }
+
+/** A workspace's inputs and outputs: each a name, and the kind of thing it carries ('any': whatever comes). */
+export interface WorkspaceIO { inputs: WorkspacePort[]; outputs: WorkspacePort[] }
+export interface WorkspacePort { name: string; kind: string }
+
+/** A workspace as an end of cables: the id its cables name, in place of a window's. */
+export const workspaceNodeId = (workspaceId: string): string => `workspace:${workspaceId}`;
+export const isWorkspaceNode = (id: string): boolean => id.startsWith('workspace:');
+/** The name a cable knows a workspace's input, or output, by. */
+export const workspacePortName = (side: 'in' | 'out', name: string): string => `${side}:${name}`;
 
 /**
  * A window. Field groups that change independently get their own register.
@@ -423,7 +439,7 @@ export function removeWorkspace(doc: WorkspaceDoc, workspaceId: string, stamp: S
   const doomed: [TableName, string][] = [
     ['workspaces', workspaceId],
     ...[...windowIds].map(id => ['windows', id] as [TableName, string]),
-    ...live(doc, 'cables').filter(c => windowIds.has(c.ends.fromWindowId) || windowIds.has(c.ends.toWindowId))
+    ...live(doc, 'cables').filter(c => [c.ends.fromWindowId, c.ends.toWindowId].some(id => windowIds.has(id) || id === workspaceNodeId(workspaceId)))
       .map(c => ['cables', c.id] as [TableName, string]),
     ...live(doc, 'windowState').filter(s => windowIds.has(s.owner.windowId)).map(s => ['windowState', s.id] as [TableName, string]),
     ...live(doc, 'textRuns').filter(t => windowIds.has(t.owner.windowId)).map(t => ['textRuns', t.id] as [TableName, string]),
@@ -533,7 +549,8 @@ export function visibleWindows(doc: WorkspaceDoc): Live<WindowFields>[] {
  * its cables; they're hidden, and come back if the window does.
  */
 export function visibleCables(doc: WorkspaceDoc): Live<CableFields>[] {
-  const shown = new Set(visibleWindows(doc).map(w => w.id));
+  // (A workspace's inputs and outputs are ends too, there as long as the workspace is.)
+  const shown = new Set([...visibleWindows(doc).map(w => w.id), ...live(doc, 'workspaces').map(w => workspaceNodeId(w.id))]);
   return live(doc, 'cables').filter(c => shown.has(c.ends.fromWindowId) && shown.has(c.ends.toWindowId));
 }
 

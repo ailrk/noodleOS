@@ -79,6 +79,8 @@ interface NodeEntry {
   hasOutput: boolean
   /** What each of its outputs is sending, by the output's name ('': the one every node has). */
   outs: Map<string, Out>
+  /** A panel (see setPanel): what arrives at an input leaves from the output of the same name. */
+  through?: boolean
 }
 
 interface Out {
@@ -213,7 +215,14 @@ function runtimeEmit(fromWindowId: string, data: NodeData, port = ''): void {
 }
 
 function deliver(cable: Cable, data: NodeData, visited: Set<string>): void {
-  const handler = nodes.get(cable.toWindowId)?.inputHandlers.get(cable.toPortName)
+  const node = nodes.get(cable.toWindowId)
+  if (node?.through) {
+    // (A way through it is passed once: what comes round to it again stops there. Another of its ways is another matter.)
+    const way = `${cable.toWindowId}/${cable.toPortName}`
+    if (!visited.has(way)) send(cable.toWindowId, data, new Set(visited).add(way), cable.toPortName)
+    return
+  }
+  const handler = node?.inputHandlers.get(cable.toPortName)
   if (!handler) return
 
   Promise.resolve(handler(data)).then(result => {
@@ -238,8 +247,10 @@ interface PortRecord {
   kind:       'input' | 'output'
   portName: string
   placed:     boolean
-  /** An output's: the element in its window it's level with (none: the title). */
+  /** An output's: the element in its window it's level with (none: the title). A panel's port: the element it's on. */
   beside?:    HTMLElement
+  /** A panel's port that isn't to be seen now (nor cabled to). */
+  hidden?:    boolean
   // input: kinds this port takes (undefined = anything)
   // output: kind this window emits (undefined = unknown)
   accepts?:   NodeDataKind[]
@@ -344,6 +355,7 @@ function portUnregisterWindow(windowId: string): void {
 
 function placeAll(windowId: string): void {
   const recs  = portRegistry.get(windowId)
+  if (recs && panels.has(windowId)) { placePanel(recs); return }
   const winEl = windowEls.get(windowId)
   if (!recs || !winEl) return
   const dock = dockOf(windowId)
@@ -405,6 +417,80 @@ function placeDocked(windowId: string, recs: PortRecord[], chip: HTMLElement): v
   }
 }
 
+// ---------------------------------------------------------------------------
+// Panels: nodes that aren't windows. A panel is some element on the page with
+// ports on it, and nothing of its own to do with what arrives: an input's
+// data leaves from the output of the same name. (A workspace's inputs and
+// outputs are one: see desktop/windows/workspaceIO.ts.)
+// ---------------------------------------------------------------------------
+
+/** A panel's port: `on`, the element it hangs under; `shown`, whether it's there to be seen and cabled now. */
+export interface PanelPort { side: 'input' | 'output'; name: string; kind?: NodeDataKind; on: HTMLElement; shown: boolean }
+
+const panels = new Set<string>()
+const PANEL_Z = '4890'      // over the windows, as the panels themselves are; under a cable being drawn
+
+/** A panel's ports, as they are now: the ones it had and isn't given are taken away. */
+export function setPanel(id: string, ports: PanelPort[]): void {
+  if (!panels.has(id)) {
+    panels.add(id)
+    registerNode(id, true)
+    nodes.get(id)!.through = true
+    portRegistry.set(id, [])
+  }
+  const recs = portRegistry.get(id)!
+  const wanted = (r: PortRecord) => ports.find(p => p.side === r.kind && p.name === r.portName)
+  for (const r of recs.filter(r => !wanted(r))) { r.el.remove(); recs.splice(recs.indexOf(r), 1) }
+  for (const p of ports) {
+    let r = recs.find(r => r.kind === p.side && r.portName === p.name)
+    if (!r) {
+      const el = makePortEl(p.side, id, '')
+      el.dataset.portName = p.name
+      if (p.side === 'output') el.addEventListener('mousedown', e => { e.stopPropagation(); beginDrag(id, p.name) })
+      document.body.appendChild(el)
+      recs.push(r = { el, windowId: id, kind: p.side, portName: p.name, placed: false })
+    }
+    setKind(r.el, p.kind ?? 'any')
+    r.el.title = `${p.name}: ${p.kind ?? 'any'}`
+    r.produces = p.side === 'output' ? p.kind : undefined
+    r.accepts  = p.side === 'input' && p.kind ? [p.kind] : undefined
+    r.beside   = p.on
+    r.hidden   = !p.shown
+  }
+  relayout(id)
+}
+
+export function removePanel(id: string): void {
+  if (!panels.delete(id)) return
+  for (const c of [...getCablesFrom(id), ...getCablesTo(id)]) { disconnect(c.id); removeCable(c.id) }
+  unregisterNode(id)
+  portUnregisterWindow(id)
+}
+
+/** A panel's ports hang under the elements they're on. */
+function placePanel(recs: PortRecord[]): void {
+  for (const r of recs) {
+    const rect = r.beside?.getBoundingClientRect()
+    r.placed = true
+    r.el.classList.remove('node-port-docked')
+    r.el.style.zIndex = PANEL_Z
+    r.el.style.visibility = r.hidden || !rect?.width ? 'hidden' : ''
+    if (!rect) continue
+    r.el.style.left = (rect.left + rect.width / 2 - SOCKET_D / 2) + 'px'
+    r.el.style.top  = (rect.bottom - SOCKET_D / 2) + 'px'
+  }
+}
+
+/** Is this end of a cable there to be seen: its window shown, or (a panel's) the port itself? */
+function endShown(windowId: string, kind: 'input' | 'output', portName: string): boolean {
+  if (!panels.has(windowId)) return windowVisible.get(windowId) !== false
+  const r = portRegistry.get(windowId)?.find(r => r.kind === kind && r.portName === portName)
+  return !!r && !r.hidden
+}
+
+/** Which way a cable leaves an end: down from a panel, up from a window's tab on the bar, sideways from a window. */
+const leaning = (windowId: string): boolean | 'down' => panels.has(windowId) ? 'down' : !!dockOf(windowId)
+
 function getCenter(windowId: string, kind: 'input' | 'output', portName: string): { x: number; y: number } | null {
   const recs = portRegistry.get(windowId)
   if (!recs) return null
@@ -418,7 +504,7 @@ function getAllInputPorts(): { windowId: string; portName: string; el: HTMLEleme
   const out: { windowId: string; portName: string; el: HTMLElement; accepts?: NodeDataKind[] }[] = []
   for (const recs of portRegistry.values()) {
     for (const r of recs) {
-      if (r.kind === 'input') out.push({ windowId: r.windowId, portName: r.portName, el: r.el, accepts: r.accepts })
+      if (r.kind === 'input' && !r.hidden) out.push({ windowId: r.windowId, portName: r.portName, el: r.el, accepts: r.accepts })
     }
   }
   return out
@@ -540,6 +626,7 @@ function makeCableLayer(zIndex: string): SVGSVGElement {
 
 /** A window's depth for its cables: under the window itself, or the chip layer when docked. */
 function depthOf(windowId: string): number {
+  if (panels.has(windowId)) return 0      // (a panel's cable is as deep as its other end)
   if (dockOf(windowId)) return Number(DOCKED_Z) - 1
   return (parseInt(windowEls.get(windowId)?.style.zIndex ?? '') || 800) - 1
 }
@@ -601,12 +688,15 @@ function removeCable(cableId: string): void {
   cablePaths.delete(cableId)
 }
 
-function cableSetWindowVisible(windowId: string, visible: boolean): void {
+function cableSetWindowVisible(windowId: string): void {
   for (const c of cablePaths.values()) {
-    if (c.fromWindowId === windowId || c.toWindowId === windowId) {
-      c.layer.style.visibility = visible ? '' : 'hidden'
-    }
+    if (c.fromWindowId === windowId || c.toWindowId === windowId) showCable(c)
   }
+}
+
+/** A cable is seen while both its ends are. */
+function showCable(c: CableRecord): void {
+  c.layer.style.visibility = endShown(c.fromWindowId, 'output', c.fromPortName) && endShown(c.toWindowId, 'input', c.toPortName) ? '' : 'hidden'
 }
 
 function redrawForWindow(windowId: string): void {
@@ -618,10 +708,11 @@ function redrawForWindow(windowId: string): void {
 function redrawCable(cableId: string): void {
   const c = cablePaths.get(cableId)
   if (!c) return
+  showCable(c)
   const from = getCenter(c.fromWindowId, 'output', c.fromPortName)
   const to   = getCenter(c.toWindowId,   'input',  c.toPortName)
   if (!from || !to) return
-  const curve = cableCurve(from.x, from.y, to.x, to.y, !!dockOf(c.fromWindowId), !!dockOf(c.toWindowId))
+  const curve = cableCurve(from.x, from.y, to.x, to.y, leaning(c.fromWindowId), leaning(c.toWindowId))
   c.path.setAttribute('d', curve.d)
   if (c.label) {
     c.label.setAttribute('x', String(curve.mid.x))
@@ -669,7 +760,7 @@ function onCableMove(e: MouseEvent): void {
 
   if (!snap) getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap'))
   drag.snap = snap
-  drag.ghost.setAttribute('d', bezier(from.x, from.y, tx, ty, !!dockOf(drag.fromWindowId)))
+  drag.ghost.setAttribute('d', bezier(from.x, from.y, tx, ty, leaning(drag.fromWindowId), drag.snap ? leaning(drag.snap.windowId) : false))
 }
 
 function onCableUp(_e: MouseEvent): void {
@@ -696,20 +787,21 @@ function makeCablePath(isDrag: boolean): SVGPathElement {
 
 /**
  * A cable from (x1, y1) to (x2, y2). It leaves an output going right and
- * enters an input from the left; an end docked on a chip goes up instead.
+ * enters an input from the left; an end docked on a chip goes up instead,
+ * and one on a panel down.
  */
-function cableCurve(x1: number, y1: number, x2: number, y2: number, fromDocked = false, toDocked = false): { d: string; mid: { x: number; y: number } } {
+function cableCurve(x1: number, y1: number, x2: number, y2: number, fromDocked: boolean | 'down' = false, toDocked: boolean | 'down' = false): { d: string; mid: { x: number; y: number } } {
   const dx = Math.max(Math.abs(x2 - x1) * 0.5, 60)
   const dy = Math.max(Math.abs(y2 - y1) * 0.5, 60)
-  const [c1x, c1y] = fromDocked ? [x1, y1 - dy] : [x1 + dx, y1]
-  const [c2x, c2y] = toDocked   ? [x2, y2 - dy] : [x2 - dx, y2]
+  const [c1x, c1y] = fromDocked === 'down' ? [x1, y1 + dy] : fromDocked ? [x1, y1 - dy] : [x1 + dx, y1]
+  const [c2x, c2y] = toDocked === 'down'   ? [x2, y2 + dy] : toDocked   ? [x2, y2 - dy] : [x2 - dx, y2]
   return {
     d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
     mid: { x: (x1 + 3 * c1x + 3 * c2x + x2) / 8, y: (y1 + 3 * c1y + 3 * c2y + y2) / 8 },   // the curve at t = 1/2
   }
 }
 
-function bezier(x1: number, y1: number, x2: number, y2: number, fromDocked = false, toDocked = false): string {
+function bezier(x1: number, y1: number, x2: number, y2: number, fromDocked: boolean | 'down' = false, toDocked: boolean | 'down' = false): string {
   return cableCurve(x1, y1, x2, y2, fromDocked, toDocked).d
 }
 
@@ -825,7 +917,7 @@ export function onWindowCreated(windowId: string, root: HTMLElement, pluginName:
 
 export function onWindowVisible(windowId: string, visible: boolean): void {
   portSetWindowVisible(windowId, visible)
-  cableSetWindowVisible(windowId, visible)
+  cableSetWindowVisible(windowId)
 }
 
 export function onWindowClosed(windowId: string): void {

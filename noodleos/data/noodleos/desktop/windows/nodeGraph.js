@@ -112,7 +112,15 @@ function runtimeEmit(fromWindowId, data, port = '') {
     send(fromWindowId, data, new Set([fromWindowId]), port);
 }
 function deliver(cable, data, visited) {
-    const handler = nodes.get(cable.toWindowId)?.inputHandlers.get(cable.toPortName);
+    const node = nodes.get(cable.toWindowId);
+    if (node?.through) {
+        // (A way through it is passed once: what comes round to it again stops there. Another of its ways is another matter.)
+        const way = `${cable.toWindowId}/${cable.toPortName}`;
+        if (!visited.has(way))
+            send(cable.toWindowId, data, new Set(visited).add(way), cable.toPortName);
+        return;
+    }
+    const handler = node?.inputHandlers.get(cable.toPortName);
     if (!handler)
         return;
     Promise.resolve(handler(data)).then(result => {
@@ -202,6 +210,10 @@ function portUnregisterWindow(windowId) {
 }
 function placeAll(windowId) {
     const recs = portRegistry.get(windowId);
+    if (recs && panels.has(windowId)) {
+        placePanel(recs);
+        return;
+    }
     const winEl = windowEls.get(windowId);
     if (!recs || !winEl)
         return;
@@ -268,6 +280,74 @@ function placeDocked(windowId, recs, chip) {
         r.el.style.top = (cy - d / 2) + 'px';
     }
 }
+const panels = new Set();
+const PANEL_Z = '4890'; // over the windows, as the panels themselves are; under a cable being drawn
+/** A panel's ports, as they are now: the ones it had and isn't given are taken away. */
+export function setPanel(id, ports) {
+    if (!panels.has(id)) {
+        panels.add(id);
+        registerNode(id, true);
+        nodes.get(id).through = true;
+        portRegistry.set(id, []);
+    }
+    const recs = portRegistry.get(id);
+    const wanted = (r) => ports.find(p => p.side === r.kind && p.name === r.portName);
+    for (const r of recs.filter(r => !wanted(r))) {
+        r.el.remove();
+        recs.splice(recs.indexOf(r), 1);
+    }
+    for (const p of ports) {
+        let r = recs.find(r => r.kind === p.side && r.portName === p.name);
+        if (!r) {
+            const el = makePortEl(p.side, id, '');
+            el.dataset.portName = p.name;
+            if (p.side === 'output')
+                el.addEventListener('mousedown', e => { e.stopPropagation(); beginDrag(id, p.name); });
+            document.body.appendChild(el);
+            recs.push(r = { el, windowId: id, kind: p.side, portName: p.name, placed: false });
+        }
+        setKind(r.el, p.kind ?? 'any');
+        r.el.title = `${p.name}: ${p.kind ?? 'any'}`;
+        r.produces = p.side === 'output' ? p.kind : undefined;
+        r.accepts = p.side === 'input' && p.kind ? [p.kind] : undefined;
+        r.beside = p.on;
+        r.hidden = !p.shown;
+    }
+    relayout(id);
+}
+export function removePanel(id) {
+    if (!panels.delete(id))
+        return;
+    for (const c of [...getCablesFrom(id), ...getCablesTo(id)]) {
+        disconnect(c.id);
+        removeCable(c.id);
+    }
+    unregisterNode(id);
+    portUnregisterWindow(id);
+}
+/** A panel's ports hang under the elements they're on. */
+function placePanel(recs) {
+    for (const r of recs) {
+        const rect = r.beside?.getBoundingClientRect();
+        r.placed = true;
+        r.el.classList.remove('node-port-docked');
+        r.el.style.zIndex = PANEL_Z;
+        r.el.style.visibility = r.hidden || !rect?.width ? 'hidden' : '';
+        if (!rect)
+            continue;
+        r.el.style.left = (rect.left + rect.width / 2 - SOCKET_D / 2) + 'px';
+        r.el.style.top = (rect.bottom - SOCKET_D / 2) + 'px';
+    }
+}
+/** Is this end of a cable there to be seen: its window shown, or (a panel's) the port itself? */
+function endShown(windowId, kind, portName) {
+    if (!panels.has(windowId))
+        return windowVisible.get(windowId) !== false;
+    const r = portRegistry.get(windowId)?.find(r => r.kind === kind && r.portName === portName);
+    return !!r && !r.hidden;
+}
+/** Which way a cable leaves an end: down from a panel, up from a window's tab on the bar, sideways from a window. */
+const leaning = (windowId) => panels.has(windowId) ? 'down' : !!dockOf(windowId);
 function getCenter(windowId, kind, portName) {
     const recs = portRegistry.get(windowId);
     if (!recs)
@@ -282,7 +362,7 @@ function getAllInputPorts() {
     const out = [];
     for (const recs of portRegistry.values()) {
         for (const r of recs) {
-            if (r.kind === 'input')
+            if (r.kind === 'input' && !r.hidden)
                 out.push({ windowId: r.windowId, portName: r.portName, el: r.el, accepts: r.accepts });
         }
     }
@@ -379,6 +459,8 @@ function makeCableLayer(zIndex) {
 }
 /** A window's depth for its cables: under the window itself, or the chip layer when docked. */
 function depthOf(windowId) {
+    if (panels.has(windowId))
+        return 0; // (a panel's cable is as deep as its other end)
     if (dockOf(windowId))
         return Number(DOCKED_Z) - 1;
     return (parseInt(windowEls.get(windowId)?.style.zIndex ?? '') || 800) - 1;
@@ -433,12 +515,15 @@ function removeCable(cableId) {
     cablePaths.get(cableId)?.layer.remove();
     cablePaths.delete(cableId);
 }
-function cableSetWindowVisible(windowId, visible) {
+function cableSetWindowVisible(windowId) {
     for (const c of cablePaths.values()) {
-        if (c.fromWindowId === windowId || c.toWindowId === windowId) {
-            c.layer.style.visibility = visible ? '' : 'hidden';
-        }
+        if (c.fromWindowId === windowId || c.toWindowId === windowId)
+            showCable(c);
     }
+}
+/** A cable is seen while both its ends are. */
+function showCable(c) {
+    c.layer.style.visibility = endShown(c.fromWindowId, 'output', c.fromPortName) && endShown(c.toWindowId, 'input', c.toPortName) ? '' : 'hidden';
 }
 function redrawForWindow(windowId) {
     for (const [id, c] of cablePaths) {
@@ -450,11 +535,12 @@ function redrawCable(cableId) {
     const c = cablePaths.get(cableId);
     if (!c)
         return;
+    showCable(c);
     const from = getCenter(c.fromWindowId, 'output', c.fromPortName);
     const to = getCenter(c.toWindowId, 'input', c.toPortName);
     if (!from || !to)
         return;
-    const curve = cableCurve(from.x, from.y, to.x, to.y, !!dockOf(c.fromWindowId), !!dockOf(c.toWindowId));
+    const curve = cableCurve(from.x, from.y, to.x, to.y, leaning(c.fromWindowId), leaning(c.toWindowId));
     c.path.setAttribute('d', curve.d);
     if (c.label) {
         c.label.setAttribute('x', String(curve.mid.x));
@@ -505,7 +591,7 @@ function onCableMove(e) {
     if (!snap)
         getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap'));
     drag.snap = snap;
-    drag.ghost.setAttribute('d', bezier(from.x, from.y, tx, ty, !!dockOf(drag.fromWindowId)));
+    drag.ghost.setAttribute('d', bezier(from.x, from.y, tx, ty, leaning(drag.fromWindowId), drag.snap ? leaning(drag.snap.windowId) : false));
 }
 function onCableUp(_e) {
     if (!drag)
@@ -528,13 +614,14 @@ function makeCablePath(isDrag) {
 }
 /**
  * A cable from (x1, y1) to (x2, y2). It leaves an output going right and
- * enters an input from the left; an end docked on a chip goes up instead.
+ * enters an input from the left; an end docked on a chip goes up instead,
+ * and one on a panel down.
  */
 function cableCurve(x1, y1, x2, y2, fromDocked = false, toDocked = false) {
     const dx = Math.max(Math.abs(x2 - x1) * 0.5, 60);
     const dy = Math.max(Math.abs(y2 - y1) * 0.5, 60);
-    const [c1x, c1y] = fromDocked ? [x1, y1 - dy] : [x1 + dx, y1];
-    const [c2x, c2y] = toDocked ? [x2, y2 - dy] : [x2 - dx, y2];
+    const [c1x, c1y] = fromDocked === 'down' ? [x1, y1 + dy] : fromDocked ? [x1, y1 - dy] : [x1 + dx, y1];
+    const [c2x, c2y] = toDocked === 'down' ? [x2, y2 + dy] : toDocked ? [x2, y2 - dy] : [x2 - dx, y2];
     return {
         d: `M ${x1} ${y1} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${x2} ${y2}`,
         mid: { x: (x1 + 3 * c1x + 3 * c2x + x2) / 8, y: (y1 + 3 * c1y + 3 * c2y + y2) / 8 }, // the curve at t = 1/2
@@ -618,7 +705,7 @@ export function onWindowCreated(windowId, root, pluginName) {
 }
 export function onWindowVisible(windowId, visible) {
     portSetWindowVisible(windowId, visible);
-    cableSetWindowVisible(windowId, visible);
+    cableSetWindowVisible(windowId);
 }
 export function onWindowClosed(windowId) {
     for (const c of [...getCablesFrom(windowId), ...getCablesTo(windowId)]) {
