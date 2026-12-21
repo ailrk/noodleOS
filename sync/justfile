@@ -17,13 +17,25 @@ build:
     mkdir -p dist
     {{cc}} {{warn}} -O2 -g {{lib}} src/main.c -o dist/noodle-sync
 
-# the tests of what decides (the plan) and what's written down (the state)
-test:
+# every test: what decides and what's written down, on their own; then the
+# program against a stand-in server, watched for memory mistakes, and again
+# for threads treading on each other
+test: test-unit test-e2e test-threads
+
+test-unit:
     mkdir -p dist
     {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} tests/plan_test.c -o dist/plan_test
     dist/plan_test
 
+test-e2e: debug
+    sh tests/run.sh dist/noodle-sync-debug
+
+test-threads:
+    mkdir -p dist
+    {{cc}} {{warn}} -O1 -g -fsanitize=thread {{lib}} src/main.c -o dist/noodle-sync-tsan
+    sh tests/run.sh dist/noodle-sync-tsan
+
 # a build that tells of memory mistakes as they happen
 debug:
     mkdir -p dist
-    {{cc}} {{warn}} -O0 -g -fsanitize=address,undefined {{lib}} src/main.c -o dist/noodle-sync-debug
+    {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} src/main.c -o dist/noodle-sync-debug
