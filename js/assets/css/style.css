@@ -255,6 +255,25 @@ hr {
 .bxs-folder { color: var(--folder); }
 
 
+/* ---------- No server (js/src/ui/offline.ts) ---------- */
+.offline-notice {
+  position: fixed;
+  left: 50%;
+  bottom: 64px;
+  translate: -50% 0;
+  z-index: var(--z-popup);
+  max-width: calc(100vw - 32px);
+  padding: 6px 14px;
+  border: 1px solid color-mix(in srgb, var(--frontground) 14%, transparent);
+  border-radius: 999px;
+  background: var(--background1);
+  box-shadow: var(--shadow-md);
+  color: var(--frontground);
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.offline-notice[hidden] { display: none; }
+
 /* ---------- Balloons (toasts) ---------- */
 
 #balloon-container {

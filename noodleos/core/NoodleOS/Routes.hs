@@ -645,6 +645,11 @@ data Api mode = Api
   , themeCss              :: mode :- "theme.css" :> Get '[Css] ByteString
   , themeBoot             :: mode :- "theme.js"  :> Get '[JavaScript] Text
 
+  -- The service worker (js/src/serviceWorker.ts), from the top: what it's served from is all it may answer for.
+  , serviceWorker         :: mode :- "sw.js" :> Get '[JavaScript] Text
+  -- What the page is made of, for the service worker to keep: the files, and a version that changes when any does.
+  , shell                 :: mode :- "shell" :> Get '[JSON] Aeson.Value
+
 
   , manifest              :: mode :- "manifest.json" :> Get '[Manifest] Value
 

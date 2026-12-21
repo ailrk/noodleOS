@@ -15,6 +15,7 @@ import { showNewFileModal, showNewFolderModal } from './ui/shareModal.js';
 import * as Sidebar from './ui/sidebar.js';
 import Viewer, { serveUrl, setWindowProvider } from './ui/viewer.js';
 import * as Wallpaper from './ui/wallpaper.js';
+import * as Offline from './ui/offline.js';
 import * as WorkspaceStore from './sync/browser.js';
 import * as Doc from './sync/doc.js';
 import * as Channels from './desktop/windows/channel.js';
@@ -186,9 +187,13 @@ function showCurrentFolder() {
 }
 if ('serviceWorker' in navigator && window.top === window.self) {
     window.addEventListener('load', () => {
-        navigator.serviceWorker.register('/static/serviceWorker.js', { type: 'module' })
-            .then(reg => console.log('Service worker registered:', reg))
+        // (From the top, so it answers for the page too. The one that was registered under /static answered for nothing but that: it goes.)
+        Offline.watch(() => workspaceStore?.pull());
+        navigator.serviceWorker.register('/sw.js', { type: 'module', scope: '/' })
             .catch(err => console.error('Service worker registration failed:', err));
+        navigator.serviceWorker.getRegistrations()
+            .then(all => all.filter(r => new URL(r.scope).pathname !== '/').forEach(r => void r.unregister()))
+            .catch(() => { });
     });
 }
 window.addEventListener('beforeunload', async () => {
@@ -198,7 +203,7 @@ window.addEventListener('beforeunload', async () => {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
         body: new URLSearchParams({ res: window.innerWidth + 'x' + window.innerHeight }),
-    });
+    }).catch(() => { });
 });
 startListenSSE();
 function onActionClick(e) {

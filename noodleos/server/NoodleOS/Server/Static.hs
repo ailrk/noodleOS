@@ -74,6 +74,27 @@ static paths = do
     $ content
 
 
+-- | The service worker's code. It's among the static files, but served from
+-- the top: a service worker answers only for what's under where it's from.
+serviceWorker :: NoodleOS Text
+serviceWorker = pure (txt_decode (map_findWithDefault "" serviceWorkerFile staticFiles))
+
+
+serviceWorkerFile :: FilePath
+serviceWorkerFile = "serviceWorker.js"
+
+
+-- | What the page is made of: every static file, and a version that's
+-- another when any of them is. The service worker keeps them all, to have
+-- the app when there's no server (js/src/serviceWorker.ts).
+shell :: Value
+shell = object
+  [ "version" .= txt_decode (Base64.encode (SHA256.hash (bs_concat [ bs_packChars path <> SHA256.hash content | (path, content) <- files ])))
+  , "files"   .= [ "/static/" <> path | (path, _) <- files ]
+  ]
+  where files = [ f | f@(path, _) <- map_toList staticFiles, path /= serviceWorkerFile ]
+
+
 -- It's for PWA. More on https://developer.mozilla.org/en-US/docs/Web/Progressive_web_apps/Manifest
 manifest :: NoodleOS Value
 manifest = do
