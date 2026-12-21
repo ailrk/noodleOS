@@ -749,6 +749,24 @@ data Api mode = Api
                           :> QueryParam "hours" Double
                           :> Get '[JSON] Aeson.Value
 
+  -- The state as a file (NoodleOS.Server.Transfer): one room, or everything.
+  , adminExportState      :: mode
+                          :- "admin" :> "transfer"
+                          :> QueryParam "room" Text
+                          :> QueryParam "personal" Bool
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> Get '[JSON] Aeson.Value
+
+  -- A state file taken in, or (without `apply`) what taking it in would do.
+  , adminImportState      :: mode
+                          :- "admin" :> "transfer"
+                          :> QueryParam "apply" Bool
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> ReqBody '[JSON] Aeson.Value
+                          :> Post '[JSON] Aeson.Value
+
   -- Make a room, or change what it grants.
   , adminPutRoom          :: mode
                           :- "admin" :> "rooms"

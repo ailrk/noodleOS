@@ -31,6 +31,7 @@ import * as Presence from './presence.js';
 import * as Theme from '../../theme.js';
 import * as Doc from '../../sync/doc.js';
 import * as Text from '../../sync/text.js';
+import * as Transfer from '../../sync/transfer.js';
 import { uid } from '../../lib/uid.js';
 // ---------------------------------------------------------------------------
 // State (per tab)
@@ -605,6 +606,31 @@ function applyVisibility() {
     for (const [id, mw] of windows) {
         NodeGraph.onWindowVisible(id, mw.workspaceId === activeWorkspaceId);
     }
+}
+// A workspace as a file, and one taken in from a file (sync/transfer.ts; asked for in Settings: desktop/stateFile.ts).
+/** The workspaces there are, the one shown first. */
+export function workspaceList() {
+    const all = store ? Doc.live(store.doc(), 'workspaces').map(ws => ({ id: ws.id, name: ws.name })) : [];
+    return all.sort((a, b) => Number(b.id === activeWorkspaceId) - Number(a.id === activeWorkspaceId));
+}
+export function workspaceSlice(id) {
+    return store ? Transfer.sliceOf(store.doc(), id) : null;
+}
+/** May a window of this plugin be shown here? (Not one of a plugin that isn't installed.) */
+export function canShow(pluginName) { return kinds?.canReopen(pluginName) ?? false; }
+/** A file's workspace becomes a new one here, and is the one shown. */
+export function addWorkspaceFrom(slice) {
+    if (!store)
+        return;
+    const at = Transfer.placesFor(slice, uid);
+    const taken = new Set(Doc.live(store.doc(), 'workspaces').map(ws => ws.name));
+    let name = slice.name;
+    for (let n = 2; taken.has(name); n++)
+        name = `${slice.name} (${n})`;
+    store.edit((doc, stamp) => Transfer.addSlice(doc, slice, at, name, uid, stamp));
+    for (const t of Transfer.textsOf(slice, at))
+        store.edit((doc, stamp) => Text.setText(doc, t.owner, t.text, stamp));
+    switchWorkspace(at.workspaceId);
 }
 function addWorkspace() {
     if (!store)

@@ -408,6 +408,7 @@ library noodleos-server
                           NoodleOS.Server.Workspace
                           NoodleOS.Server.Presence
                           NoodleOS.Server.Admin
+                          NoodleOS.Server.Transfer
                           NoodleOS.Server.Telemetry
                           NoodleOS.Server.People
                           NoodleOS.Server.Handler

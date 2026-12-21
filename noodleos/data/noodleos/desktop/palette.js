@@ -20,6 +20,7 @@ const SETTINGS_TABS = [
     { tab: 'targets', label: tr('Storage'), icon: 'bx-data', admin: true },
     { tab: 'appearance', label: 'Appearance', icon: 'bx-palette', admin: false },
     { tab: 'history', label: 'History', icon: 'bx-history', admin: false },
+    { tab: 'state', label: 'State', icon: 'bx-transfer', admin: false },
     { tab: 'debug', label: 'Debug', icon: 'bx-bug-alt', admin: false },
 ];
 /** How long after the last key the files are asked for. */

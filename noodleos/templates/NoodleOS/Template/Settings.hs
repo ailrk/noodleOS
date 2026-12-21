@@ -95,6 +95,7 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
         tab "targets"    "bx-data"    (tr "Storage")    False
       tab "appearance" "bx-palette" (tr "Appearance") False
       tab "history"    "bx-history" (tr "History")    False
+      tab "state"      "bx-transfer" (tr "State")     False
       tab "debug"      "bx-bug-alt" (tr "Debug")      False
     div_ [class_ "settings-body"] do
       panel "profile" do
@@ -180,6 +181,9 @@ settingsPanel admin profile jsFiles addedJs allBackends' allTargets staticTids o
              , term "hx-get" "/settings/history"
              , term "hx-trigger" "change from:#settings-tab-history"
              , term "hx-swap" "innerHTML" ] mempty
+
+      -- What's here as a file, and a file taken in: drawn by the page (js/src/desktop/stateFile.ts).
+      panel "state" (div_ [id_ "settings-state"] mempty)
 
       -- Drawn by the page (js/src/desktop/debugPanel.ts): most of it is the browser's own.
       panel "debug" (div_ [id_ "settings-debug"] mempty)

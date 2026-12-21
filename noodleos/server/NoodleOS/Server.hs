@@ -37,6 +37,7 @@ import NoodleOS.Server.QQ qualified
 import NoodleOS.Routes (Api (..))
 import NoodleOS.Routes qualified as Routes
 import NoodleOS.Server.Admin qualified
+import NoodleOS.Server.Transfer qualified
 import NoodleOS.Server.Telemetry qualified
 import NoodleOS.Telemetry qualified as Telemetry
 import GHC.Clock (getMonotonicTimeNSec)
@@ -164,6 +165,8 @@ server env = Api
   , adminPlugins               = NoodleOS.Server.Admin.adminPlugins
   , telemetryNow               = NoodleOS.Server.Telemetry.now
   , telemetryHistory           = NoodleOS.Server.Telemetry.history
+  , adminExportState           = NoodleOS.Server.Transfer.adminExportState
+  , adminImportState           = NoodleOS.Server.Transfer.adminImportState
   , adminPutRoom               = NoodleOS.Server.Admin.adminPutRoom
   , adminDeleteRoom            = NoodleOS.Server.Admin.adminDeleteRoom
   , adminRemoveFromRoom        = NoodleOS.Server.Admin.adminRemoveFromRoom

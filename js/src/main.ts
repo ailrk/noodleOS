@@ -51,6 +51,7 @@ import * as DesktopSort from './desktop/files/sort.js';
 import * as TargetHealth from './desktop/files/targetHealth.js';
 import * as Thumbnails from './desktop/files/thumbnails.js';
 import * as DebugPanel from './desktop/debugPanel.js';
+import * as StateFile from './desktop/stateFile.js';
 import * as Palette from './desktop/palette.js';
 
 import * as MobileCloseSidebar from './mobile/closeSidebar.js';
@@ -662,5 +663,7 @@ function openSettingsWindow(tab?: string): void {
     choose(handle.body);
     const debug = handle.body.querySelector<HTMLElement>('#settings-debug');
     if (debug) stopDebug = DebugPanel.mount(debug, { clearWorkspace });
+    const state = handle.body.querySelector<HTMLElement>('#settings-state');
+    if (state) StateFile.mount(state);
   });
 }
