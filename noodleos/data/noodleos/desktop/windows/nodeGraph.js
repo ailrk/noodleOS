@@ -1,6 +1,8 @@
 /*
  * Node graph — types, runtime, ports, cables, and orchestrator.
  */
+/** A copy that isn't read is not filled without end: past this many pieces waiting, new ones are left out of it. */
+const MOST_WAITING = 256;
 const nodes = new Map();
 const cables = new Map();
 let cableCounter = 0;
@@ -14,6 +16,7 @@ function registerNode(windowId, hasOutput) {
     nodes.set(windowId, { inputHandlers: new Map(), hasOutput });
 }
 function unregisterNode(windowId) {
+    endLive(nodes.get(windowId));
     nodes.delete(windowId);
     for (const [id, c] of cables) {
         if (c.fromWindowId === windowId || c.toWindowId === windowId) {
@@ -29,18 +32,69 @@ function connect(fromWindowId, toWindowId, toPortName) {
     const cable = { id, fromWindowId, toWindowId, toPortName };
     cables.set(id, cable);
     // What the node holds now goes down the new cable: connecting is asking for it.
-    const last = nodes.get(fromWindowId)?.last;
-    if (last)
-        deliver(cable, last, new Set([fromWindowId]));
+    const node = nodes.get(fromWindowId);
+    const now = node?.live && !node.live.over ? copyFor(node.live, id) : node?.last;
+    if (now)
+        deliver(cable, now, new Set([fromWindowId]));
     return id;
 }
-/** Keep what a node sent, for cables to come. (Not a stream: it's read once, by whoever had it.) */
-function remember(windowId, data) {
-    const node = nodes.get(windowId);
-    if (node && data.kind !== 'stream')
-        node.last = data;
+/** A copy of a live stream for one cable: what comes from now on. */
+function copyFor(live, cableId) {
+    const value = new ReadableStream({
+        start: controller => { live.copies.set(cableId, controller); },
+        cancel: () => { live.copies.delete(cableId); },
+    });
+    return { kind: 'stream', value, format: live.format };
+}
+/** Read a node's stream, handing each piece to every copy there is then; when it ends, so do they. */
+async function passOn(live) {
+    try {
+        for (;;) {
+            const { done, value } = await live.reader.read();
+            if (done)
+                break;
+            for (const copy of live.copies.values())
+                if ((copy.desiredSize ?? 0) > -MOST_WAITING)
+                    copy.enqueue(value);
+        }
+    }
+    catch { /* the stream broke: it's over */ }
+    live.over = true;
+    for (const copy of live.copies.values()) {
+        try {
+            copy.close();
+        }
+        catch { /* already closed by its reader */ }
+    }
+    live.copies.clear();
+}
+function endLive(node) {
+    node?.live?.reader.cancel().catch(() => { });
+    if (node)
+        node.live = undefined;
+}
+/** What a node sends, to every cable from it; kept, for the cables to come. */
+function send(fromWindowId, data, visited) {
+    const node = nodes.get(fromWindowId);
+    if (!node)
+        return;
+    endLive(node);
+    node.last = data.kind === 'stream' ? undefined : data;
+    const live = data.kind === 'stream' ? { format: data.format, reader: data.value.getReader(), copies: new Map(), over: false } : undefined;
+    node.live = live;
+    for (const c of getCablesFrom(fromWindowId))
+        deliver(c, live ? copyFor(live, c.id) : data, visited);
+    if (live)
+        void passOn(live);
 }
 function disconnect(cableId) {
+    // Its copy of a stream, if it has one, ends here.
+    const copies = nodes.get(cables.get(cableId)?.fromWindowId ?? '')?.live?.copies;
+    try {
+        copies?.get(cableId)?.close();
+    }
+    catch { /* already closed by its reader */ }
+    copies?.delete(cableId);
     cables.delete(cableId);
 }
 function getCablesFrom(windowId) {
@@ -50,9 +104,7 @@ function getCablesTo(windowId) {
     return [...cables.values()].filter(c => c.toWindowId === windowId);
 }
 function runtimeEmit(fromWindowId, data) {
-    remember(fromWindowId, data);
-    for (const c of getCablesFrom(fromWindowId))
-        deliver(c, data, new Set([fromWindowId]));
+    send(fromWindowId, data, new Set([fromWindowId]));
 }
 function deliver(cable, data, visited) {
     const handler = nodes.get(cable.toWindowId)?.inputHandlers.get(cable.toPortName);
@@ -61,11 +113,9 @@ function deliver(cable, data, visited) {
     Promise.resolve(handler(data)).then(result => {
         if (result === null || visited.has(cable.toWindowId))
             return;
-        remember(cable.toWindowId, result);
         const nextVisited = new Set(visited);
         nextVisited.add(cable.toWindowId);
-        for (const next of getCablesFrom(cable.toWindowId))
-            deliver(next, result, nextVisited);
+        send(cable.toWindowId, result, nextVisited);
     });
 }
 // ---------------------------------------------------------------------------

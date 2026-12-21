@@ -12,7 +12,13 @@ import type { CableEnds } from '../../sync/doc.js'
 export interface NodeFileData   { kind: 'file';   value: { path: string; name: string; mime: string; target?: string; url?: string } }
 export interface NodeTextData   { kind: 'text';   value: string }
 export interface NodeBufferData { kind: 'buffer'; value: ArrayBuffer }
-export interface NodeStreamData { kind: 'stream'; value: ReadableStream<Uint8Array> }
+/**
+ * Bytes as they come. `format` says what they are, for whoever reads them
+ * (e.g. { encoding: 'signal/f32', rate, channels }). A stream a node sends is
+ * live: every cable from the node gets its own copy of it, from the moment
+ * it's connected, so several can read it and one connected late joins in.
+ */
+export interface NodeStreamData { kind: 'stream'; value: ReadableStream<Uint8Array>; format?: Record<string, unknown> }
 /**
  * JSON, with what it is: `type` names its shape, e.g. 'runner.input'. Outputs
  * declare it (output.type) and the graph stamps it on what they emit; inputs
@@ -64,7 +70,20 @@ interface NodeEntry {
   hasOutput: boolean
   /** What it last sent out: a cable connected afterwards starts with it. */
   last?: NodeData
+  /** The stream it's sending, if it is: a cable connected afterwards joins it. */
+  live?: Live
 }
+
+/** A stream being passed on to every cable from its node: each has a copy of its own (`copies`, by cable). */
+interface Live {
+  format?: Record<string, unknown>
+  reader:  ReadableStreamDefaultReader<Uint8Array>
+  copies:  Map<string, ReadableStreamDefaultController<Uint8Array>>
+  over:    boolean
+}
+
+/** A copy that isn't read is not filled without end: past this many pieces waiting, new ones are left out of it. */
+const MOST_WAITING = 256
 
 interface Cable {
   id: string
@@ -90,6 +109,7 @@ function registerNode(windowId: string, hasOutput: boolean): void {
 }
 
 function unregisterNode(windowId: string): void {
+  endLive(nodes.get(windowId))
   nodes.delete(windowId)
   for (const [id, c] of cables) {
     if (c.fromWindowId === windowId || c.toWindowId === windowId) {
@@ -107,18 +127,57 @@ function connect(fromWindowId: string, toWindowId: string, toPortName: string): 
   const cable = { id, fromWindowId, toWindowId, toPortName }
   cables.set(id, cable)
   // What the node holds now goes down the new cable: connecting is asking for it.
-  const last = nodes.get(fromWindowId)?.last
-  if (last) deliver(cable, last, new Set([fromWindowId]))
+  const node = nodes.get(fromWindowId)
+  const now = node?.live && !node.live.over ? copyFor(node.live, id) : node?.last
+  if (now) deliver(cable, now, new Set([fromWindowId]))
   return id
 }
 
-/** Keep what a node sent, for cables to come. (Not a stream: it's read once, by whoever had it.) */
-function remember(windowId: string, data: NodeData): void {
-  const node = nodes.get(windowId)
-  if (node && data.kind !== 'stream') node.last = data
+/** A copy of a live stream for one cable: what comes from now on. */
+function copyFor(live: Live, cableId: string): NodeData {
+  const value = new ReadableStream<Uint8Array>({
+    start:  controller => { live.copies.set(cableId, controller) },
+    cancel: () => { live.copies.delete(cableId) },
+  })
+  return { kind: 'stream', value, format: live.format }
+}
+
+/** Read a node's stream, handing each piece to every copy there is then; when it ends, so do they. */
+async function passOn(live: Live): Promise<void> {
+  try {
+    for (;;) {
+      const { done, value } = await live.reader.read()
+      if (done) break
+      for (const copy of live.copies.values()) if ((copy.desiredSize ?? 0) > -MOST_WAITING) copy.enqueue(value)
+    }
+  } catch { /* the stream broke: it's over */ }
+  live.over = true
+  for (const copy of live.copies.values()) { try { copy.close() } catch { /* already closed by its reader */ } }
+  live.copies.clear()
+}
+
+function endLive(node: NodeEntry | undefined): void {
+  node?.live?.reader.cancel().catch(() => {})
+  if (node) node.live = undefined
+}
+
+/** What a node sends, to every cable from it; kept, for the cables to come. */
+function send(fromWindowId: string, data: NodeData, visited: Set<string>): void {
+  const node = nodes.get(fromWindowId)
+  if (!node) return
+  endLive(node)
+  node.last = data.kind === 'stream' ? undefined : data
+  const live = data.kind === 'stream' ? { format: data.format, reader: data.value.getReader(), copies: new Map(), over: false } : undefined
+  node.live = live
+  for (const c of getCablesFrom(fromWindowId)) deliver(c, live ? copyFor(live, c.id) : data, visited)
+  if (live) void passOn(live)
 }
 
 function disconnect(cableId: string): void {
+  // Its copy of a stream, if it has one, ends here.
+  const copies = nodes.get(cables.get(cableId)?.fromWindowId ?? '')?.live?.copies
+  try { copies?.get(cableId)?.close() } catch { /* already closed by its reader */ }
+  copies?.delete(cableId)
   cables.delete(cableId)
 }
 
@@ -131,8 +190,7 @@ function getCablesTo(windowId: string): Cable[] {
 }
 
 function runtimeEmit(fromWindowId: string, data: NodeData): void {
-  remember(fromWindowId, data)
-  for (const c of getCablesFrom(fromWindowId)) deliver(c, data, new Set([fromWindowId]))
+  send(fromWindowId, data, new Set([fromWindowId]))
 }
 
 function deliver(cable: Cable, data: NodeData, visited: Set<string>): void {
@@ -141,10 +199,9 @@ function deliver(cable: Cable, data: NodeData, visited: Set<string>): void {
 
   Promise.resolve(handler(data)).then(result => {
     if (result === null || visited.has(cable.toWindowId)) return
-    remember(cable.toWindowId, result)
     const nextVisited = new Set(visited)
     nextVisited.add(cable.toWindowId)
-    for (const next of getCablesFrom(cable.toWindowId)) deliver(next, result, nextVisited)
+    send(cable.toWindowId, result, nextVisited)
   })
 }
 

@@ -683,8 +683,13 @@ window.noodleos.registerPlugin({
 
 Values flowing between nodes have a `kind`: `file`, `text`, `json`, `buffer`, `stream` or
 `signal`. A cable only connects to an input that accepts its kind. A cable connected to a
-node that has already sent something starts with what it last sent (a stream excepted: it's
-read once).
+node that has already sent something starts with what it last sent.
+
+A `stream` is `{ kind: 'stream', value, format }`: a `ReadableStream` of bytes, and what
+they are (`format`, for whoever reads them). A stream a node sends is live: every cable from
+the node gets its own copy, from the moment it's connected, so several nodes can read it and
+one connected late joins in. A node that changes a stream as it passes returns another
+(`value.pipeThrough(...)`).
 
 A `file` is `{ path, name, mime, target, url }`: where it is, and `url` to fetch its bytes
 from, as a stream (`(await fetch(url)).body`) or all at once. The window a picture, a video
