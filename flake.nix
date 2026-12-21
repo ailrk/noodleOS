@@ -43,6 +43,9 @@
               # OneNote notebooks as a backend plugin.
               noodleos-onenote = hfinal.callPackage ./plugins/onenote/default.nix {};
 
+              # SMB shares as a backend plugin. Its tests run Samba's smbd, where there is one.
+              noodleos-smb = hfinal.callPackage ./plugins/smb/default.nix {};
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -104,6 +107,9 @@
         noodleos-onenote =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-onenote;
 
+        noodleos-smb =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-smb;
+
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
@@ -140,6 +146,7 @@
             noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
             noodleos-gcs = pkgs.noodleos-gcs;
+            noodleos-smb = pkgs.noodleos-smb;
             noodleos-onenote = pkgs.noodleos-onenote;
           };
         };

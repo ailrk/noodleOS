@@ -8,6 +8,7 @@ build:
     cd plugins/oauth && cabal2nix . > default.nix
     cd plugins/gdrive && cabal2nix . > default.nix
     cd plugins/gcs && cabal2nix . > default.nix
+    cd plugins/smb && cabal2nix . > default.nix
     cd plugins/onenote && cabal2nix . > default.nix
     cd plugins/sftp && cabal2nix . > default.nix
     cd plugins/webdav && cabal2nix . > default.nix

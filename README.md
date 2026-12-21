@@ -498,6 +498,45 @@ once by hand first (`ssh ann@files.example.com`) to accept it. The connection is
 when first needed and again if it drops. Links show as what they point to; uploads are
 written beside the file and put in place when whole, where the server can do that.
 
+### SMB
+
+Shares on Windows machines, Samba servers and NAS boxes are served by the
+[`noodleos-smb`](plugins/smb) plugin (`nix build .#noodleos-smb`, or
+`cabal build exe:noodleos-smb`). It speaks SMB itself (SMB 2.0.2 to 3.0.2), so nothing
+needs mounting and no other program is run.
+
+```toml
+[[backend_plugin]]
+type    = "smb"
+command = ["noodleos-smb"]
+env     = ["NOODLEOS_SMB_PASSWORD"]
+
+[[target]]
+type     = "smb"
+host     = "nas.local"
+share    = "photos"
+username = "alice"            # or "WORKGROUP\\alice"; leave out to come as a guest
+# folder       = "2026/trips"            # a folder in the share, not all of it
+# password_env = "NAS_PASSWORD"          # default NOODLEOS_SMB_PASSWORD
+# port         = 445
+```
+
+The password never goes in the config file: `password_env` names the environment variable
+that holds it, and that variable must be among the plugin's `env`. It isn't sent to the
+server either: signing in is NTLMv2, which proves the password is known without saying it.
+
+- Every packet of a signed-in session is signed, and an answer that isn't signed by the
+  server is refused, so nothing between the two can change what's said. The contents
+  aren't encrypted: a share that insists on encryption, or on SMB 3.1.1, or on Kerberos,
+  can't be opened.
+- The server tells of changes as they happen (the share is watched, with everything under
+  it), so what others do shows at once. A server that won't watch is walked every six
+  hours instead. Samba tells of what's done through it anywhere in the share, but of
+  what's done on its own disk only at the top of the share.
+- One connection serves all requests to a target, many at once; it's made again if it
+  drops. Files move a megabyte at a time where the server allows.
+- Links in a share are shown as what they lead to, and deleted as themselves.
+
 ### Login
 
 Out of the box, anyone who can reach the server can use it. To have people log in, give
@@ -1051,7 +1090,7 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 ```
 
 The server and the storage plugins are separate packages: `noodleos`, and `noodleos-s3`,
-`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-gdrive` and `noodleos-onenote` (`nix build .#noodleos-s3`, and
+`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp`, `noodleos-smb`, `noodleos-gdrive` and `noodleos-onenote` (`nix build .#noodleos-s3`, and
 so on). The module's `<plugin>.enable` starts the plugin with the server, and
 `<plugin>.targets` are its targets, with the same settings as in a config file (in Nix's
 spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, …). A
@@ -1069,7 +1108,7 @@ separate programs as everywhere else.
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin
-docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote)
+docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive, onenote, smb)
 docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
 ```
 

@@ -115,7 +115,7 @@ in
           description = ''
             Other backend plugins: programs noodleos starts to serve more kinds of storage,
             each adding a target type (see the README's "Backend plugins"). The ones that
-            come with noodleos have options of their own (gdrive, onenote, s3, gcs, webdav, sftp).
+            come with noodleos have options of their own (gdrive, onenote, s3, gcs, webdav, sftp, smb).
             Targets of these types go in configFile or extraConfigs.
           '';
           type = lib.types.listOf (lib.types.submodule {
@@ -211,6 +211,20 @@ in
           };
         };
 
+        smb = pluginOptions {
+          name = "SMB share";
+          package = "noodleos-smb";
+          targetsDescription = "Shares on Windows machines, Samba servers and NAS boxes. Passwords come from `environment`, never from here.";
+          target = {
+            host = lib.mkOption { type = lib.types.str; description = "The server: its name, or its address."; };
+            share = lib.mkOption { type = lib.types.str; description = "The share's name."; };
+            folder = optional "A folder in the share to serve; default all of it.";
+            username = optional "Who to sign in as: user, or DOMAIN\\user. Default a guest.";
+            passwordEnv = optional "The variable (in `environment`) with the password; default NOODLEOS_SMB_PASSWORD.";
+            port = lib.mkOption { type = lib.types.nullOr lib.types.port; default = null; description = "The port; default 445."; };
+          };
+        };
+
         sftp = pluginOptions {
           name = "SFTP";
           package = "noodleos-sftp";
@@ -270,6 +284,10 @@ in
           { type = "webdav"; program = "noodleos-webdav"; options = cfg.webdav;
             named = t: [ (if t.passwordEnv == null then "NOODLEOS_WEBDAV_PASSWORD" else t.passwordEnv) ];
             settings = t: { inherit (t) url username; password_env = t.passwordEnv; };
+          }
+          { type = "smb"; program = "noodleos-smb"; options = cfg.smb;
+            named = t: [ (if t.username == null then null else if t.passwordEnv == null then "NOODLEOS_SMB_PASSWORD" else t.passwordEnv) ];
+            settings = t: { inherit (t) host share folder username port; password_env = t.passwordEnv; };
           }
           { type = "sftp"; program = "noodleos-sftp"; options = cfg.sftp;
             named = _: [];
