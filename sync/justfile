@@ -1,5 +1,5 @@
 cc     := env_var_or_default("CC", "cc")
-warn   := "-std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc"
+warn   := "-pthread -std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc"
 lib    := "src/base/base_arena.c \
            src/base/base_string.c \
            src/os/os_linux.c \

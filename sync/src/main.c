@@ -46,7 +46,7 @@ int main(int argc, char **argv) {
         if (!Http_Open(arena, url, token, &http)) OS_DieF("'%.*s' isn't a server's address (http://… or https://…)", Str8Expand(url));
         if (!OS_MakeDirs(root) || !Sync_ConfigWrite(root, url, token)) OS_DieF("'%.*s' couldn't be made a synced folder", Str8Expand(root));
         /* Asked once now: a wrong address or token is found out here, not later. */
-        HttpResponse listed = Http_Do(arena, &http, "GET", Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
+        HttpResponse listed = Http_Do(arena, &http, 0, "GET", Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
         if (listed.status == 401)      OS_Die(Str8Lit("the server doesn't know that token"));
         else if (listed.status != 200) OS_DieF("the server at %.*s wasn't reached (it's written down all the same: `noodle-sync once` tries again)", Str8Expand(http.base));
         OS_PrintF("'%.*s' is a synced folder now. `noodle-sync run` keeps it the same.\n", Str8Expand(root));

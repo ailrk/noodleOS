@@ -621,7 +621,7 @@ stopped, `once` makes it the same now, `status` says what would be done.
   is kept beside it as "name (conflict, machine, date)", and both are then
   on both sides.
 - Files are told apart by size and time; links aren't synced; a file is
-  sent whole. For `https://` the `curl` program does the talking.
+  sent whole, several files at once. For `https://` the `curl` program does the talking.
 - Linux for now: the rest of the program is written to one small boundary
   (`sync/src/os/os.h`) that the other systems are still to be written for.
 

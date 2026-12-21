@@ -75,6 +75,12 @@ OS_Proc OS_ProcStart(String8 *argv, u32 argc);
 i32     OS_ProcWait(OS_Proc *proc);                /* closes `out`; its exit code */
 void    OS_ProcStop(OS_Proc *proc);                /* ends it, and waits */
 
+/* threads: run fn(ctx) on `count` threads (the caller is one of them) and
+ * wait for all. Workers pull work themselves, e.g. with AtomicFetchAdd on
+ * an index in ctx. */
+typedef void OS_ThreadFn(void *ctx);
+void    OS_ParallelRun(u32 count, OS_ThreadFn *fn, void *ctx);
+
 /* watching directories: told when anything in one of them is made, written,
  * renamed or removed. Not their subdirectories: add each. */
 typedef struct OS_Watch OS_Watch;

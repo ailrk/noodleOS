@@ -52,6 +52,7 @@ typedef struct {
     b32      chunk_end;     /* Body_Chunked: the chunk is over, and the \r\n after it is still to come */
     b32      done;
     b32      broken;        /* the connection ended before the body did */
+    b32      closing;       /* the server said it hangs up after this answer */
 } Reader;
 
 internal b32 reader_fill(Reader *r) {
@@ -107,6 +108,7 @@ internal i32 reader_head(Reader *r, Arena *arena, String8 *entry) {
         if (header_is(line, "content-length", &v))         { r->kind = Body_Length; r->left = Str8ToU64(v, 10); }
         else if (header_is(line, "transfer-encoding", &v)) { if (Str8FindSubstr(v, Str8Lit("chunked")) != STR8_NOT_FOUND) { r->kind = Body_Chunked; r->left = 0; } }
         else if (header_is(line, "x-sync-entry", &v))      { *entry = Str8Copy(arena, v); }
+        else if (header_is(line, "connection", &v))        { r->closing = Str8FindSubstr(v, Str8Lit("close")) != STR8_NOT_FOUND; }
     }
     if (r->kind == Body_Length && r->left == 0) r->done = b_true;
     ScratchRelease(scratch);
@@ -158,10 +160,11 @@ internal usize reader_body(Reader *r, u8 *out, usize cap) {
 /* http://, spoken here                                                */
 /* ------------------------------------------------------------------ */
 
-/* connect and send the request; -1 if that couldn't be done */
-internal i32 plain_send(Http *http, char const *method, String8 path, String8 send) {
+/* send the request, over `fd` or (-1) a connection made for it; -1 if that
+ * couldn't be done. `lasting`: the connection is asked to be kept after. */
+internal i32 plain_send(Http *http, i32 fd, b32 lasting, char const *method, String8 path, String8 send) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    i32 fd = OS_TcpConnect(http->host, http->port);
+    if (fd < 0) fd = OS_TcpConnect(http->host, http->port);
     i32 body = -1;
     b32 ok = fd >= 0;
     u64 size = 0;
@@ -176,7 +179,7 @@ internal i32 plain_send(Http *http, char const *method, String8 path, String8 se
         Str8ListPushF(scratch.arena, &head, "%s %.*s%.*s HTTP/1.1\r\n", method, Str8Expand(http->prefix), Str8Expand(path));
         Str8ListPushF(scratch.arena, &head, "Host: %.*s:%u\r\n", Str8Expand(http->host), (unsigned)http->port);
         Str8ListPushF(scratch.arena, &head, "Authorization: Bearer %.*s\r\n", Str8Expand(http->token));
-        Str8ListPushF(scratch.arena, &head, "Connection: close\r\n");
+        Str8ListPushF(scratch.arena, &head, "Connection: %s\r\n", lasting ? "keep-alive" : "close");
         if (send.size || method[0] == 'P') Str8ListPushF(scratch.arena, &head, "Content-Length: %llu\r\n", (unsigned long long)size);
         Str8ListPushF(scratch.arena, &head, "\r\n");
         ok = OS_WriteFull(fd, Str8ListJoin(scratch.arena, &head, Str8Lit("")));
@@ -207,9 +210,12 @@ internal Reader reader_on(Arena *arena, i32 fd) {
     return r;
 }
 
-internal HttpResponse plain_do(Arena *arena, Http *http, char const *method, String8 path, String8 send, String8 keep) {
+/* One request and its answer. *fd: the connection to use (-1: none yet);
+ * after, the connection if it can be used again, else -1. */
+internal HttpResponse plain_once(Arena *arena, Http *http, i32 *conn, b32 lasting, char const *method, String8 path, String8 send, String8 keep) {
     HttpResponse res = {0};
-    i32 fd = plain_send(http, method, path, send);
+    i32 fd = plain_send(http, *conn, lasting, method, path, send);
+    *conn = -1;
     if (fd < 0) return res;
     ArenaTemp scratch = ScratchGet(&arena, 1);
     Reader r = reader_on(scratch.arena, fd);
@@ -228,9 +234,26 @@ internal HttpResponse plain_do(Arena *arena, Http *http, char const *method, Str
     }
     /* (an answer cut short is no answer: half a file isn't the file) */
     res.status = ok && !r.broken ? status : 0;
-    OS_Close(fd);
+    /* It's kept when the answer was read to its end, and the end was said (not: until the server hangs up). */
+    if (lasting && res.status && r.done && !r.closing && r.kind != Body_UntilClose && r.len == 0) *conn = fd;
+    else OS_Close(fd);
     ScratchRelease(scratch);
     return res;
+}
+
+internal HttpResponse plain_do(Arena *arena, Http *http, HttpConn *conn, char const *method, String8 path, String8 send, String8 keep) {
+    i32 fd = conn ? conn->fd : -1;
+    b32 kept = fd >= 0;
+    HttpResponse res = plain_once(arena, http, &fd, conn != 0, method, path, send, keep);
+    /* A kept connection the server had let go of meanwhile: asked again, over a new one. */
+    if (!res.status && kept) res = plain_once(arena, http, &fd, b_true, method, path, send, keep);
+    if (conn) conn->fd = fd;
+    return res;
+}
+
+void Http_ConnClose(HttpConn *conn) {
+    OS_Close(conn->fd);
+    conn->fd = -1;
 }
 
 /* ------------------------------------------------------------------ */
@@ -267,7 +290,8 @@ internal HttpResponse curl_do(Arena *arena, Http *http, char const *method, Stri
     ArenaTemp scratch = ScratchGet(&arena, 1);
     String8 argv[24];
     u32 n = curl_argv(scratch.arena, http, method, path, argv);
-    String8 into = keep.size ? keep : Str8F(scratch.arena, "/tmp/noodle-sync-%llu.answer", (unsigned long long)OS_TimeUnixMs());
+    static u32 answers;     /* (a name of its own for each: several ask at once) */
+    String8 into = keep.size ? keep : Str8F(scratch.arena, "/tmp/noodle-sync-%llu-%u.answer", (unsigned long long)OS_TimeUnixMs(), AtomicFetchAdd(&answers, 1));
     argv[n++] = Str8Lit("-o");
     argv[n++] = into;
     argv[n++] = Str8Lit("-w");
@@ -294,8 +318,8 @@ internal HttpResponse curl_do(Arena *arena, Http *http, char const *method, Stri
     return res;
 }
 
-HttpResponse Http_Do(Arena *arena, Http *http, char const *method, String8 path, String8 send, String8 keep) {
-    return http->tls ? curl_do(arena, http, method, path, send, keep) : plain_do(arena, http, method, path, send, keep);
+HttpResponse Http_Do(Arena *arena, Http *http, HttpConn *conn, char const *method, String8 path, String8 send, String8 keep) {
+    return http->tls ? curl_do(arena, http, method, path, send, keep) : plain_do(arena, http, conn, method, path, send, keep);
 }
 
 /* ------------------------------------------------------------------ */
@@ -329,7 +353,7 @@ HttpStream *Http_StreamOpen(Arena *arena, Http *http, String8 path) {
         ScratchRelease(scratch);
         return s->curl.pid ? s : 0;
     }
-    i32 fd = plain_send(http, "GET", path, Str8Lit(""));
+    i32 fd = plain_send(http, -1, b_false, "GET", path, Str8Lit(""));
     if (fd < 0) return 0;
     s->reader = reader_on(arena, fd);
     s->framed = b_true;

@@ -8,9 +8,10 @@
 /*
  * Asking the server, with the device's token.
  *
- * http:// is spoken here: a small HTTP/1.1 client, a connection a request,
- * bodies by Content-Length, answers by Content-Length, in chunks, or until
- * the server hangs up. https:// runs the curl program, so there's no TLS
+ * http:// is spoken here: a small HTTP/1.1 client, bodies by
+ * Content-Length, answers by Content-Length, in chunks, or until the server
+ * hangs up. A connection is kept between requests where the caller has one
+ * to keep it in (HttpConn): asking for many files doesn't connect for each. https:// runs the curl program, so there's no TLS
  * code here to get wrong (as gyt does, and as ssh does the crypto for ssh).
  * Both are behind the two calls below; nothing else knows which it was.
  */
@@ -30,13 +31,21 @@ typedef struct {
     String8 body;       /* what was answered, when it wasn't put in a file */
 } HttpResponse;
 
+/* A connection kept between requests: one a thread, never shared. Begin
+ * with HTTP_CONN_NONE; it's made when first needed, and made again when the
+ * server has let go of it. (https: curl connects by itself each time.) */
+typedef struct { i32 fd; } HttpConn;
+#define HTTP_CONN_NONE ((HttpConn){ -1 })
+void         Http_ConnClose(HttpConn *conn);
+
 /* false: not an address (http://… or https://…) */
 b32          Http_Open(Arena *arena, String8 url, String8 token, Http *out);
 
-/* `path`: from the server's address ("/sync/tree"). `send`: a file whose
+/* `conn`: the connection to ask over and keep (0: one for this request).
+ * `path`: from the server's address ("/sync/tree"). `send`: a file whose
  * bytes are the request's body (empty: none). `keep`: a file the answer's
  * body is written to when the answer is 200 (empty: it's in `body`). */
-HttpResponse Http_Do(Arena *arena, Http *http, char const *method, String8 path, String8 send, String8 keep);
+HttpResponse Http_Do(Arena *arena, Http *http, HttpConn *conn, char const *method, String8 path, String8 send, String8 keep);
 
 /* an answer that's held open, read a line at a time */
 typedef struct HttpStream HttpStream;

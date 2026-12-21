@@ -98,10 +98,13 @@ SyncTree Sync_ScanLocal(Arena *arena, String8 root, struct OS_Watch *watch) {
 /* doing what the plan says                                            */
 /* ------------------------------------------------------------------ */
 
+/* Whoever is doing the plan's work: the pass itself, and each of the
+ * threads that fetch and send (each with an arena and a connection of its own). */
 typedef struct {
-    SyncCtx *ctx;
-    Arena   *arena;         /* gone when the pass is over */
-    u32      done, failed;
+    SyncCtx  *ctx;
+    Arena    *arena;        /* gone when the work is over */
+    HttpConn *conn;
+    u32       done, failed;
 } Pass;
 
 /* what became of a path: what the base has for it from now on */
@@ -164,7 +167,7 @@ internal void make_parent(Pass *p, String8 path) {
 internal b32 fetch(Pass *p, SyncAct *a, SyncStat *remote) {
     make_parent(p, a->path);
     String8 part = part_of(p, a->path);
-    HttpResponse res = Http_Do(p->arena, &p->ctx->http, "GET", there(p, "file", a->path), Str8Lit(""), part);
+    HttpResponse res = Http_Do(p->arena, &p->ctx->http, p->conn, "GET", there(p, "file", a->path), Str8Lit(""), part);
     SyncItem got = {0};
     if (res.status == 200 && Sync_ParseEntry(p->arena, res.entry, &got) && got.st.kind == Sync_File
         && OS_StatPath(part).size == got.st.size) {
@@ -192,7 +195,7 @@ internal Outcome do_download(Pass *p, SyncAct *a) {
 
 internal Outcome do_upload(Pass *p, SyncAct *a) {
     String8 path = Str8F(p->arena, "%.*s&if=%.*s", Str8Expand(there(p, "file", a->path)), Str8Expand(believed(p, a->remote)));
-    HttpResponse res = Http_Do(p->arena, &p->ctx->http, "PUT", path, here(p, a->path), Str8Lit(""));
+    HttpResponse res = Http_Do(p->arena, &p->ctx->http, p->conn, "PUT", path, here(p, a->path), Str8Lit(""));
     SyncItem got = {0};
     if (res.status == 409) return fail(p, a, "changed there meanwhile");
     if (res.status != 200 || !Sync_ParseEntry(p->arena, Str8Trim(res.body), &got)) return fail(p, a, "couldn't be sent");
@@ -272,7 +275,7 @@ internal Outcome do_act(Pass *p, SyncAct *a) {
         p->done++;
         return outcome_now(a, dir, dir);
     case SyncAct_MkdirRemote: {
-        HttpResponse res = Http_Do(p->arena, &p->ctx->http, "POST", there(p, "dir", a->path), Str8Lit(""), Str8Lit(""));
+        HttpResponse res = Http_Do(p->arena, &p->ctx->http, p->conn, "POST", there(p, "dir", a->path), Str8Lit(""), Str8Lit(""));
         if (res.status != 200) return fail(p, a, "the folder couldn't be made there");
         say(p, "made there", a->path);
         p->done++;
@@ -286,7 +289,7 @@ internal Outcome do_act(Pass *p, SyncAct *a) {
         return outcome_none();
     case SyncAct_DeleteRemote: {
         String8 path = Str8F(p->arena, "%.*s&if=%.*s", Str8Expand(there(p, "file", a->path)), Str8Expand(believed(p, a->remote)));
-        HttpResponse res = Http_Do(p->arena, &p->ctx->http, "DELETE", path, Str8Lit(""), Str8Lit(""));
+        HttpResponse res = Http_Do(p->arena, &p->ctx->http, p->conn, "DELETE", path, Str8Lit(""), Str8Lit(""));
         if (res.status != 200) return fail(p, a, res.status == 409 ? "changed there meanwhile" : "couldn't be removed there");
         say(p, "removed there", a->path);
         p->done++;
@@ -298,17 +301,61 @@ internal Outcome do_act(Pass *p, SyncAct *a) {
 
 internal b32 is_delete(SyncActKind k) { return k == SyncAct_DeleteLocal || k == SyncAct_DeleteRemote; }
 
+/* What's about one file and nothing else: these don't wait for each other,
+ * and are done several at once. (What's about a folder isn't: what's in it
+ * hangs on it.) */
+internal b32 is_file_work(SyncAct *a) {
+    if (a->local.kind == Sync_Dir || a->remote.kind == Sync_Dir) return b_false;
+    switch (a->kind) {
+    case SyncAct_Upload: case SyncAct_Download: case SyncAct_Adopt: case SyncAct_Conflict:
+    case SyncAct_DeleteLocal: case SyncAct_DeleteRemote: return b_true;
+    default: return b_false;
+    }
+}
+
+#define WORKERS_AT_MOST 8
+
+/* The files' work, for the threads to take from: each takes the next. */
+typedef struct {
+    SyncCtx *ctx;
+    SyncPlan plan;
+    u32     *which;         /* the plan's entries to do */
+    u32      count, next;
+    Outcome *outcomes;      /* by the plan's entries: each is written by the one thread that did it */
+    u32      done, failed;
+} FileWork;
+
+internal void file_worker(void *arg) {
+    FileWork *w = (FileWork*)arg;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    HttpConn  conn = HTTP_CONN_NONE;
+    Pass      pass = { w->ctx, scratch.arena, &conn, 0, 0 };
+    for (;;) {
+        u32 n = AtomicFetchAdd(&w->next, 1);
+        if (n >= w->count) break;
+        ArenaTemp one = ArenaTempBegin(scratch.arena);
+        w->outcomes[w->which[n]] = do_act(&pass, &w->plan.v[w->which[n]]);
+        ArenaTempEnd(one);
+    }
+    Http_ConnClose(&conn);
+    AtomicFetchAdd(&w->done, pass.done);
+    AtomicFetchAdd(&w->failed, pass.failed);
+    ScratchRelease(scratch);
+}
+
 SyncPassResult Sync_Pass(SyncCtx *ctx) {
     SyncPassResult result = {0};
     ArenaTemp scratch = ScratchGet(0, 0);
-    Pass pass = { ctx, scratch.arena, 0, 0 };
+    HttpConn  conn = HTTP_CONN_NONE;
+    Pass pass = { ctx, scratch.arena, &conn, 0, 0 };
     Pass *p = &pass;
 
-    HttpResponse listed = Http_Do(p->arena, &ctx->http, "GET", Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
+    HttpResponse listed = Http_Do(p->arena, &ctx->http, p->conn, "GET", Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
     result.reached = listed.status != 0;
     if (listed.status != 200) {
         if (listed.status == 401) OS_EPrintF("the server doesn't know this device: was it taken away? (run `noodle-sync init` again with a new token)\n");
         else if (listed.status)   OS_EPrintF("the server answered %d: %.*s\n", listed.status, Str8Expand(Str8Trim(listed.body)));
+        Http_ConnClose(&conn);
         ScratchRelease(scratch);
         return result;
     }
@@ -328,22 +375,34 @@ SyncPassResult Sync_Pass(SyncCtx *ctx) {
             SyncAct *a = &plan.v[i];
             if (a->kind != SyncAct_Keep && a->kind != SyncAct_Forget) { OS_PrintF("%-13s %.*s\n", SyncActName(a->kind), Str8Expand(a->path)); result.done++; }
         }
+        Http_ConnClose(&conn);
         ScratchRelease(scratch);
         return result;
     }
 
-    /* What makes and fills goes from the top down, a folder before what's
-     * in it; what removes goes from the bottom up, after it. */
+    /* Folders are made first, from the top down, one before what's in it.
+     * Then the files: fetched, sent and removed several at once (each is by
+     * itself). Then folders are removed, from the bottom up, now empty. */
     Outcome *outcomes = PushArray(p->arena, Outcome, plan.count + 1);
-    for (u32 i = 0; i < plan.count; i++) if (!is_delete(plan.v[i].kind)) outcomes[i] = do_act(p, &plan.v[i]);
-    for (u32 i = plan.count; i-- > 0;)   if (is_delete(plan.v[i].kind))  outcomes[i] = do_act(p, &plan.v[i]);
+    FileWork work = { ctx, plan, PushArray(p->arena, u32, plan.count + 1), 0, 0, outcomes, 0, 0 };
+    for (u32 i = 0; i < plan.count; i++) {
+        SyncAct *a = &plan.v[i];
+        if (is_file_work(a))          work.which[work.count++] = i;
+        else if (!is_delete(a->kind)) outcomes[i] = do_act(p, a);
+    }
+    OS_ParallelRun(Min(work.count, (u32)WORKERS_AT_MOST), file_worker, &work);
+    for (u32 i = plan.count; i-- > 0;) {
+        SyncAct *a = &plan.v[i];
+        if (is_delete(a->kind) && !is_file_work(a)) outcomes[i] = do_act(p, a);
+    }
 
     SyncBase next = { PushArray(p->arena, SyncBaseItem, plan.count + 1), 0 };
     for (u32 i = 0; i < plan.count; i++) if (outcomes[i].has) next.v[next.count++] = outcomes[i].item;
     if (!Sync_BaseSave(base_file, next)) OS_EPrintF("what was synced couldn't be written down (%.*s): it will be worked out again\n", Str8Expand(base_file));
 
-    result.done   = p->done;
-    result.failed = p->failed;
+    result.done   = p->done + work.done;
+    result.failed = p->failed + work.failed;
+    Http_ConnClose(&conn);
     ScratchRelease(scratch);
     return result;
 }

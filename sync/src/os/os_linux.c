@@ -20,6 +20,7 @@
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
+#include <pthread.h>
 
 /* the OS wants NUL-terminated paths; build them on scratch */
 #define WithCPath(var, path, body) do {                         \
@@ -308,6 +309,28 @@ void OS_ProcStop(OS_Proc *proc) {
     if (!proc->pid) return;
     kill((pid_t)proc->pid, SIGTERM);
     OS_ProcWait(proc);
+}
+
+typedef struct { OS_ThreadFn *fn; void *ctx; } os_thread_start;
+
+internal void *os_thread_main(void *p) {
+    os_thread_start *st = (os_thread_start*)p;
+    st->fn(st->ctx);
+    ScratchThreadFree();   /* thread-local scratch reservations die with the thread */
+    return 0;
+}
+
+void OS_ParallelRun(u32 count, OS_ThreadFn *fn, void *ctx) {
+    if (count <= 1) { fn(ctx); return; }
+    pthread_t threads[64];
+    count = Min(count, (u32)ArrayCount(threads) + 1);
+    os_thread_start st = { fn, ctx };
+    u32 started = 0;
+    for (u32 i = 1; i < count; i++) {
+        if (pthread_create(&threads[started], 0, os_thread_main, &st) == 0) started++;
+    }
+    fn(ctx);
+    for (u32 i = 0; i < started; i++) pthread_join(threads[i], 0);
 }
 
 struct OS_Watch { i32 fd; };
