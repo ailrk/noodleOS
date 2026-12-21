@@ -3,7 +3,7 @@
  * them by, buttons to minimise, fill the screen and close), which is in
  * front, and the keys typed while one has the focus.
  */
-import { tr } from '../lib/i18n.js';
+import { i18n, tr } from '../lib/i18n.js';
 import { uid } from '../lib/uid.js';
 // ---------------------------------------------------------------------------
 // Window keyboard relay
@@ -61,6 +61,8 @@ function placeBehindFront(el) {
 export const HELD = 'is-held';
 /** Is this window someone else's to place? */
 export function isHeld(root) { return root.classList.contains(HELD); }
+/** May this person close the window? An admin always may: no window is left that nobody can be rid of. */
+export function mayClose(root) { return !isHeld(root) || i18n().admin; }
 export function createWindow(opts = {}) {
     const id = opts.id ?? uid();
     const win = document.createElement('div');
@@ -109,7 +111,8 @@ export function createWindow(opts = {}) {
     closeBtn.className = 'noodleos-window-btn';
     closeBtn.setAttribute('aria-label', tr('Close'));
     closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
-    closeBtn.addEventListener('click', () => { if (!isHeld(win))
+    closeBtn.classList.toggle('closes-held', i18n().admin);
+    closeBtn.addEventListener('click', () => { if (mayClose(win))
         handle.close(); });
     controls.appendChild(minBtn);
     controls.appendChild(maxBtn);

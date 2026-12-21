@@ -5,7 +5,7 @@
 
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isFree, seatFor, seatOf, sitDown, type Sitter, type SeatList } from '../src/desktop/windows/seatRules.ts';
+import { isFree, isHeld, seatFor, seatOf, sitDown, type Sitter, type SeatList } from '../src/desktop/windows/seatRules.ts';
 
 const who = (user: string): Sitter => ({ user, name: user.toUpperCase() });
 const present = (...users: string[]) => (user: string) => users.includes(user);
@@ -52,4 +52,11 @@ test('whatever the seats and whoever is there: one seat a person, and the others
     assert.equal(seatOf(after, 'me'), i);
     after.forEach((s, n) => { if (n !== i && now[n]?.user !== 'me') assert.equal(s, now[n], 'nobody else is moved'); });
   }
+});
+
+test('a window is held by those seated who are here; those who left hold nothing', () => {
+  const now = [who('a'), null];
+  assert.equal(isHeld(now, present('a', 'me')), true);
+  assert.equal(isHeld(now, present('me')), false, 'a left: the window is anyone\'s to close');
+  assert.equal(isHeld([null, null], present('me')), false);
 });

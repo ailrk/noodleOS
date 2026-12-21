@@ -11,6 +11,10 @@ export function isFree(now, i, isHere) {
     const s = now[i];
     return s === null || s === undefined || !isHere(s.user);
 }
+/** Is anyone who's here seated? (Those who left hold nothing: the window isn't theirs to keep from the others.) */
+export function isHeld(now, isHere) {
+    return now.some((_, i) => !isFree(now, i, isHere));
+}
 /** The seat `me` gets: `wanted`, if it's free; else, not saying, the first free one. -1: none. */
 export function seatFor(now, isHere, wanted) {
     const i = wanted ?? now.findIndex((_, n) => isFree(now, n, isHere));

@@ -18,6 +18,11 @@ export function isFree(now: SeatList, i: number, isHere: (user: string) => boole
   return s === null || s === undefined || !isHere(s.user);
 }
 
+/** Is anyone who's here seated? (Those who left hold nothing: the window isn't theirs to keep from the others.) */
+export function isHeld(now: SeatList, isHere: (user: string) => boolean): boolean {
+  return now.some((_, i) => !isFree(now, i, isHere));
+}
+
 /** The seat `me` gets: `wanted`, if it's free; else, not saying, the first free one. -1: none. */
 export function seatFor(now: SeatList, isHere: (user: string) => boolean, wanted?: number): number {
   const i = wanted ?? now.findIndex((_, n) => isFree(now, n, isHere));

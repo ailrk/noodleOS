@@ -142,13 +142,21 @@ function registerInputHandler(windowId: string, portName: string, handler: Input
 
 function connect(fromWindowId: string, toWindowId: string, toPortName: string, fromPortName = ''): string {
   const id = 'cable-' + (++cableCounter)
-  const cable = { id, fromWindowId, fromPortName, toWindowId, toPortName }
-  cables.set(id, cable)
-  // What the output holds now goes down the new cable: connecting is asking for it.
-  const out = nodes.get(fromWindowId)?.outs.get(fromPortName)
-  const now = out?.live && !out.live.over ? copyFor(out.live, id) : out?.last
-  if (now) deliver(cable, now, new Set([fromWindowId]))
+  cables.set(id, { id, fromWindowId, fromPortName, toWindowId, toPortName })
   return id
+}
+
+/**
+ * What the output holds now goes down a new cable: connecting is asking for
+ * it. Once the cable is drawn and told of, not before: what receives it may
+ * act at once (save what it was given), and the cable is to be there by then.
+ */
+function replay(cableId: string): void {
+  const cable = cables.get(cableId)
+  if (!cable) return
+  const out = nodes.get(cable.fromWindowId)?.outs.get(cable.fromPortName)
+  const now = out?.live && !out.live.over ? copyFor(out.live, cableId) : out?.last
+  if (now) deliver(cable, now, new Set([cable.fromWindowId]))
 }
 
 /** A copy of a live stream for one cable: what comes from now on. */
@@ -462,6 +470,7 @@ export function setPanel(id: string, ports: PanelPort[]): void {
 
 export function removePanel(id: string): void {
   if (!panels.delete(id)) return
+  if (drag?.fromWindowId === id) endDrag()
   for (const c of [...getCablesFrom(id), ...getCablesTo(id)]) { disconnect(c.id); removeCable(c.id) }
   unregisterNode(id)
   portUnregisterWindow(id)
@@ -483,7 +492,8 @@ function placePanel(recs: PortRecord[]): void {
 
 /** Is this end of a cable there to be seen: its window shown, or (a panel's) the port itself? */
 function endShown(windowId: string, kind: 'input' | 'output', portName: string): boolean {
-  if (!panels.has(windowId)) return windowVisible.get(windowId) !== false
+  // (A window that's gone shows nothing: no cable is left pointing at where it was.)
+  if (!panels.has(windowId)) return portRegistry.has(windowId) && windowVisible.get(windowId) !== false
   const r = portRegistry.get(windowId)?.find(r => r.kind === kind && r.portName === portName)
   return !!r && !r.hidden
 }
@@ -641,8 +651,10 @@ let drag: {
 function cableInit(): void {
   dragLayer = makeCableLayer('4950')   // above windows (window.ts Z_WIN_MAX), below modals
 
-  document.addEventListener('mousemove', onCableMove)
-  document.addEventListener('mouseup',   onCableUp)
+  // Before anything under the pointer hears of it: a release nobody passes on still ends the drag.
+  document.addEventListener('mousemove', onCableMove, true)
+  document.addEventListener('mouseup',   onCableUp, true)
+  window.addEventListener('blur', endDrag)
 }
 
 function addCable(cableId: string, fromWindowId: string, toWindowId: string, toPortName: string, fromPortName = ''): void {
@@ -722,6 +734,7 @@ function redrawCable(cableId: string): void {
 }
 
 function beginDrag(fromWindowId: string, fromPortName = ''): void {
+  endDrag()
   const ghost = makeCablePath(true)
   const produces = getOutputProduces(fromWindowId, fromPortName)
   setKind(ghost, produces ?? 'any')
@@ -737,6 +750,8 @@ function beginDrag(fromWindowId: string, fromPortName = ''): void {
 
 function onCableMove(e: MouseEvent): void {
   if (!drag) return
+  // The button was let go where this page wasn't told (over a frame, another window): the drag is over.
+  if (e.buttons === 0) { endDrag(); return }
   const from = getCenter(drag.fromWindowId, 'output', drag.fromPortName)
   if (!from) return
 
@@ -765,16 +780,17 @@ function onCableMove(e: MouseEvent): void {
 
 function onCableUp(_e: MouseEvent): void {
   if (!drag) return
+  const { fromWindowId, fromPortName, snap } = drag
+  endDrag()
+  if (snap) connectCable({ fromWindowId, toWindowId: snap.windowId, toPortName: snap.portName, ...(fromPortName ? { fromPortName } : {}) })
+}
+
+/** The cable being drawn is let go of: it's no longer there, connected or not. */
+function endDrag(): void {
+  if (!drag) return
   drag.ghost.remove()
-
-  if (drag.snap) {
-    const cableId = connect(drag.fromWindowId, drag.snap.windowId, drag.snap.portName, drag.fromPortName)
-    addCable(cableId, drag.fromWindowId, drag.snap.windowId, drag.snap.portName, drag.fromPortName)
-    _cableChangedCb?.()
-  }
-
-  getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap', 'node-port-incompatible'))
   drag = null
+  getAllInputPorts().forEach(i => i.el.classList.remove('node-port-snap', 'node-port-incompatible'))
 }
 
 function makeCablePath(isDrag: boolean): SVGPathElement {
@@ -921,6 +937,7 @@ export function onWindowVisible(windowId: string, visible: boolean): void {
 }
 
 export function onWindowClosed(windowId: string): void {
+  if (drag?.fromWindowId === windowId) endDrag()
   for (const c of [...getCablesFrom(windowId), ...getCablesTo(windowId)]) {
     removeCable(c.id)
   }
@@ -940,8 +957,15 @@ function endsOf(c: { fromWindowId: string; fromPortName: string; toWindowId: str
 
 /** Connect a cable (from the synced state; not reported as a user change). */
 export function addCableBetween(ends: CableEnds): void {
+  // (One that's there already is the one: what a cable brought may have had the screen gone over meanwhile.)
+  if (!getCables().some(c => sameEnds(c, ends))) replay(join(ends));
+}
+
+/** A cable between these ends, there and drawn; nothing sent down it yet. */
+function join(ends: CableEnds): string {
   const cableId = connect(ends.fromWindowId, ends.toWindowId, ends.toPortName, ends.fromPortName ?? '');
   addCable(cableId, ends.fromWindowId, ends.toWindowId, ends.toPortName, ends.fromPortName ?? '');
+  return cableId;
 }
 
 const sameEnds = (a: CableEnds, b: CableEnds) =>
@@ -950,9 +974,10 @@ const sameEnds = (a: CableEnds, b: CableEnds) =>
 /** Connect a cable as if the person had drawn it: it's reported, so it's kept and synced. `under`: beneath the windows from the start. */
 export function connectCable(ends: CableEnds, under = false): void {
   if (getCables().some(c => sameEnds(c, ends))) return;
-  addCableBetween(ends);
+  const cableId = join(ends);
   setCableUnder(ends, under);
   _cableChangedCb?.();
+  replay(cableId);
 }
 
 /** Is this cable drawn beneath the windows? */

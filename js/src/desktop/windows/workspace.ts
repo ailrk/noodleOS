@@ -23,7 +23,7 @@
  * synced, synced with shared plugin state (CRDT), or synced but offline.
  */
 
-import { createWindow, isHeld, WindowBadge, WindowHandle, WindowOptions } from '../../ui/window.js';
+import { createWindow, isHeld, mayClose, WindowBadge, WindowHandle, WindowOptions } from '../../ui/window.js';
 import { i18n, tr } from '../../lib/i18n.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as WorkspaceIO from './workspaceIO.js';
@@ -1266,7 +1266,7 @@ function createChip(mw: ManagedWindow, id: string): void {
   closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
   closeBtn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (!isHeld(mw.handle.root)) mw.handle.close();
+    if (mayClose(mw.handle.root)) mw.handle.close();
   });
 
   chip.appendChild(icon);

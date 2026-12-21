@@ -11,8 +11,9 @@
  * else watches: they see it, and can't click or type in it. The seats are in
  * the titlebar, where a free one is taken with a click and one's own is given
  * up the same way. A seat whose holder has left the room can be taken over.
- * While someone is seated, the window is theirs to place too: those watching
- * can't move, resize, minimise or close it (it's one window, for everyone).
+ * While someone seated is in the room, the window is theirs to place too:
+ * those watching can't move, resize, minimise or close it (it's one window,
+ * for everyone). An admin can always close it.
  *
  *   seats.mine()        which seat is mine (-1: none, I'm watching)
  *   seats.list()        who's in each seat (null: free)
@@ -36,7 +37,7 @@
 import * as Presence from './presence.js';
 import { tr } from '../../lib/i18n.js';
 import { HELD } from '../../ui/window.js';
-import { seatFor, seatOf, sitDown } from './seatRules.js';
+import { isHeld, seatFor, seatOf, sitDown } from './seatRules.js';
 export function attach(win, opts) {
     const count = Math.max(1, Math.floor(opts.count));
     const kept = Array.from({ length: count }, (_, i) => win.state(`seat:${i}`, null));
@@ -125,8 +126,8 @@ export function attach(win, opts) {
         }
         // Watching: it's seen, not used. Concealed: what's seen is the cover.
         win.root.classList.toggle('is-watching', watching);
-        // Others are seated, and I'm not: where the window stands, and whether it's open, is theirs.
-        win.root.classList.toggle(HELD, watching && now.some(s => s !== null));
+        // Others are seated and here, and I'm not: where the window stands, and whether it's open, is theirs.
+        win.root.classList.toggle(HELD, watching && isHeld(now, here));
         win.body.toggleAttribute('inert', watching);
         const concealed = watching && !!opts.conceal;
         win.body.classList.toggle('is-concealed', concealed);

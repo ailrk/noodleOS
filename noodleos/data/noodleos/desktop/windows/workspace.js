@@ -22,7 +22,7 @@
  * Each window's titlebar badge says which of these it is: local to the tab,
  * synced, synced with shared plugin state (CRDT), or synced but offline.
  */
-import { createWindow, isHeld } from '../../ui/window.js';
+import { createWindow, isHeld, mayClose } from '../../ui/window.js';
 import { i18n, tr } from '../../lib/i18n.js';
 import * as NodeGraph from './nodeGraph.js';
 import * as WorkspaceIO from './workspaceIO.js';
@@ -1132,7 +1132,7 @@ function createChip(mw, id) {
     closeBtn.innerHTML = `<i class="bx bx-x"></i>`;
     closeBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        if (!isHeld(mw.handle.root))
+        if (mayClose(mw.handle.root))
             mw.handle.close();
     });
     chip.appendChild(icon);

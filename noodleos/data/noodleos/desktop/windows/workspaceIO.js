@@ -9,6 +9,9 @@
  *              round, for its own windows (an input is where what was sent
  *              in comes out, an output where what's to leave goes in). So a
  *              workspace is a node among the others' nodes, made of its own.
+ *              The ends cables leave from are on an island's left, as a
+ *              window's inputs are on its left: a cable starts from the left.
+ *              An island is slid along the top to where it's wanted.
  *   settings   the window a workspace's name and its inputs and outputs are
  *              set in.
  *
@@ -72,7 +75,7 @@ export function renderIslands(doc, activeId, settings) {
             NodeGraph.removePanel(Doc.workspaceNodeId(id));
             shownAsPanels.delete(id);
         }
-    for (const ws of having) {
+    const panels = having.map(ws => {
         const here = ws.id === activeId, ports = [];
         const ends = (side, list) => el('span', 'noodleos-ws-island-ports', ...list.map(p => {
             const on = el('span', 'noodleos-ws-island-port', p.name);
@@ -82,15 +85,61 @@ export function renderIslands(doc, activeId, settings) {
             return on;
         }));
         const icon = el('i', here ? 'bx bx-log-in-circle' : 'bx bx-layer');
-        const island = el('div', 'noodleos-ws-island' + (here ? ' is-here' : ''), ends('in', ws.io.inputs), el('span', 'noodleos-ws-island-name', icon, ws.name), ends('out', ws.io.outputs));
+        const ins = ends('in', ws.io.inputs), outs = ends('out', ws.io.outputs), name = el('span', 'noodleos-ws-island-name', icon, ws.name);
+        // (What's cabled from is on the left: from outside that's its outputs, from inside what came in.)
+        const island = el('div', 'noodleos-ws-island' + (here ? ' is-here' : ''), ...(here ? [ins, name, outs] : [outs, name, ins]));
         island.title = here
             ? tr('This workspace\'s inputs and outputs: what comes in is cabled from here to its windows, and what\'s to go out from them to here')
             : tr('The workspace "{name}": cable into its inputs, and from its outputs', { name: ws.name });
         island.addEventListener('contextmenu', e => { e.preventDefault(); settings(ws.id); });
         bar.append(island);
-        NodeGraph.setPanel(Doc.workspaceNodeId(ws.id), ports);
-        shownAsPanels.add(ws.id);
+        return { id: ws.id, island, ports };
+    });
+    // (Once they're all there: where one stands depends on the others.)
+    for (const { id, island, ports } of panels) {
+        makeSlidable(island, id);
+        NodeGraph.setPanel(Doc.workspaceNodeId(id), ports);
+        shownAsPanels.add(id);
     }
+}
+/** How far each island has been slid from where it would stand: this person's, on this device. */
+const SLID_KEY = 'noodleos.islandsSlid';
+const slid = (() => {
+    try {
+        return JSON.parse(localStorage.getItem(SLID_KEY) ?? '{}');
+    }
+    catch {
+        return {};
+    }
+})();
+/** An island is slid along the top of the screen by dragging it, and stays where it's left. */
+function makeSlidable(island, workspaceId) {
+    /** Put it `x` from where it would stand, kept on the screen; its ports and cables go with it. */
+    const put = (x) => {
+        const rect = island.getBoundingClientRect(), home = rect.left - (parseFloat(island.style.translate) || 0);
+        const at = Math.round(Math.max(-home, Math.min(innerWidth - rect.width - home, x)));
+        island.style.translate = at ? `${at}px` : '';
+        NodeGraph.relayout(Doc.workspaceNodeId(workspaceId));
+        return at;
+    };
+    put(slid[workspaceId] ?? 0);
+    island.addEventListener('pointerdown', down => {
+        if (down.button !== 0)
+            return;
+        const from = down.clientX - (slid[workspaceId] ?? 0);
+        const move = (e) => { slid[workspaceId] = put(e.clientX - from); };
+        const done = () => {
+            island.removeEventListener('pointermove', move);
+            try {
+                localStorage.setItem(SLID_KEY, JSON.stringify(slid));
+            }
+            catch { /* private mode: until the page goes */ }
+        };
+        island.setPointerCapture(down.pointerId);
+        island.addEventListener('pointermove', move);
+        island.addEventListener('pointerup', done, { once: true });
+        island.addEventListener('pointercancel', done, { once: true });
+    });
 }
 // ---------------------------------------------------------------------------
 // Settings
