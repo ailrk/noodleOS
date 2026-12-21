@@ -98,7 +98,7 @@ class Handler(BaseHTTPRequestHandler):
         want = query.get('if', [None])[0]
         route = (method, url.path)
 
-        if route == ('GET', '/sync/tree'):
+        if route == ('GET', '/sync/tree'):    # (nothing is kept here: `fresh` or not, it's walked)
             out = []
             for at, dirs, files in os.walk(ROOT):
                 for name in sorted(dirs) + sorted(files):

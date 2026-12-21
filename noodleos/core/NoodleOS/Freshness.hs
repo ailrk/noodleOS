@@ -35,9 +35,9 @@ import NoodleOS.Notification.Types (Notification(..))
 import NoodleOS.Session.Types (Pool(..), Session(..), TargetSessionData(..))
 import NoodleOS.Storage.Changes (Stamp)
 import NoodleOS.Storage.Follow (Follower(..))
-import NoodleOS.Sync.Types (Sync(..))
+import NoodleOS.Sync.Types (Sync(..), changedAt)
 import NoodleOS.Target.Types (TargetId)
-import UnliftIO.STM (checkSTM, registerDelay, writeTChan)
+import UnliftIO.STM (checkSTM, registerDelay)
 import NoodleOS.Storage.Follow qualified as Follow
 import NoodleOS.Target.Types (AnyTarget, getTargetId)
 import NoodleOS.Location (Location)
@@ -60,7 +60,7 @@ noted env at stamp files = do
       when (plain there == plain (Location.pathOf at)) $
         Notifier.notify s.notifications FolderChanged { at }
     -- The devices that keep a folder the same hear of every one (NoodleOS.Sync): each takes what's under its own.
-    atomically (writeTChan env.sync.changes at)
+    atomically (changedAt env.sync at)
   where
     plain (AbsPath p) = reverse (dropWhile (== '/') (reverse p))
 

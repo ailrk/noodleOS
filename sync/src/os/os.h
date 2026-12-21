@@ -66,7 +66,8 @@ void    OS_IgnoreSigpipe(void);                    /* a closed peer should be an
 void    OS_Exit(i32 code) __attribute__((noreturn));
 
 /* tcp */
-i32     OS_TcpConnect(String8 host, u16 port);     /* fd or -1 */
+/* fd or -1. `quiet_ms`: reading or writing that gets nowhere for so long fails (0: waits for ever) */
+i32     OS_TcpConnect(String8 host, u16 port, u32 quiet_ms);
 
 /* a program run beside this one (argv[0] looked up in PATH), its stdout
  * read through `out`; stdin closed, stderr this one's */
@@ -84,7 +85,7 @@ void    OS_ParallelRun(u32 count, OS_ThreadFn *fn, void *ctx);
 /* watching directories: told when anything in one of them is made, written,
  * renamed or removed. Not their subdirectories: add each. */
 typedef struct OS_Watch OS_Watch;
-OS_Watch *OS_WatchAlloc(void);                     /* 0: watching isn't to be had */
+OS_Watch *OS_WatchAlloc(Arena *arena);             /* 0: watching isn't to be had */
 void    OS_WatchDir(OS_Watch *watch, String8 dir); /* once is enough; again is harmless */
 i32     OS_WatchFd(OS_Watch *watch);               /* readable when something happened */
 b32     OS_WatchDrain(OS_Watch *watch);            /* take what happened; true if anything did */

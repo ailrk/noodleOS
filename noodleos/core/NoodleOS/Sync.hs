@@ -39,7 +39,7 @@ import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Backend (targetRoot)
 import NoodleOS.Room qualified as Room
-import NoodleOS.Session (fromClientPathChecked, storageWith)
+import NoodleOS.Session (fromClientPathChecked, storageUnnoted, storageWith)
 import NoodleOS.Storage (Storage(..))
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(SyncDevices))
 import NoodleOS.Sync.Types (Device(..), Sync(..))
@@ -118,6 +118,10 @@ byToken token = do
 data Opened = Opened
   { target  :: AnyTarget
   , storage :: Storage NoodleOS
+    -- | The same storage, for looking only: what's listed through it isn't
+    -- noted (NoodleOS.Freshness), which a whole tree listed at every look
+    -- would be, a folder at a time.
+  , looking :: Storage NoodleOS
   , top     :: AbsPath
   }
 
@@ -130,8 +134,9 @@ open d = do
   let root = targetRoot target
   access  <- atomically (Room.accessOf env (Just d.user) d.target root)
   storage <- storageWith access target
+  looking <- storageUnnoted access target
   top     <- fromClientPathChecked root d.folder
-  pure Opened { target, storage, top }
+  pure Opened { target, storage, looking, top }
 
 
 -- | These folders of a target are some device's: they're watched from now

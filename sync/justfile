@@ -39,3 +39,10 @@ test-threads:
 debug:
     mkdir -p dist
     {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} src/main.c -o dist/noodle-sync-debug
+
+# how long the client's own work takes, apart from the network
+bench files="100000":
+    mkdir -p dist
+    {{cc}} {{warn}} -O2 -g {{lib}} tests/bench.c -o dist/bench
+    dist/bench {{files}}
+    rm -rf /tmp/noodle-sync-bench

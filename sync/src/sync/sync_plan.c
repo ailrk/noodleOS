@@ -58,7 +58,7 @@ internal b32 is_under(String8 path, String8 dir) {
 /* Paths sort as their bytes do, but for '/', which sorts before everything:
  * so what's under a folder comes right after it, before its neighbours
  * ("a", "a/b", "a.txt"), and a folder's contents are one run of the plan. */
-internal i32 path_cmp(String8 a, String8 b) {
+i32 Sync_PathCmp(String8 a, String8 b) {
     usize n = Min(a.size, b.size);
     for (usize i = 0; i < n; i++) {
         u8 x = a.str[i], y = b.str[i];
@@ -70,8 +70,6 @@ internal i32 path_cmp(String8 a, String8 b) {
     return a.size < b.size ? -1 : a.size > b.size ? 1 : 0;
 }
 
-i32 Sync_PathCmp(String8 a, String8 b) { return path_cmp(a, b); }
-
 SyncPlan Sync_Plan(Arena *arena, SyncTree local, SyncTree remote, SyncBase base) {
     SyncPlan plan = {0};
     plan.v = PushArray(arena, SyncAct, (u64)local.count + remote.count + base.count + 1);
@@ -82,8 +80,8 @@ SyncPlan Sync_Plan(Arena *arena, SyncTree local, SyncTree remote, SyncBase base)
         String8 path = {0};
         b32 have = b_false;
         if (li < local.count)                                                   { path = local.v[li].path;  have = b_true; }
-        if (ri < remote.count && (!have || path_cmp(remote.v[ri].path, path) < 0)) { path = remote.v[ri].path; have = b_true; }
-        if (bi < base.count   && (!have || path_cmp(base.v[bi].path, path) < 0))   { path = base.v[bi].path; }
+        if (ri < remote.count && (!have || Sync_PathCmp(remote.v[ri].path, path) < 0)) { path = remote.v[ri].path; have = b_true; }
+        if (bi < base.count   && (!have || Sync_PathCmp(base.v[bi].path, path) < 0))   { path = base.v[bi].path; }
 
         SyncAct *a = &plan.v[plan.count++];
         a->path = path;

@@ -43,7 +43,7 @@ int main(int argc, char **argv) {
         String8 url = Str8C(argv[2]), token = Str8C(argv[3]);
         String8 root = folder_of(arena, argc, argv, 4);
         Http http;
-        if (!Http_Open(arena, url, token, &http)) OS_DieF("'%.*s' isn't a server's address (http://… or https://…)", Str8Expand(url));
+        if (!Http_Open(arena, url, token, Str8F(arena, "%.*s/" SYNC_DIR, Str8Expand(root)), &http)) OS_DieF("'%.*s' isn't a server's address (http://… or https://…)", Str8Expand(url));
         if (!OS_MakeDirs(root) || !Sync_ConfigWrite(root, url, token)) OS_DieF("'%.*s' couldn't be made a synced folder", Str8Expand(root));
         /* Asked once now: a wrong address or token is found out here, not later. */
         HttpResponse listed = Http_Do(arena, &http, 0, "GET", Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
@@ -57,7 +57,8 @@ int main(int argc, char **argv) {
     if (once || status || Str8Match(cmd, Str8Lit("run"))) {
         SyncCtx ctx = open_folder(arena, folder_of(arena, argc, argv, 2));
         if (!once && !status) { Sync_Run(&ctx); return 0; }
-        ctx.dry = status;
+        ctx.dry   = status;
+        ctx.fresh = b_true;
         SyncPassResult r = Sync_Pass(&ctx);
         if (!r.reached) OS_Die(Str8Lit("the server wasn't reached"));
         if (status && !r.done) OS_PrintF("nothing to do: both sides are the same\n");

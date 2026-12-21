@@ -38,6 +38,7 @@ said "doesn't know that token"
 if "$NS" init "not-an-address" secret "$T/here" > "$T/out" 2>&1; then fail "what isn't an address is refused"; fi
 ns init "$URL" secret "$T/here" || fail "init"
 [ "$(stat -c %a "$T/here/.noodle-sync/config")" = 600 ] || fail "the token's file is its owner's only"
+[ "$(stat -c %a "$T/here/.noodle-sync/auth")" = 600 ] || fail "the token as curl is handed it is its owner's only"
 if "$NS" once "$T/there" > "$T/out" 2>&1; then fail "a folder that isn't a synced one is refused"; fi
 ok "init"
 
@@ -124,7 +125,11 @@ ln -s /etc/hostname "$T/here/a-link"
 printf 'half\n' > "$T/here/.something.noodle-part"
 once "what isn't synced"; quiet "links and half-fetched files"
 [ ! -e "$T/there/a-link" ] && [ ! -e "$T/there/.noodle-sync" ] || fail "links and the folder's own settings stay here"
-rm "$T/here/a-link" "$T/here/.something.noodle-part"
+rm "$T/here/a-link"
+touch -d '2 hours ago' "$T/here/.left-behind.noodle-part"
+once "left behind"
+[ -e "$T/here/.something.noodle-part" ] && [ ! -e "$T/here/.left-behind.noodle-part" ] || fail "a half-fetched file nobody is writing goes; one just written stays"
+rm "$T/here/.something.noodle-part"
 ok "links, half-fetched files and the folder's settings stay where they are"
 
 # --- names

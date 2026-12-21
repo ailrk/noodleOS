@@ -6,7 +6,8 @@
 -- there's no session. Everything is about the one folder its device is for,
 -- and paths are from that folder ("photos/a.jpg"; "" is the folder itself):
 --
---   GET    /sync/tree            everything under it, a line each (below)
+--   GET    /sync/tree            everything under it, a line each (below);
+--                                `fresh`: walked now, not as last worked out
 --   GET    /sync/file?path=      a file's bytes; `X-Sync-Entry`: its line
 --   PUT    /sync/file?path=      write it (the folders it's in are made);
 --                                answers with its line as it then is
@@ -37,6 +38,7 @@ module NoodleOS.Server.Sync
 import NoodleOS.Prelude
 import Conduit (runConduit, runResourceT, yield, (.|))
 import Conduit qualified
+import Control.Monad.Reader (ask)
 import Data.Aeson (Value, object, withObject, (.:), (.=))
 import Data.Aeson.Types (parseEither)
 import Data.Binary.Builder qualified as BB
@@ -119,7 +121,7 @@ sync env = Tagged \req respond -> do
     Left err       -> respond (answerError err)
     Right Nothing  -> respond (responseLBS status401 [] "No such device: its token isn't one that's known")
     Right (Just o) -> case (requestMethod req, pathInfo req) of
-      ("GET",    ["tree"])   -> said (run (tree o)) >>= answer
+      ("GET",    ["tree"])   -> said (run (tree o (isJust (lookup "fresh" (queryString req))))) >>= answer
       ("GET",    ["file"])   -> run (download o rel) >>= answer
       ("PUT",    ["file"])   -> run (upload o rel (param "if") req) >>= answer
       ("DELETE", ["file"])   -> run (remove o rel (param "if")) >>= answer
@@ -171,15 +173,39 @@ line o f = txt_intercalate "\t" [ kind, txt_show size, txt_show time, escaped (t
 
 
 -- | Everything under the folder; its folders are watched from now on.
-tree :: Opened -> NoodleOS Text
-tree o = do
-  files <- under o.top
-  Sync.watch (getTargetId o.target) (o.top : [ f.path | f <- files, f.content == Dir ])
-  pure (txt_unlines (map (line o) files))
+--
+-- Worked out once, and kept until something under the folder changes (or a
+-- minute passed: a change nothing told of is found by the next walk). A
+-- device asks at every look, and mostly because its own side changed.
+-- `fresh`: walked now whatever is kept: what the device asks for when it
+-- starts, now and then, and when what it was told turned out not to be so.
+tree :: Opened -> Bool -> NoodleOS Text
+tree o fresh = do
+  env  <- ask
+  now  <- liftIO time_now
+  let key = (getTargetId o.target, o.top)
+  kept <- map_lookup key <$> readTVarIO env.sync.trees
+  case kept of
+    Just (at, text) | not fresh && now `time_diff` at < treeKeptFor -> pure text
+    _ -> do
+      before <- readTVarIO env.sync.changed
+      files  <- under o.top
+      Sync.watch (getTargetId o.target) (o.top : [ f.path | f <- files, f.content == Dir ])
+      let text = txt_unlines (map (line o) files)
+      -- (Not kept if something changed while it was walked: it may have missed it.)
+      atomically do
+        after <- readTVar env.sync.changed
+        when (after == before) (modifyTVar' env.sync.trees (map_insert key (now, text)))
+      pure text
   where
     under dir = do
-      here <- filter ((== NotLink) . (.isLink)) <$> o.storage.ls dir
+      here <- filter ((== NotLink) . (.isLink)) <$> o.looking.ls dir
       (here <>) . concat <$> traverse (under . (.path)) [ f | f <- here, f.content == Dir ]
+
+
+-- | How long a tree is answered with before it's walked again anyway.
+treeKeptFor :: NominalDiffTime
+treeKeptFor = 60
 
 
 -- | What's at a path now, if anything.

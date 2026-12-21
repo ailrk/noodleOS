@@ -23,6 +23,8 @@ typedef struct {
     String8 prefix;     /* what the server's address has after the host, without a trailing '/' */
     String8 base;       /* scheme://host[:port]prefix */
     String8 token;
+    String8 own;        /* a folder of this program's own (only its user reads it): what curl is
+                           handed, and hands back, is there and nowhere others could look or meddle */
 } Http;
 
 typedef struct {
@@ -38,8 +40,11 @@ typedef struct { i32 fd; } HttpConn;
 #define HTTP_CONN_NONE ((HttpConn){ -1 })
 void         Http_ConnClose(HttpConn *conn);
 
-/* false: not an address (http://… or https://…) */
-b32          Http_Open(Arena *arena, String8 url, String8 token, Http *out);
+/* false: not an address (http://… or https://…). `own`: see Http. */
+b32          Http_Open(Arena *arena, String8 url, String8 token, String8 own, Http *out);
+/* the token, as curl is handed it: in a file in `own`, not among its arguments (which anyone on
+ * the machine can list). Written when the folder is made a synced one. */
+b32          Http_AuthWrite(String8 own, String8 token);
 
 /* `conn`: the connection to ask over and keep (0: one for this request).
  * `path`: from the server's address ("/sync/tree"). `send`: a file whose

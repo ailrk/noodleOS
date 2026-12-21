@@ -11,9 +11,11 @@ internal String8 in_sync_dir(Arena *arena, String8 root, char const *name) {
 
 b32 Sync_ConfigWrite(String8 root, String8 url, String8 token) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    b32 ok = OS_MakeDirs(Str8F(scratch.arena, "%.*s/" SYNC_DIR, Str8Expand(root)))
+    String8 own = Str8F(scratch.arena, "%.*s/" SYNC_DIR, Str8Expand(root));
+    b32 ok = OS_MakeDirs(own)
           && OS_FileWrite(in_sync_dir(scratch.arena, root, "config"),
-                          Str8F(scratch.arena, "url\t%.*s\ntoken\t%.*s\n", Str8Expand(url), Str8Expand(token)));
+                          Str8F(scratch.arena, "url\t%.*s\ntoken\t%.*s\n", Str8Expand(url), Str8Expand(token)))
+          && Http_AuthWrite(own, token);
     ScratchRelease(scratch);
     return ok;
 }
@@ -30,7 +32,8 @@ b32 Sync_ConfigRead(Arena *arena, String8 root, SyncCtx *out) {
     SyncCtx ctx = {0};
     ctx.root   = Str8Copy(arena, root);
     ctx.device = OS_HostName(arena);
-    if (!url.size || !token.size || !Http_Open(arena, url, token, &ctx.http)) return b_false;
+    String8 own = Str8F(arena, "%.*s/" SYNC_DIR, Str8Expand(root));
+    if (!url.size || !token.size || !Http_Open(arena, url, token, own, &ctx.http)) return b_false;
     *out = ctx;
     return b_true;
 }
@@ -51,6 +54,18 @@ internal b32 is_ours(String8 path) {
     String8 part = Str8Lit(SYNC_PART), dir = Str8Lit(SYNC_DIR);
     if (Str8HasPrefix(path, dir) && (path.size == dir.size || path.str[dir.size] == '/')) return b_true;
     return path.size >= part.size && Str8Match(Str8Suffix(path, part.size), part);
+}
+
+#define PART_STALE_MS (60 * 60 * 1000)
+
+/* A file half fetched that nothing has written to for an hour was left by a
+ * run that was stopped: nothing will finish it, and it goes. */
+internal void forget_stale_part(Arena *arena, String8 root, String8 path) {
+    String8 part = Str8Lit(SYNC_PART);
+    if (path.size < part.size || !Str8Match(Str8Suffix(path, part.size), part)) return;
+    String8 full = Str8F(arena, "%.*s/%.*s", Str8Expand(root), Str8Expand(path));
+    OS_Stat st   = OS_StatPath(full);
+    if (st.kind == OS_Kind_File && st.mtime_ms + PART_STALE_MS < OS_TimeUnixMs()) OS_Remove(full);
 }
 
 typedef struct { Arena *arena; SyncItem *v; u32 count, cap; struct OS_Watch *watch; } Scan;
@@ -74,7 +89,7 @@ internal void scan_dir(Scan *s, String8 root, String8 rel) {
     OS_DirEntries es = OS_DirList(s->arena, dir);
     for (u32 i = 0; i < es.count; i++) {
         String8 path = rel.size ? Str8F(s->arena, "%.*s/%.*s", Str8Expand(rel), Str8Expand(es.names[i])) : es.names[i];
-        if (is_ours(path)) continue;
+        if (is_ours(path)) { forget_stale_part(s->arena, root, path); continue; }
         /* (links and the like aren't synced: where one leads is this machine's own affair) */
         if (es.kinds[i] == OS_Kind_Other) continue;
         SyncStat st = stat_of(OS_StatPath(Str8F(s->arena, "%.*s/%.*s", Str8Expand(root), Str8Expand(path))));
@@ -343,48 +358,32 @@ internal void file_worker(void *arg) {
     ScratchRelease(scratch);
 }
 
-SyncPassResult Sync_Pass(SyncCtx *ctx) {
-    SyncPassResult result = {0};
-    ArenaTemp scratch = ScratchGet(0, 0);
-    HttpConn  conn = HTTP_CONN_NONE;
-    Pass pass = { ctx, scratch.arena, &conn, 0, 0 };
-    Pass *p = &pass;
+/* What's there, as the server lists it; false if it didn't (and why is said). */
+internal b32 look_there(Pass *p, SyncTree *remote, SyncPassResult *result) {
+    /* The server answers with what it last worked out, unless told to look: at the start, now
+     * and then, and when something it said turned out not to be so (Sync_Run sets `fresh`). */
+    SyncCtx *ctx = p->ctx;
+    HttpResponse listed = Http_Do(p->arena, &ctx->http, p->conn, "GET", ctx->fresh ? Str8Lit("/sync/tree?fresh") : Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
+    ctx->fresh = b_false;
+    result->reached = listed.status != 0;
+    if (listed.status == 401)      OS_EPrintF("the server doesn't know this device: was it taken away? (run `noodle-sync init` again with a new token)\n");
+    else if (listed.status != 200 && listed.status) OS_EPrintF("the server answered %d: %.*s\n", listed.status, Str8Expand(Str8Trim(listed.body)));
+    if (listed.status != 200) return b_false;
 
-    HttpResponse listed = Http_Do(p->arena, &ctx->http, p->conn, "GET", Str8Lit("/sync/tree"), Str8Lit(""), Str8Lit(""));
-    result.reached = listed.status != 0;
-    if (listed.status != 200) {
-        if (listed.status == 401) OS_EPrintF("the server doesn't know this device: was it taken away? (run `noodle-sync init` again with a new token)\n");
-        else if (listed.status)   OS_EPrintF("the server answered %d: %.*s\n", listed.status, Str8Expand(Str8Trim(listed.body)));
-        Http_ConnClose(&conn);
-        ScratchRelease(scratch);
-        return result;
-    }
-
-    SyncTree remote = Sync_ParseTree(p->arena, listed.body);
+    *remote = Sync_ParseTree(p->arena, listed.body);
     u32 kept = 0;
-    for (u32 i = 0; i < remote.count; i++) if (!is_ours(remote.v[i].path)) remote.v[kept++] = remote.v[i];
-    remote.count = kept;
+    for (u32 i = 0; i < remote->count; i++) if (!is_ours(remote->v[i].path)) remote->v[kept++] = remote->v[i];
+    remote->count = kept;
+    return b_true;
+}
 
-    String8  base_file = in_sync_dir(p->arena, ctx->root, "base");
-    SyncTree local     = Sync_ScanLocal(p->arena, ctx->root, ctx->watch);
-    SyncBase base      = Sync_BaseLoad(p->arena, base_file);
-    SyncPlan plan      = Sync_Plan(p->arena, local, remote, base);
-
-    if (ctx->dry) {
-        for (u32 i = 0; i < plan.count; i++) {
-            SyncAct *a = &plan.v[i];
-            if (a->kind != SyncAct_Keep && a->kind != SyncAct_Forget) { OS_PrintF("%-13s %.*s\n", SyncActName(a->kind), Str8Expand(a->path)); result.done++; }
-        }
-        Http_ConnClose(&conn);
-        ScratchRelease(scratch);
-        return result;
-    }
-
-    /* Folders are made first, from the top down, one before what's in it.
-     * Then the files: fetched, sent and removed several at once (each is by
-     * itself). Then folders are removed, from the bottom up, now empty. */
-    Outcome *outcomes = PushArray(p->arena, Outcome, plan.count + 1);
-    FileWork work = { ctx, plan, PushArray(p->arena, u32, plan.count + 1), 0, 0, outcomes, 0, 0 };
+/* Do the plan; what became of each path is in `outcomes`.
+ *
+ * Folders are made first, from the top down, one before what's in it. Then
+ * the files: fetched, sent and removed several at once (each is by itself).
+ * Then folders are removed, from the bottom up, now empty. */
+internal void carry_out(Pass *p, SyncPlan plan, Outcome *outcomes) {
+    FileWork work = { p->ctx, plan, PushArray(p->arena, u32, plan.count + 1), 0, 0, outcomes, 0, 0 };
     for (u32 i = 0; i < plan.count; i++) {
         SyncAct *a = &plan.v[i];
         if (is_file_work(a))          work.which[work.count++] = i;
@@ -395,13 +394,60 @@ SyncPassResult Sync_Pass(SyncCtx *ctx) {
         SyncAct *a = &plan.v[i];
         if (is_delete(a->kind) && !is_file_work(a)) outcomes[i] = do_act(p, a);
     }
+    p->done   += work.done;
+    p->failed += work.failed;
+}
 
-    SyncBase next = { PushArray(p->arena, SyncBaseItem, plan.count + 1), 0 };
-    for (u32 i = 0; i < plan.count; i++) if (outcomes[i].has) next.v[next.count++] = outcomes[i].item;
-    if (!Sync_BaseSave(base_file, next)) OS_EPrintF("what was synced couldn't be written down (%.*s): it will be worked out again\n", Str8Expand(base_file));
+internal b32 base_same(SyncBase a, SyncBase b) {
+    if (a.count != b.count) return b_false;
+    for (u32 i = 0; i < a.count; i++) {
+        if (!Str8Match(a.v[i].path, b.v[i].path) || !SyncStatSame(a.v[i].local, b.v[i].local) || !SyncStatSame(a.v[i].remote, b.v[i].remote)) return b_false;
+    }
+    return b_true;
+}
 
-    result.done   = p->done + work.done;
-    result.failed = p->failed + work.failed;
+/* how many things the plan has to do, each said */
+internal u32 say_plan(SyncPlan plan) {
+    u32 count = 0;
+    for (u32 i = 0; i < plan.count; i++) {
+        SyncAct *a = &plan.v[i];
+        if (a->kind == SyncAct_Keep || a->kind == SyncAct_Forget) continue;
+        OS_PrintF("%-13s %.*s\n", SyncActName(a->kind), Str8Expand(a->path));
+        count++;
+    }
+    return count;
+}
+
+SyncPassResult Sync_Pass(SyncCtx *ctx) {
+    SyncPassResult result = {0};
+    ArenaTemp scratch = ScratchGet(0, 0);
+    HttpConn  conn = HTTP_CONN_NONE;
+    Pass pass = { ctx, scratch.arena, &conn, 0, 0 };
+    Pass *p = &pass;
+
+    SyncTree remote;
+    if (look_there(p, &remote, &result)) {
+        String8  base_file = in_sync_dir(p->arena, ctx->root, "base");
+        SyncTree local     = Sync_ScanLocal(p->arena, ctx->root, ctx->watch);
+        SyncBase base      = Sync_BaseLoad(p->arena, base_file);
+        SyncPlan plan      = Sync_Plan(p->arena, local, remote, base);
+
+        if (ctx->dry) {
+            result.done = say_plan(plan);
+        } else {
+            Outcome *outcomes = PushArray(p->arena, Outcome, plan.count + 1);
+            carry_out(p, plan, outcomes);
+
+            SyncBase next = { PushArray(p->arena, SyncBaseItem, plan.count + 1), 0 };
+            for (u32 i = 0; i < plan.count; i++) if (outcomes[i].has) next.v[next.count++] = outcomes[i].item;
+            /* (a look that found nothing to do writes nothing) */
+            if (!base_same(base, next) && !Sync_BaseSave(base_file, next)) {
+                OS_EPrintF("what was synced couldn't be written down (%.*s): it will be worked out again\n", Str8Expand(base_file));
+            }
+            result.done   = p->done;
+            result.failed = p->failed;
+        }
+    }
     Http_ConnClose(&conn);
     ScratchRelease(scratch);
     return result;
@@ -417,11 +463,12 @@ SyncPassResult Sync_Pass(SyncCtx *ctx) {
 #define RECONNECT_MAX_MS (60 * 1000)
 
 void Sync_Run(SyncCtx *ctx) {
-    ctx->watch = OS_WatchAlloc();
+    Arena *lasting = ArenaAlloc(MB(1));
+    ctx->watch = OS_WatchAlloc(lasting);
     if (!ctx->watch) OS_EPrintF("this folder can't be watched here: it's looked at every now and then instead\n");
     Arena      *stream_arena = ArenaAlloc(MB(1));
     HttpStream *events = 0;
-    u64 pass_due = 0, connect_due = 0;
+    u64 pass_due = 0, connect_due = 0, anyway_due = 0;
     u32 backoff = 1000;
     b32 was_reached = b_true;
 
@@ -431,13 +478,15 @@ void Sync_Run(SyncCtx *ctx) {
         if (!events && now >= connect_due) {
             ArenaClear(stream_arena);
             events = Http_StreamOpen(stream_arena, &ctx->http, Str8Lit("/sync/events"));
-            if (events) { backoff = 1000; pass_due = now; }     /* (what happened while it wasn't heard of is looked for) */
+            if (events) { backoff = 1000; pass_due = now; ctx->fresh = b_true; }    /* (what happened while it wasn't heard of is looked for) */
             else { connect_due = now + backoff; backoff = Min(backoff * 2, RECONNECT_MAX_MS); }
         }
 
         if (now >= pass_due) {
             if (ctx->watch) OS_WatchDrain(ctx->watch);          /* (what's told of from here on is after this look) */
+            if (now >= anyway_due) { ctx->fresh = b_true; anyway_due = now + ANYWAY_MS; }
             SyncPassResult r = Sync_Pass(ctx);
+            if (r.failed || !r.reached) ctx->fresh = b_true;
             if (r.reached != was_reached) OS_PrintF(r.reached ? "the server is there again\n" : "the server isn't reached: waiting for it\n");
             was_reached = r.reached;
             now = OS_TimeMs();

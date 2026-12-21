@@ -71,6 +71,7 @@ module NoodleOS.Session
   , firstTargetId
   , makeStorage
   , storageWith
+  , storageUnnoted
   , makeStorageForTarget
   , makeStorageForTargetId
   , targetStorageOf
@@ -585,6 +586,12 @@ makeStorage (TargetView target td) = storageWith td.access target
 
 -- | A target's storage, letting through what an access allows: a session's,
 -- or that of whoever else acts as a user (a synced folder: NoodleOS.Sync).
+-- | The same, without noting what's listed: for whoever lists a great deal
+-- only to look (a synced folder's whole tree, asked for again and again).
+storageUnnoted :: Access -> AnyTarget -> NoodleOS (Storage NoodleOS)
+storageUnnoted access target = guardStorage access <$> targetStorageOf target
+
+
 storageWith :: Access -> AnyTarget -> NoodleOS (Storage NoodleOS)
 storageWith access target = do
   env <- ask

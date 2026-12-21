@@ -125,8 +125,23 @@ internal void test_written(Arena *arena) {
     OS_Remove(file);
 }
 
+internal void test_addresses(Arena *arena) {
+    Http h;
+    Check(Http_Open(arena, Str8Lit("http://files.example:8080/noodle/"), Str8Lit("t"), Str8Lit("/own"), &h)
+          && !h.tls && Str8Match(h.host, Str8Lit("files.example")) && h.port == 8080 && Str8Match(h.prefix, Str8Lit("/noodle"))
+          && Str8Match(h.base, Str8Lit("http://files.example:8080/noodle")), "an address with a port and a path");
+    Check(Http_Open(arena, Str8Lit("https://files.example"), Str8Lit("t"), Str8Lit("/own"), &h)
+          && h.tls && h.port == 443 && h.prefix.size == 0, "https, by its usual port");
+    Check(Http_Open(arena, Str8Lit("http://localhost"), Str8Lit("t"), Str8Lit("/own"), &h) && h.port == 80, "http, by its usual port");
+    Check(!Http_Open(arena, Str8Lit("ftp://x"), Str8Lit("t"), Str8Lit("/own"), &h) && !Http_Open(arena, Str8Lit("localhost:80"), Str8Lit("t"), Str8Lit("/own"), &h)
+          && !Http_Open(arena, Str8Lit("http://"), Str8Lit("t"), Str8Lit("/own"), &h), "what isn't an address");
+    Check(Str8Match(Http_Escape(arena, Str8Lit("a b/c&d=e?f#g%h+\xc3\xbc")), Str8Lit("a%20b/c%26d%3De%3Ff%23g%25h%2B%C3%BC")), "a path written for a query: %.*s",
+          Str8Expand(Http_Escape(arena, Str8Lit("a b/c&d=e?f#g%h+\xc3\xbc"))));
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(MB(64));
+    test_addresses(arena);
     test_one_path(arena);
     test_folders(arena);
     test_order(arena);

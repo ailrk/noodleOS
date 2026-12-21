@@ -112,6 +112,8 @@ typedef struct {
     Http    http;
     String8 device;     /* this machine's name, for the names of conflict copies */
     b32     dry;        /* say what would be done, and do nothing */
+    b32     fresh;      /* the next look asks the server to walk its folder now, not to answer
+                           with what it last worked out (a look takes it back) */
     struct OS_Watch *watch;   /* the folders found here are watched with it, if there is one */
 } SyncCtx;
 

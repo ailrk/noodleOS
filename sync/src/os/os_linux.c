@@ -17,6 +17,7 @@
 #include <sys/wait.h>
 #include <sys/socket.h>
 #include <sys/inotify.h>
+#include <sys/time.h>
 #include <netdb.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -39,6 +40,7 @@ void OS_WriteAll(i32 fd, String8 s) {
 }
 
 internal void os_vprint(i32 fd, char const *fmt, va_list args) {
+    if (!fmt) return;
     ArenaTemp scratch = ScratchGet(0, 0);
     va_list copy;
     va_copy(copy, args);
@@ -168,7 +170,7 @@ b32 OS_Rename(String8 from, String8 to) {
 
 b32 OS_Remove(String8 path) {
     b32 ok;
-    WithCPath(p, path, ok = unlink(p) == 0 || (errno == EISDIR && rmdir(p) == 0) || rmdir(p) == 0);
+    WithCPath(p, path, ok = unlink(p) == 0 || rmdir(p) == 0);
     return ok;
 }
 
@@ -253,7 +255,7 @@ String8 OS_HostName(Arena *arena) {
 
 void OS_IgnoreSigpipe(void) { signal(SIGPIPE, SIG_IGN); }
 
-i32 OS_TcpConnect(String8 host, u16 port) {
+i32 OS_TcpConnect(String8 host, u16 port, u32 quiet_ms) {
     ArenaTemp scratch = ScratchGet(0, 0);
     char *h = Str8CStr(scratch.arena, host);
     char service[8];
@@ -269,7 +271,15 @@ i32 OS_TcpConnect(String8 host, u16 port) {
         }
         freeaddrinfo(res);
     }
-    if (fd >= 0) { int one = 1; setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one)); }
+    if (fd >= 0) {
+        int one = 1;
+        setsockopt(fd, IPPROTO_TCP, TCP_NODELAY, &one, sizeof(one));
+        if (quiet_ms) {
+            struct timeval tv = { quiet_ms / 1000, (quiet_ms % 1000) * 1000 };
+            setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
+        }
+    }
     ScratchRelease(scratch);
     return fd;
 }
@@ -335,11 +345,10 @@ void OS_ParallelRun(u32 count, OS_ThreadFn *fn, void *ctx) {
 
 struct OS_Watch { i32 fd; };
 
-OS_Watch *OS_WatchAlloc(void) {
+OS_Watch *OS_WatchAlloc(Arena *arena) {
     i32 fd = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
     if (fd < 0) return 0;
-    OS_Watch *w = (OS_Watch*)malloc(sizeof(OS_Watch));
-    if (!w) { close(fd); return 0; }
+    OS_Watch *w = PushStruct(arena, OS_Watch);
     w->fd = fd;
     return w;
 }

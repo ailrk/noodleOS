@@ -1,9 +1,19 @@
 #include "http.h"
 #include "../os/os.h"
 
-#define HTTP_BUF KB(64)
+#define HTTP_BUF      KB(64)
+#define HTTP_QUIET_MS (90 * 1000)   /* a server that says nothing for so long is taken to be gone */
 
-b32 Http_Open(Arena *arena, String8 url, String8 token, Http *out) {
+internal String8 auth_file(Arena *arena, String8 own) { return Str8Cat2(arena, own, Str8Lit("/auth")); }
+
+b32 Http_AuthWrite(String8 own, String8 token) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    b32 ok = OS_FileWrite(auth_file(scratch.arena, own), Str8F(scratch.arena, "Authorization: Bearer %.*s\n", Str8Expand(token)));
+    ScratchRelease(scratch);
+    return ok;
+}
+
+b32 Http_Open(Arena *arena, String8 url, String8 token, String8 own, Http *out) {
     Http h = {0};
     h.tls = Str8HasPrefix(url, Str8Lit("https://"));
     if (!h.tls && !Str8HasPrefix(url, Str8Lit("http://"))) return b_false;
@@ -20,6 +30,7 @@ b32 Http_Open(Arena *arena, String8 url, String8 token, Http *out) {
     h.prefix = Str8Copy(arena, h.prefix);
     h.base   = Str8F(arena, "%s://%.*s%.*s", h.tls ? "https" : "http", Str8Expand(auth), Str8Expand(h.prefix));
     h.token  = Str8Copy(arena, token);
+    h.own    = Str8Copy(arena, own);
     *out = h;
     return b_true;
 }
@@ -164,7 +175,7 @@ internal usize reader_body(Reader *r, u8 *out, usize cap) {
  * couldn't be done. `lasting`: the connection is asked to be kept after. */
 internal i32 plain_send(Http *http, i32 fd, b32 lasting, char const *method, String8 path, String8 send) {
     ArenaTemp scratch = ScratchGet(0, 0);
-    if (fd < 0) fd = OS_TcpConnect(http->host, http->port);
+    if (fd < 0) fd = OS_TcpConnect(http->host, http->port, HTTP_QUIET_MS);
     i32 body = -1;
     b32 ok = fd >= 0;
     u64 size = 0;
@@ -267,7 +278,7 @@ internal u32 curl_argv(Arena *arena, Http *http, char const *method, String8 pat
     argv[n++] = Str8Lit("-X");
     argv[n++] = Str8C(method);
     argv[n++] = Str8Lit("-H");
-    argv[n++] = Str8F(arena, "Authorization: Bearer %.*s", Str8Expand(http->token));
+    argv[n++] = Str8Cat2(arena, Str8Lit("@"), auth_file(arena, http->own));
     argv[n++] = Str8Cat2(arena, http->base, path);
     return n;
 }
@@ -291,7 +302,7 @@ internal HttpResponse curl_do(Arena *arena, Http *http, char const *method, Stri
     String8 argv[24];
     u32 n = curl_argv(scratch.arena, http, method, path, argv);
     static u32 answers;     /* (a name of its own for each: several ask at once) */
-    String8 into = keep.size ? keep : Str8F(scratch.arena, "/tmp/noodle-sync-%llu-%u.answer", (unsigned long long)OS_TimeUnixMs(), AtomicFetchAdd(&answers, 1));
+    String8 into = keep.size ? keep : Str8F(scratch.arena, "%.*s/answer-%u", Str8Expand(http->own), AtomicFetchAdd(&answers, 1));
     argv[n++] = Str8Lit("-o");
     argv[n++] = into;
     argv[n++] = Str8Lit("-w");
