@@ -41,7 +41,7 @@ request :: World -> Text -> [Pair] -> [ByteString] -> IO (Either PluginError Val
 request w method params upload = do
   sent   <- newIORef ""
   chunks <- newIORef upload
-  let host = Host { changed = \t -> modifyIORef' w.nudges (t :) }
+  let host = Host { changed = \t -> modifyIORef' w.nudges (t :), renewed = \_ _ -> pure () }
       call = Call
         { method
         , params  = object (("target" .= ("t1" :: Text)) : params)

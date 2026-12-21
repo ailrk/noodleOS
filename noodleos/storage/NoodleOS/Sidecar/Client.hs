@@ -146,7 +146,8 @@ startPlugin manifestP logLine0 cfg = do
   -- Once noodleOS is stopping, its logger may be gone: lines from a dying plugin go nowhere.
   let logLine t = readTVarIO stopVar >>= \stopping -> unless stopping (void (tryAny (logLine0 t)))
   nudgedVar <- newTVarIO set_empty
-  started <- spawn logLine nudgedVar cfg
+  credentialsVar <- newTVarIO mempty
+  started <- spawn logLine nudgedVar credentialsVar cfg
   case started of
     Left e -> pure (Left e)
     Right c -> do
@@ -159,7 +160,6 @@ startPlugin manifestP logLine0 cfg = do
           openedVar <- newTVarIO mempty
           answeredVar <- newTVarIO Nothing
           doubtedVar  <- newTVarIO False
-          credentialsVar <- newTVarIO mempty
           let plugin = Plugin { config = cfg, manifest, shake, conn = connVar, opened = openedVar, credentials = credentialsVar
                               , log = logLine, stopping = stopVar, answered = answeredVar, doubted = doubtedVar, nudged = nudgedVar }
           _ <- forkIO (supervise plugin c)
@@ -191,7 +191,7 @@ supervise plugin c = do
             Left e   -> plugin.log e >> restart (min 60 (backoff * 2))
 
     -- Start it, shake hands, reopen the targets it had.
-    reconnect = spawn plugin.log plugin.nudged plugin.config >>= \case
+    reconnect = spawn plugin.log plugin.nudged plugin.credentials plugin.config >>= \case
       Left e -> pure (Left e)
       Right c' -> plugin.shake c' >>= \case
         Left e -> stopConnection c' >> pure (Left e)
@@ -291,8 +291,8 @@ stopPlugin plugin = do
   readTVarIO plugin.conn >>= traverse_ stopConnection
 
 
-spawn :: (Text -> IO ()) -> TVar (Set Text) -> PluginConfig -> IO (Either Text Connection)
-spawn logLine nudged cfg = case cfg.command of
+spawn :: (Text -> IO ()) -> TVar (Set Text) -> TVar (Map Text Value) -> PluginConfig -> IO (Either Text Connection)
+spawn logLine nudged credentials cfg = case cfg.command of
   [] -> pure (Left [i|plugin "#{configName cfg}" has no command|])
   (prog : args) -> do
     -- Only the variables the config names, and PATH and HOME.
@@ -307,7 +307,7 @@ spawn logLine nudged cfg = case cfg.command of
         hSetBinaryMode hout True
         c <- Connection hin ph <$> newMVar () <*> newTVarIO 1 <*> newTVarIO mempty <*> newTVarIO mempty
                                <*> newTVarIO mempty <*> newTVarIO False <*> newTVarIO 0 <*> newEmptyTMVarIO
-        _ <- forkIO (readLoop logLine nudged cfg c hout `finally` closeConnection c)
+        _ <- forkIO (readLoop logLine nudged credentials cfg c hout `finally` closeConnection c)
         _ <- forkIO (stderrLoop logLine cfg herr)
         pure (Right c)
       Right _ -> pure (Left [i|plugin "#{configName cfg}": no pipes|])
@@ -354,8 +354,8 @@ backendManifest o = do
 ------------------------------------------------------------
 -- Reading
 
-readLoop :: (Text -> IO ()) -> TVar (Set Text) -> PluginConfig -> Connection -> Handle -> IO ()
-readLoop logLine nudged cfg c hout = go ""
+readLoop :: (Text -> IO ()) -> TVar (Set Text) -> TVar (Map Text Value) -> PluginConfig -> Connection -> Handle -> IO ()
+readLoop logLine nudged credentials cfg c hout = go ""
   where
     go buf = do
       chunk <- BS.hGetSome hout 65536
@@ -389,6 +389,10 @@ readLoop logLine nudged cfg c hout = go ""
         -- Something changed in a target, it says: whoever follows the target asks what.
         Right (Notification "changed" v) | Just target <- parseMaybe (withObject "changed" (.: "target")) v ->
           atomically (modifyTVar' nudged (set_insert target))
+        -- What signing in to a target made is this now, it says. Only of a
+        -- target that is signed in to: a plugin can't sign one in by itself.
+        Right (Notification "credential" v) | Just (target, credential) <- parseMaybe (withObject "credential" \o -> (,) <$> o .: "target" <*> o .: "credential") v ->
+          atomically (modifyTVar' credentials (Map.adjust (const credential) target))
         Right _ -> logLine [i|plugin "#{configName cfg}" sent a request; plugins only answer|]
     logText = \case
       String s -> txt_take 2000 s

@@ -28,6 +28,7 @@ import NoodleOS.Server.Handler (ConfirmLogin(..), RequestScheme(..))
 import NoodleOS.Server.TargetSignIn qualified as TargetSignIn
 import NoodleOS.Session qualified as Session
 import NoodleOS.Session.Types (Session(..))
+import NoodleOS.Targets qualified as Targets
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(TargetCredentials))
 import Servant (ServerError(..))
 import Test.Hspec
@@ -304,8 +305,12 @@ spec = describe "Backend plugins" do
     cmd <- patched $ unlines
       [ "plain_open = folder.METHODS['target/open']"
       , "def open_target(p):"
-      , "    if p.get('credential') != {'token': 'ok'}:"
+      , "    if (p.get('credential') or {}).get('token') != 'ok':"
       , "        raise folder.Fail('sign_in', 'Sign in to use this folder')"
+      -- (Opened with what the sign-in made, it renews it; told of a target nobody signed in to, noodleOS takes nothing.)
+      , "    for target, renewal in ((p['target'], 1), ('not-signed-in', 1)):"
+      , "        told = {'jsonrpc': '2.0', 'method': 'credential', 'params': {'target': target, 'credential': {'token': 'ok', 'renewed': renewal}}}"
+      , "        folder.send_frame(folder.json.dumps(told).encode())"
       , "    return plain_open(p)"
       , "def begin(p):"
       , "    return {'url': 'https://signin.example/auth?back=' + p['redirect'] + '&state=s1'}"
@@ -319,6 +324,7 @@ spec = describe "Backend plugins" do
       , "folder.METHODS.update({'initialize': init, 'target/open': open_target, 'auth/begin': begin, 'auth/finish': finish})"
       ]
     withPlugin cmd [] \p -> withFolder \dir -> do
+      _ <- forkIO (Targets.keepRenewed env.store p)
       writeFile (dir </> "a.txt") "a"
       let settings = map_singleton "root" (TString (txt_pack dir))
           listing t = runNoodleOS env (maybe (pure []) (\st -> map (.path) <$> st.ls (AbsPath "/")) (targetStorage t))
@@ -347,10 +353,16 @@ spec = describe "Backend plugins" do
       Just signedIn <- lookup tid <$> readTVarIO env.targets
       listing signedIn `shouldReturn` Right [AbsPath "/a.txt"]
       (.name) <$> targetDisplay signedIn `shouldBe` Just "noodleos-sidecar-test"
-      (env.store.collection TargetCredentials).get (toText tid) `shouldReturn` Just (Aeson.object [ "token" Aeson..= ("ok" :: Text) ])
       -- Opened again (after a restart, say), it goes along.
       Right again <- runLogT "test" env.logger LogAttention (openTarget [p] "folder" settings)
       listing again `shouldReturn` Right [AbsPath "/a.txt"]
+      -- What the plugin renewed it to is what's kept now, and only for the target that was signed in to.
+      let renewed = Aeson.object [ "token" Aeson..= ("ok" :: Text), "renewed" Aeson..= (1 :: Int) ]
+          kept    = (env.store.collection TargetCredentials).get (toText tid)
+          wait n  = kept >>= \has -> unless (has == Just renewed || n == (0 :: Int)) (threadDelay 50000 >> wait (n - 1))
+      wait 100
+      kept `shouldReturn` Just renewed
+      (map fst <$> (env.store.collection TargetCredentials).list) `shouldReturn` [toText tid]
 
   it "a plugin that crashes is started again, its targets reopened" do
     env <- defaultEnv

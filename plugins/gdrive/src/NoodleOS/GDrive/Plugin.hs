@@ -27,12 +27,14 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Data.Time.Clock (NominalDiffTime)
 import NoodleOS.Sidecar.Kept (newKept)
-import NoodleOS.GDrive.Auth
 import NoodleOS.GDrive.Changes (changesSince)
 import NoodleOS.GDrive.Files
 import Prelude hiding (id)
-import NoodleOS.GDrive.Http
-import NoodleOS.GDrive.Login (Client, SignIn, authorizeUrl, clientFrom, exchange, googleSignIn, newSignIn)
+import NoodleOS.OAuth.Http
+import NoodleOS.GDrive.Login (Client, authorizeUrl, clientFrom, driveScope, exchange, googleSignIn)
+import NoodleOS.OAuth.Google
+import NoodleOS.OAuth.SignIn (SignIn, newSignIn)
+import NoodleOS.OAuth.Tokens (accessToken, forgetToken)
 import NoodleOS.GDrive.Target
 import NoodleOS.GDrive.Upload
 import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..), failWith)
@@ -326,8 +328,8 @@ openTarget env params = do
     (Nothing, Nothing, Nothing)
       | Just _ <- settings.client -> failWith "sign_in" "Sign in to Google to use this Drive"
       | otherwise -> failWith "invalid_path" "name an OAuth client file (client) to sign in from here, or a credentials file (credentials)"
-  tokens <- newTokens env.manager creds
-  let api = Api { manager = env.manager, base = env.base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots }
+  tokens <- googleTokens env.manager driveScope creds
+  let api = Api { service = "Google Drive", patience = 30, manager = env.manager, base = env.base, token = accessToken tokens, forget = forgetToken tokens, slots = env.slots }
   _ <- accessToken tokens   -- signs in now: a bad credential is reported here, not on first use
   rootObj <- case (folder, drive) of
     (Just f, _) -> getObject api f

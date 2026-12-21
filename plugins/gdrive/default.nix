@@ -1,8 +1,8 @@
 { mkDerivation, aeson, base, base64-bytestring, bytestring
-, containers, cryptonite, directory, filepath, hspec, http-client
-, http-client-tls, http-types, jwt, lib, memory, mime-types
-, network, noodleos-sidecar, process, stm, text, time, unix, wai
-, warp
+, containers, directory, filepath, hspec, http-client
+, http-client-tls, http-types, lib, mime-types, network
+, noodleos-oauth, noodleos-sidecar, process, stm, text, time, unix
+, wai, warp
 }:
 mkDerivation {
   pname = "noodleos-gdrive";
@@ -11,9 +11,9 @@ mkDerivation {
   isLibrary = true;
   isExecutable = true;
   libraryHaskellDepends = [
-    aeson base base64-bytestring bytestring containers cryptonite
-    http-client http-types jwt memory mime-types network
-    noodleos-sidecar stm text time unix
+    aeson base base64-bytestring bytestring containers http-client
+    http-types mime-types network noodleos-oauth noodleos-sidecar stm
+    text time unix
   ];
   executableHaskellDepends = [
     base http-client-tls noodleos-sidecar

@@ -167,6 +167,48 @@ A variable named there must be among the plugin's `env`. The webhook of a target
 reach; it takes S3's event JSON, with the token as `Authorization: Bearer <token>` (MinIO:
 the webhook target's `auth_token`). A target's id is in its address in the browser.
 
+### Google Cloud Storage
+
+Buckets on Google Cloud are served by the `noodleos-gcs` plugin (`nix build .#noodleos-gcs`,
+or `cabal build exe:noodleos-gcs`), which speaks Cloud Storage's own API as a service
+account:
+
+```toml
+[[backend_plugin]]
+type    = "gcs"
+command = ["noodleos-gcs"]
+env     = ["GOOGLE_APPLICATION_CREDENTIALS"]
+
+[[target]]
+type        = "gcs"
+bucket      = "photos"
+credentials = "/var/lib/noodleos/gcs-key.json"   # or leave out, for the file GOOGLE_APPLICATION_CREDENTIALS names
+```
+
+The key file is a service account's JSON key from the Cloud console; the account needs
+*Storage Object Admin* on the bucket (*Storage Object Viewer* to only read), and
+`storage.buckets.get`, which *Storage Legacy Bucket Reader* has.
+
+As with S3, a `/` in an object's name is a folder separator. Unlike S3, empty folders can
+be made: one is an empty object whose name ends in `/`, as the Cloud console makes them.
+Moving or deleting a folder moves or deletes every object under it. Uploads stream in
+8 MiB chunks and resume if a chunk fails.
+
+To be told of others' changes as they happen, send the bucket's notifications to a Pub/Sub
+topic, make a pull subscription of it, and name it as `subscription`:
+
+```sh
+gcloud storage buckets notifications create gs://photos --topic=photos-events
+gcloud pubsub subscriptions create noodleos-photos --topic=photos-events
+```
+
+```toml
+subscription = "projects/my-project/subscriptions/noodleos-photos"
+```
+
+The service account needs *Pub/Sub Subscriber* on the subscription. Without one, the bucket
+is walked every six hours.
+
 ### WebDAV
 
 A WebDAV target is a folder on a WebDAV server, served by the `noodleos-webdav` plugin
@@ -258,7 +300,7 @@ Every request but `initialize` and `ping` has `target`. A file is
 `{path, type: "file"|"dir", size?, mtime?, atime?, mime?, link?: "none"|"link"|"broken"}`.
 Errors are JSON-RPC errors whose `data.kind` is `not_found`, `exists`, `invalid_path`,
 `denied`, `unsupported`, `sign_in` or `internal`; their message is shown to the user. What a plugin
-may send unasked are notifications: `log`, `changed` and `window` (below); noodleOS sends `window` and `cancel`. A plugin exits when its stdin
+may send unasked are notifications: `log`, `changed`, `credential` and `window` (below); noodleOS sends `window` and `cancel`. A plugin exits when its stdin
 closes.
 
 A plugin whose files are behind a sign-in says `"signIn": true` in `supports`, and
@@ -268,7 +310,10 @@ redirect}` for `{url}`, the address to send the browser to, where `redirect` is 
 service must send it back. What comes back (`code`, `state`, `error`) is given to
 `auth/finish {target, config, query}`, which answers `{credential}`: anything the plugin
 needs to open the target later. noodleOS keeps it in the state file and sends it as
-`credential` with every `target/open`; the plugin keeps nothing itself.
+`credential` with every `target/open`; the plugin keeps nothing itself. Where a service
+replaces the credential as it's used (a refresh token good for one renewal), the plugin
+sends the notification `credential {target, credential}` and noodleOS keeps the new one
+in place of the old.
 
 Others write to the same storage, so noodleOS keeps up with it: what it knows of a folder
 (what a search finds, what a page shows) is put right when the folder changes. A plugin
@@ -315,7 +360,7 @@ noodleOS checks every answer: a path outside the folder asked about, a name that
 valid, oversized frames and requests that take too long are refused, so a plugin can't
 reach past its own targets.
 
-The plugins noodleOS ships are in [`plugins/`](plugins): Google Drive and SFTP, below.
+The plugins noodleOS ships are in [`plugins/`](plugins).
 In Haskell, the [`noodleos-sidecar`](noodleos-sidecar) library has the protocol and a
 runtime (`NoodleOS.Sidecar.Plugin`): give it the handshake answer and a handler, and it
 does the framing, concurrency and streaming.
@@ -959,7 +1004,7 @@ The NixOS module runs one systemd service per entry in `services.noodleos`:
 ```
 
 The server and the storage plugins are separate packages: `noodleos`, and `noodleos-s3`,
-`noodleos-webdav`, `noodleos-sftp` and `noodleos-gdrive` (`nix build .#noodleos-s3`, and
+`noodleos-gcs`, `noodleos-webdav`, `noodleos-sftp` and `noodleos-gdrive` (`nix build .#noodleos-s3`, and
 so on). The module's `<plugin>.enable` starts the plugin with the server, and
 `<plugin>.targets` are its targets, with the same settings as in a config file (in Nix's
 spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, …). A
@@ -977,7 +1022,7 @@ separate programs as everywhere else.
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin
-docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, webdav, sftp, gdrive)
+docker build -t noodleos --build-arg PLUGINS="s3 webdav" .   # the server and these (of s3, gcs, webdav, sftp, gdrive)
 docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
 ```
 

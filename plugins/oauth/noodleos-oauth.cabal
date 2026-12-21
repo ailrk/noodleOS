@@ -1,0 +1,38 @@
+cabal-version:            3.0
+name:                     noodleos-oauth
+version:                  0.1.0.0
+synopsis:                 Signing in to services and calling their APIs, for noodleOS backend plugins
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+library
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          MultiWayIf
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.OAuth.Google
+                          NoodleOS.OAuth.Http
+                          NoodleOS.OAuth.Resumable
+                          NoodleOS.OAuth.SignIn
+                          NoodleOS.OAuth.Tokens
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , base64-bytestring
+                        , bytestring
+                        , containers
+                        , cryptonite
+                        , noodleos-sidecar
+                        , http-client
+                        , http-types
+                        , jwt
+                        , memory
+                        , text
+                        , time

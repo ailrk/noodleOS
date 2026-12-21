@@ -15,6 +15,10 @@
               # The backend plugin protocol: noodleOS's side and plugins' share it.
               noodleos-sidecar = hfinal.callPackage ./noodleos-sidecar/default.nix {};
 
+              # Signing in to services and calling their APIs: what the plugins
+              # for Google's, Microsoft's and Dropbox's storage share.
+              noodleos-oauth = hfinal.callPackage ./plugins/oauth/default.nix {};
+
               # Optional: Google Drive as a backend plugin, a program of its own.
               # noodleOS never links it; build it only to serve Drive.
               noodleos-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
@@ -32,6 +36,9 @@
 
               # S3 buckets as a backend plugin.
               noodleos-s3 = hfinal.callPackage ./plugins/s3/default.nix {};
+
+              # Google Cloud Storage buckets as a backend plugin.
+              noodleos-gcs = hfinal.callPackage ./plugins/gcs/default.nix {};
 
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
@@ -88,6 +95,9 @@
         noodleos-s3 =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-s3;
 
+        noodleos-gcs =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gcs;
+
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
@@ -123,6 +133,7 @@
             noodleos-webdav = pkgs.noodleos-webdav;
             noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
+            noodleos-gcs = pkgs.noodleos-gcs;
           };
         };
     in

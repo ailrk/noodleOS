@@ -30,6 +30,7 @@ have() {
 needs() {
   case $1 in
     s3)     echo "AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY AWS_SESSION_TOKEN AWS_ENDPOINT_URL AWS_REGION AWS_DEFAULT_REGION CLOUDFLARE_API_TOKEN" ;;
+    gcs)    echo "GOOGLE_APPLICATION_CREDENTIALS" ;;
     webdav) echo "NOODLEOS_WEBDAV_PASSWORD" ;;
     *)      echo "" ;;
   esac

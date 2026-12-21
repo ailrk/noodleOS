@@ -115,7 +115,7 @@ in
           description = ''
             Other backend plugins: programs noodleos starts to serve more kinds of storage,
             each adding a target type (see the README's "Backend plugins"). The ones that
-            come with noodleos have options of their own (gdrive, s3, webdav, sftp).
+            come with noodleos have options of their own (gdrive, s3, gcs, webdav, sftp).
             Targets of these types go in configFile or extraConfigs.
           '';
           type = lib.types.listOf (lib.types.submodule {
@@ -167,6 +167,22 @@ in
             cloudflareQueue = optional "R2: the Cloudflare Queue the bucket's events go to: its name or id (after <account id>/ where the account isn't the one in AWS_ENDPOINT_URL).";
             cloudflareTokenEnv = optional "R2: the variable (in `environment`) with the API token for that queue; default CLOUDFLARE_API_TOKEN.";
             webhookTokenEnv = optional "MinIO, Ceph: the variable (in `environment`) with the token events sent to the target's webhook come with.";
+          };
+        };
+
+        gcs = pluginOptions {
+          name = "Google Cloud Storage bucket";
+          package = "noodleos-gcs";
+          env = [ "GOOGLE_APPLICATION_CREDENTIALS" ];
+          targetsDescription = ''
+            Cloud Storage buckets, as a service account: its key file is each
+            target's `credentials`, or the one GOOGLE_APPLICATION_CREDENTIALS
+            (in `environment`) names. Keep it out of the Nix store.
+          '';
+          target = {
+            bucket = lib.mkOption { type = lib.types.str; description = "The bucket's name."; };
+            credentials = optional "Path to the service account's key file.";
+            subscription = optional "A Pub/Sub subscription the bucket's notifications go to (projects/…/subscriptions/…): others' changes are then known at once.";
           };
         };
 
@@ -228,6 +244,10 @@ in
             named = t: [ (if t.cloudflareQueue != null && t.cloudflareTokenEnv == null then "CLOUDFLARE_API_TOKEN" else t.cloudflareTokenEnv) t.webhookTokenEnv ];
             settings = t: { inherit (t) bucket; events_queue = t.eventsQueue; cloudflare_queue = t.cloudflareQueue;
                             cloudflare_token_env = t.cloudflareTokenEnv; webhook_token_env = t.webhookTokenEnv; };
+          }
+          { type = "gcs"; program = "noodleos-gcs"; options = cfg.gcs;
+            named = _: [];
+            settings = t: { inherit (t) bucket credentials subscription; };
           }
           { type = "webdav"; program = "noodleos-webdav"; options = cfg.webdav;
             named = t: [ (if t.passwordEnv == null then "NOODLEOS_WEBDAV_PASSWORD" else t.passwordEnv) ];

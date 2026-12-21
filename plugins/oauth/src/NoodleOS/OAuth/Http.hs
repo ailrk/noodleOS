@@ -1,7 +1,8 @@
--- | Calls to Google's APIs: authenticated, retried when Google says to wait
--- (429, 5xx, rate limits) or the network drops, and failures turned into
--- errors noodleOS shows (NoodleOS.Sidecar.Plugin.PluginError).
-module NoodleOS.GDrive.Http
+-- | Calls to a service's API with a bearer token (Google's, Microsoft's,
+-- Dropbox's): retried when the service says to wait (429, 5xx, rate limits)
+-- or the network drops, and failures turned into errors noodleOS shows
+-- (NoodleOS.Sidecar.Plugin.PluginError).
+module NoodleOS.OAuth.Http
   ( Api(..)
   , Query
   , Body(..)
@@ -9,7 +10,7 @@ module NoodleOS.GDrive.Http
   , callJSON
   , callStream
   , callStreamN
-  , driveError
+  , apiError
   , retryable
   , backoff
   , decodeOr
@@ -35,11 +36,13 @@ import System.IO (hPutStrLn, stderr)
 
 
 data Api = Api
-  { manager :: Manager
+  { service :: Text          -- ^ what it's called, in errors: "Google Drive"
+  , manager :: Manager
   , base    :: String        -- ^ https://www.googleapis.com
   , token   :: IO Text       -- ^ a current access token
   , forget  :: IO ()         -- ^ the token was refused: get a new one next time
   , slots   :: QSem          -- ^ calls in flight at once
+  , patience :: Int          -- ^ seconds an answer is waited for
   }
 
 
@@ -55,7 +58,7 @@ call api method path query body =
 
 
 callJSON :: FromJSON a => Api -> Method -> String -> Query -> Body -> IO a
-callJSON api method path query body = call api method path query body >>= decodeOr "Google Drive answered oddly"
+callJSON api method path query body = call api method path query body >>= decodeOr (api.service <> " answered oddly")
 
 
 decodeOr :: FromJSON a => Text -> LBS.ByteString -> IO a
@@ -88,9 +91,9 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
             , queryString     = renderQuery True query
             , requestHeaders  = (hAuthorization, "Bearer " <> TE.encodeUtf8 tok) : bodyHeaders <> headers
             , requestBody     = reqBody
-            -- Well inside the minute noodleOS waits for a plugin: a call Google
-            -- leaves hanging is an error noodleOS is told, not silence.
-            , responseTimeout = responseTimeoutMicro (30 * 1000000)
+            -- (Well inside the minute noodleOS waits for a plugin, for what it
+            -- asked for: a call left hanging is an error it's told, not silence.)
+            , responseTimeout = responseTimeoutMicro (api.patience * 1000000)
             }
       started <- newIORef False
       -- A slot is held until the answer starts, not while its body is read:
@@ -108,19 +111,17 @@ callStreamN tries api method path query body headers k = go (0 :: Int) False
         Right (Left (code, bytes))
           | retryable code bytes && attempt + 1 < tries -> do
               -- Said in the log: this is why a call can take long.
-              hPutStrLn stderr ("Google said to wait (" <> show code <> "): trying " <> show method <> " again in " <> show (2 ^ attempt :: Int) <> " s")
+              hPutStrLn stderr (T.unpack api.service <> " said to wait (" <> show code <> "): trying " <> show method <> " again in " <> show (2 ^ attempt :: Int) <> " s")
               backoff attempt >> go (attempt + 1) refreshed
-          | otherwise -> throwIO (driveError code bytes)
+          | otherwise -> throwIO (apiError api.service code bytes)
         Left (e :: HttpException) -> do
           wasStarted <- readIORef started
           if not wasStarted && attempt + 1 < tries
             then hPutStrLn stderr ("retrying after " <> show method <> " failed: " <> shortError e) >> backoff attempt >> go (attempt + 1) refreshed
-            else failWith "unavailable" ("can't reach Google Drive: " <> T.pack (shortError e))
+            else failWith "unavailable" ("can't reach " <> api.service <> ": " <> T.pack (shortError e))
 
 
-
-
--- | Google says to try again: too many requests, a hiccup on its side.
+-- | The service says to try again: too many requests, a hiccup on its side.
 retryable :: Int -> LBS.ByteString -> Bool
 retryable code bytes =
   code == 429 || code >= 500 || (code == 403 && reason bytes `elem` [Just "rateLimitExceeded", Just "userRateLimitExceeded"])
@@ -131,9 +132,9 @@ backoff :: Int -> IO ()
 backoff attempt = threadDelay (1000000 * 2 ^ attempt)
 
 
--- | What Drive's error means for noodleOS.
-driveError :: Int -> LBS.ByteString -> PluginError
-driveError code bytes = PluginError { kind, message = "Google Drive: " <> msg }
+-- | What a service's error means for noodleOS.
+apiError :: Text -> Int -> LBS.ByteString -> PluginError
+apiError service code bytes = PluginError { kind, message = service <> ": " <> msg }
   where
     msg = fromMaybe (T.pack ("error " <> show code)) (errorMessage bytes)
     kind = case (code, reason bytes) of

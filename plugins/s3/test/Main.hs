@@ -63,7 +63,7 @@ request w method params upload = do
             (c : cs) -> (cs, Just c)
             []       -> ([], Nothing)
         }
-  r <- try ((plugin w.env Host { changed = \t -> modifyIORef' w.nudges (t :) }).handle call)
+  r <- try ((plugin w.env Host { changed = \t -> modifyIORef' w.nudges (t :), renewed = \_ _ -> pure () }).handle call)
   (r,) <$> readIORef sent
 
 ok :: World -> Text -> [Pair] -> IO Value

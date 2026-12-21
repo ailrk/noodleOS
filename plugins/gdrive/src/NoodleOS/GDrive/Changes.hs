@@ -24,7 +24,7 @@ import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import NoodleOS.GDrive.Files
-import NoodleOS.GDrive.Http
+import NoodleOS.OAuth.Http
 import NoodleOS.GDrive.Target
 import NoodleOS.Sidecar.Plugin (PluginError(..))
 import Prelude hiding (id)

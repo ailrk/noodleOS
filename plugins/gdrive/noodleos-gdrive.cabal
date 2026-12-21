@@ -22,10 +22,8 @@ common shared
 library
   import:                 shared
   hs-source-dirs:         src
-  exposed-modules:        NoodleOS.GDrive.Auth
-                          NoodleOS.GDrive.Changes
+  exposed-modules:        NoodleOS.GDrive.Changes
                           NoodleOS.GDrive.Files
-                          NoodleOS.GDrive.Http
                           NoodleOS.GDrive.Login
                           NoodleOS.GDrive.Plugin
                           NoodleOS.GDrive.Target
@@ -35,12 +33,10 @@ library
                         , base64-bytestring
                         , bytestring
                         , containers
-                        , cryptonite
+                        , noodleos-oauth
                         , noodleos-sidecar
                         , http-client
                         , http-types
-                        , jwt
-                        , memory
                         , mime-types
                         , network
                         , stm

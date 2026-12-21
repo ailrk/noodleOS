@@ -9,6 +9,7 @@ module NoodleOS.Targets
   ( add
   , remove
   , signedIn
+  , keepRenewed
   , checkHealth
   ) where
 
@@ -20,6 +21,7 @@ import NoodleOS.Monad (NoodleOS)
 import NoodleOS.Access (Access(..))
 import NoodleOS.Backend (targetReachable, targetRoot)
 import UnliftIO (timeout, tryAny)
+import UnliftIO.STM (checkSTM)
 import NoodleOS.Session.Types (Pool(..), Selected(..), Session(..), TargetSessionData(..))
 import NoodleOS.Sort (SortFileBy(..))
 import NoodleOS.Settings (changingSettings)
@@ -93,6 +95,21 @@ signedIn target credential = do
   liftIO ((env.store.collection TargetCredentials).put (toText tid) credential)
   opened <- Sidecar.initialize SidecarConfig { plugin = target.plugin, settings = target.settings }
   atomically (modifyTVar' env.targets (map \(tid', old) -> (tid', if tid' == tid then AnyTarget opened else old)))
+
+
+-- | A plugin may renew what signing in to its targets made (a refresh token
+-- that's replaced as it's used: its `credential` notification). What it has
+-- now is what's kept, for as long as noodleOS runs.
+keepRenewed :: Store -> Plugin m -> IO a
+keepRenewed store plugin = readTVarIO plugin.credentials >>= go
+  where
+    go had = do
+      has <- atomically do
+        has <- readTVar plugin.credentials
+        has <$ checkSTM (has /= had)
+      for_ (map_toList (map_differenceWith (\new old -> if new == old then Nothing else Just new) has had)) \(tid, credential) ->
+        (store.collection TargetCredentials).put tid credential
+      go has
 
 
 -- | Ask every target whether its files can be got at right now, and note the

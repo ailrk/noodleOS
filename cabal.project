@@ -1,7 +1,9 @@
 multi-repl: True
 packages: noodleos
           noodleos-sidecar
+          plugins/oauth
           plugins/gdrive
+          plugins/gcs
           plugins/sftp
           plugins/webdav
           plugins/s3

@@ -144,6 +144,7 @@ main = Log.withColoredStdoutLogger \logger -> do
                logInfo_ [i|backend_plugin "#{typ}": started (#{label})|]
                -- What signing in to its targets made, to open them with (NoodleOS.Target.Sidecar).
                atomically (writeTVar p.credentials signedIn)
+               _ <- liftIO (async (Targets.keepRenewed store p))
                pure (started <> [p]))
       [] fileConfig.backendPlugins   -- config files only: Settings can't add one
 

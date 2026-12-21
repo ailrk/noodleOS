@@ -1,29 +1,21 @@
--- | Signing in to Google. A target names a credentials file in one of Google's
+-- | Who to be at Google. A target names a credentials file in one of Google's
 -- own formats:
 --
 -- * a service account key (`"type": "service_account"`), from the Cloud
 --   console; with `subject`, acting as a user of the domain (domain-wide
 --   delegation);
--- * an `authorized_user` file: a refresh token for a person's own Drive, made
---   by `noodleos-gdrive login` (or `gcloud auth application-default login`).
---
--- Access tokens are kept until a minute before they expire.
-module NoodleOS.GDrive.Auth
+-- * an `authorized_user` file: a person's refresh token, as a sign-in makes
+--   (`noodleos-gdrive login`, `gcloud auth application-default login`).
+module NoodleOS.OAuth.Google
   ( Credentials(..)
-  , Tokens
-  , driveScope
   , readCredentials
   , credentialsFrom
-  , newTokens
-  , accessToken
-  , forgetToken
-  , requestToken
+  , googleTokens
   ) where
 
-import Control.Concurrent.MVar (MVar, modifyMVar, modifyMVar_, newMVar)
-import Control.Exception (IOException, throwIO, try)
+import Control.Exception (IOException, try)
 import Crypto.PubKey.RSA (PrivateKey)
-import Data.Aeson (FromJSON(..), Value(Object), (.:), (.:?), withObject)
+import Data.Aeson (Value(Object), (.:), (.:?), withObject)
 import Data.Aeson.KeyMap qualified as KeyMap
 import Data.Aeson qualified as Aeson
 import Data.Aeson.Types (parseEither)
@@ -33,17 +25,12 @@ import Data.Maybe (fromMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
-import Data.Time.Clock (UTCTime, addUTCTime, getCurrentTime)
+import Data.Time.Clock (getCurrentTime)
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
-import NoodleOS.GDrive.Http (backoff, retryable)
-import NoodleOS.Sidecar.Plugin (PluginError(..), failWith)
-import Network.HTTP.Client
-import Network.HTTP.Types (Status(..))
+import NoodleOS.OAuth.Tokens (Tokens, grant, newTokens)
+import NoodleOS.Sidecar.Plugin (failWith)
+import Network.HTTP.Client (Manager)
 import Web.JWT qualified as JWT
-
-
-driveScope :: Text
-driveScope = "https://www.googleapis.com/auth/drive"
 
 
 data Credentials
@@ -116,44 +103,10 @@ credentialsFrom what subject v = do
         other -> fail ("type is " <> T.unpack other <> ", not service_account or authorized_user")
 
 
-data Tokens = Tokens
-  { manager     :: Manager
-  , credentials :: Credentials
-  , current     :: MVar (Maybe (Text, UTCTime))
-  }
-
-
-newTokens :: Manager -> Credentials -> IO Tokens
-newTokens manager credentials = Tokens manager credentials <$> newMVar Nothing
-
-
--- | A token good for at least another minute; one refresh at a time.
-accessToken :: Tokens -> IO Text
-accessToken t = modifyMVar t.current \cached -> do
-  now <- getCurrentTime
-  case cached of
-    Just (tok, expires) | addUTCTime 60 now < expires -> pure (cached, tok)
-    _ -> do
-      (tok, life) <- requestToken t.manager t.credentials
-      pure (Just (tok, addUTCTime (fromIntegral life) now), tok)
-
-
-forgetToken :: Tokens -> IO ()
-forgetToken t = modifyMVar_ t.current (const (pure Nothing))
-
-
-newtype TokenAnswer = TokenAnswer (Text, Int)
-
-instance FromJSON TokenAnswer where
-  parseJSON = withObject "token" \o -> do
-    tok  <- o .: "access_token"
-    life <- fromMaybe 3600 <$> o .:? "expires_in"
-    pure (TokenAnswer (tok, life))
-
-
--- | A new access token, and how many seconds it's good for.
-requestToken :: Manager -> Credentials -> IO (Text, Int)
-requestToken manager creds = do
+-- | Tokens for these credentials, good for `scope` (a service account says
+-- what it wants each time; a signed-in user's was said at the sign-in).
+googleTokens :: Manager -> Text -> Credentials -> IO Tokens
+googleTokens manager scope creds = newTokens do
   now <- getCurrentTime
   form <- case creds of
     AuthorizedUser { clientId, clientSecret, refreshToken } -> pure
@@ -166,30 +119,8 @@ requestToken manager creds = do
             , JWT.iat = JWT.numericDate (fromIntegral secs)
             , JWT.exp = JWT.numericDate (fromIntegral (secs + 3600))
             , JWT.sub = subject >>= JWT.stringOrURI
-            , JWT.unregisteredClaims = JWT.ClaimsMap (Map.fromList [ ("scope", Aeson.String driveScope) ])
+            , JWT.unregisteredClaims = JWT.ClaimsMap (Map.fromList [ ("scope", Aeson.String scope) ])
             }
           header = mempty { JWT.typ = Just "JWT", JWT.alg = Just JWT.RS256, JWT.kid = keyId }
       pure [ ("grant_type", "urn:ietf:params:oauth:grant-type:jwt-bearer"), ("assertion", JWT.encodeSigned (JWT.EncodeRSAPrivateKey key) header claims) ]
-  go form (0 :: Int)
-  where
-    go form attempt = do
-      req <- urlEncodedBody [ (TE.encodeUtf8 k, TE.encodeUtf8 v) | (k, v) <- form ] <$> parseRequest (T.unpack creds.tokenUri)
-      r <- try (httpLbs req manager)
-      case r of
-        Left (e :: HttpException)
-          | attempt < 3 -> backoff attempt >> go form (attempt + 1)
-          | otherwise   -> failWith "unavailable" ("can't reach Google to sign in: " <> T.pack (take 300 (show e)))
-        Right resp -> do
-          let code = statusCode (responseStatus resp)
-          if | code == 200 -> case Aeson.decode (responseBody resp) of
-                 Just (TokenAnswer a) -> pure a
-                 Nothing -> failWith "internal" "Google's sign-in answered oddly"
-             | retryable code (responseBody resp) && attempt < 3 -> backoff attempt >> go form (attempt + 1)
-             | otherwise -> throwIO PluginError
-                 { kind = "denied"
-                 , message = "Google refused the credentials: " <> oauthError (responseBody resp) }
-
-    oauthError bytes = case Aeson.decode bytes >>= parseMaybe' of
-      Just (e, d) -> e <> maybe "" (": " <>) d
-      Nothing     -> "error"
-    parseMaybe' v = either (const Nothing) Just (parseEither (withObject "error" \o -> (,) <$> o .: "error" <*> o .:? "error_description") v)
+  grant manager "Google" creds.tokenUri form

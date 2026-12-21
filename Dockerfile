@@ -13,8 +13,8 @@
 # ---- Build: Nix builds each program; what they need to run is gathered -------
 FROM nixos/nix:latest AS build
 
-# The plugins to put in the image: any of s3, webdav, sftp, gdrive.
-ARG PLUGINS="s3 webdav sftp gdrive"
+# The plugins to put in the image: any of s3, gcs, webdav, sftp, gdrive.
+ARG PLUGINS="s3 gcs webdav sftp gdrive"
 
 WORKDIR /src
 COPY . .

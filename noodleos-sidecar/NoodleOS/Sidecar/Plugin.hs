@@ -76,6 +76,9 @@ data Host = Host
   { -- | Something changed in this target (its id), behind noodleOS's back:
     -- noodleOS asks `changes/since` at once, not at its next turn.
     changed :: Text -> IO ()
+    -- | What signing in to this target made is this now (a refresh token
+    -- that's replaced as it's used): noodleOS keeps it in place of what it had.
+  , renewed :: Text -> Value -> IO ()
   }
 
 
@@ -110,7 +113,10 @@ runPluginOn input output makePlugin = do
   let emit frame = withMVar outLock \_ -> BS.hPut output (encodeFrame frame) >> hFlush output
       respond rid r = emit (JsonFrame (encodeMessage (Response rid r)))
       tell method params = emit (JsonFrame (encodeMessage (Notification method params)))
-  plugin <- makePlugin Host { changed = \target -> tell "changed" (object [ "target" .= target ]) }
+  plugin <- makePlugin Host
+    { changed = \target -> tell "changed" (object [ "target" .= target ])
+    , renewed = \target credential -> tell "credential" (object [ "target" .= target, "credential" .= credential ])
+    }
   slots  <- newQSem (max 1 plugin.concurrency)
   let
 
