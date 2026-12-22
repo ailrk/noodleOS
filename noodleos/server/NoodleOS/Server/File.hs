@@ -39,7 +39,7 @@ import NoodleOS.Error ( NoodleOSError(..), Error' (..), toServerError )
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmReadOnly, ConfirmRateLimitUpload(..), ConfirmRateLimitDownload(..))
 import NoodleOS.Monad
 import NoodleOS.Notification.Types (Notification(..))
-import NoodleOS.Server.File.Paste (paste)
+import NoodleOS.Server.File.Paste (paste, freePath)
 import NoodleOS.Server.File.Delete (delete)
 import NoodleOS.Server.UI qualified as UI
 import NoodleOS.Server.Task (Task(..), withTask)
@@ -263,8 +263,11 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = withTask sessionId \_ -> do
   srcPaths <- traverse (fromClientPathChecked root) src
   tgtPath  <- fromClientPathChecked root tgt
 
-  -- check before take action
-  checkedSrcPaths <- catMaybes <$> for srcPaths \srcPath -> do
+  -- Check before anything moves: what goes, and where to. A name that's
+  -- taken there gets a free one, "report (1).txt", so nothing is overwritten
+  -- and nothing is left behind.
+  given <- newTVarIO set_empty
+  moves <- catMaybes <$> for srcPaths \srcPath -> do
     isTgtDir <- storage.isDirectory tgtPath
     when (not isTgtDir) do
       throwIO (NoodleOSError InvalidDir "Target is not a directory")
@@ -281,23 +284,12 @@ move sessionId _ _ mTargetId (MoveFile src tgt) = withTask sessionId \_ -> do
        | takeDirectory srcStr == tgtStr -> do
            logAttention_ [i|[k4zm9x] move: skipping #{show srcPath}, already in target directory|]
            pure Nothing
-       | otherwise -> do
-           let
-               fileName = AbsPath (takeFileName srcStr)
-               dstPath = tgtPath <./> fileName
-
-           exists <- storage.doesExist dstPath
-           if exists
-             then do
-               logAttention_ [i|[k4zm9x] move: skipping #{show srcPath}, name conflict at #{show dstPath}|]
-               pure Nothing
-             else pure $ Just srcPath
+       | otherwise -> Just . (,) srcPath <$> freePath storage given (tgtPath <./> AbsPath (takeFileName srcStr))
 
   -- The move itself, after this request has answered; then the folder as it is.
   let work = do
         withHistory sessionId (OpMove targetId src tgt) do
-          unless (null checkedSrcPaths) do
-            storage.mv [ (srcPath, tgtPath <./> AbsPath (takeFileName srcPath.unAbsPath)) | srcPath <- checkedSrcPaths ]
+          unless (null moves) (storage.mv moves)
         Just <$> runUIPartialUpdate sessionId targetId [UpdateView]
 
   UI.clear sessionId

@@ -134,6 +134,8 @@ handle env host c = case c.method of
     moves <- param "moves" :: IO [(Text, Text)]
     forM_ moves \(from, to) -> unless (folderOf from == folderOf to) do
       _ <- named from
+      -- (noodleOS looks before it asks; if something got there since, it isn't written over.)
+      free t to
       move t.bucket from to `finally` (forget t from >> forget t to)
     pure Null
   "rename" -> within \t -> do

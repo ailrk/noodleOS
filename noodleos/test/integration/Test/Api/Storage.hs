@@ -115,6 +115,22 @@ spec = before setup . after_ teardown . with (NoodleOS.application <$> defaultEn
         doesDirectoryExist (root </> "dir1/loop/up/loop") `shouldReturn` True  -- through the link, not a copy
         doesPathExist (root </> "loop") `shouldReturn` False
 
+    it "onto a name that's taken, what's moved gets a new name: nothing is overwritten, nothing stays behind" do
+      liftIO do
+        writeFile (root </> "dir1/a") "already here"
+        writeFile (root </> "dir1/a (1)") "and here"
+        writeFile (root </> "dir2/a") "another a"
+      -- Two of one name go the same way at once: each gets a name of its own.
+      _ <- tform "/files/move" [("src", "a"), ("src", "dir2/a"), ("src", "b"), ("tgt", "dir1")]
+      liftIO do
+        doesFileExist (root </> "dir1/b") `eventually` "dir1/b to appear"
+        readFile (root </> "dir1/a")     `shouldReturn` "already here"
+        readFile (root </> "dir1/a (1)") `shouldReturn` "and here"
+        readFile (root </> "dir1/a (2)") `shouldReturn` "test content"
+        readFile (root </> "dir1/a (3)") `shouldReturn` "another a"
+        doesPathExist (root </> "a")      `shouldReturn` False
+        doesPathExist (root </> "dir2/a") `shouldReturn` False
+
   describe "operations that used to fail" do
     it "renames a folder" do
       _ <- tform "/files/rename" [("old", "dir1"), ("new", "renamed")]

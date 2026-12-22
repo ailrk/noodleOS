@@ -148,8 +148,11 @@ handle env host c = case c.method of
   "move" -> within \t -> do
     moves <- param "moves" :: IO [(Text, Text)]
     when (null moves) (failWith "invalid_path" "nothing to move")
-    forConcurrently_ moves \(from, to) ->
-      unless (from == to) (move t.bucket from to `finally` (forget t from >> forget t to))
+    forConcurrently_ moves \(from, to) -> unless (from == to) do
+      -- (noodleOS looks before it asks; if something got there since, it isn't written over.)
+      taken <- isJust <$> stat t.bucket to
+      when taken (failWith "exists" "something has that name already")
+      move t.bucket from to `finally` (forget t from >> forget t to)
     pure Null
   "rename" -> within \t -> do
     path <- param "path"

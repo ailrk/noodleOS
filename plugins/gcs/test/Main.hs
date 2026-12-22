@@ -163,6 +163,8 @@ main = hspec do
         _ <- ok w "move" [ "moves" .= [ [ "/first.txt", "/2026/first.txt" :: Text ] ] ]
         contents w "2026/first.txt" `shouldReturn` Just "top"
         failsWith w "rename" (path "/2026/first.txt" <> [ "name" .= ("notes.txt" :: Text) ]) `shouldReturn` "exists"
+        failsWith w "move" [ "moves" .= [ [ "/2026/first.txt", "/2026/notes.txt" :: Text ] ] ] `shouldReturn` "exists"
+        contents w "2026/notes.txt" `shouldReturn` Just "0123456789"
         failsWith w "rename" (path "/2026/first.txt" <> [ "name" .= ("a/b" :: Text) ])       `shouldReturn` "invalid_path"
     it "moves and deletes a folder with all that's in it, and nothing else" do
       opened \w -> do

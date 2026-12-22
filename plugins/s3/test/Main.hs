@@ -168,6 +168,10 @@ main = hspec do
         _ <- ok w "rename" (path "/moved" <> [ "name" .= ("trip" :: Text) ])
         failsWith w "rename" (path "/trip" <> [ "name" .= ("2026" :: Text) ]) `shouldReturn` "exists"
         failsWith w "move" [ "moves" .= [[ "/trip", "/trip/deep/trip" :: Text ]] ] `shouldReturn` "invalid_path"
+        -- Onto what's there, file or folder, nothing moves and nothing is written over.
+        failsWith w "move" [ "moves" .= [[ "/notes.txt", "/readme.md" :: Text ]] ] `shouldReturn` "exists"
+        failsWith w "move" [ "moves" .= [[ "/notes.txt", "/2026" :: Text ]] ]      `shouldReturn` "exists"
+        (Map.lookup "readme.md" <$> readTVarIO w.fake.keys) `shouldReturn` Just "# hi"
         _ <- ok w "delete" (path "/trip")
         keys `shouldReturn` ["2026/a.jpg", "2026/b.jpg", "2026/trip2/keep.jpg", "notes.txt", "readme.md"]
         failsWith w "delete" (path "/trip") `shouldReturn` "not_found"

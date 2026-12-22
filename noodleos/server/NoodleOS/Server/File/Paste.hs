@@ -1,5 +1,5 @@
 {-# LANGUAGE NamedFieldPuns #-}
-module NoodleOS.Server.File.Paste (paste) where
+module NoodleOS.Server.File.Paste (paste, freePath) where
 
 import NoodleOS.Prelude
 import NoodleOS.Notification.Notifier qualified as Notifier
@@ -75,13 +75,14 @@ createPasteTasks :: PasteMode -> SessionId -> AbsPath -> AnyTarget -> [(AnyTarge
 createPasteTasks mode sessionId toDir to selections = do
   env       <- ask
   toStorage <- makeStorageForTarget sessionId to
+  given     <- newTVarIO set_empty
   fmap (catMaybes . concat) . for selections $ \(from, files) ->
     for files \file -> do
       let wanted = toDir <./> AbsPath (takeFileName file.path.unAbsPath)
       if mode == Moving && from == to && wanted == file.path
         then pure Nothing
         else do
-          dst <- freePath toStorage wanted
+          dst <- freePath toStorage given wanted
           tasksFor env from file dst
   where
     tasksFor env from file dst = case file.isLink of
@@ -103,17 +104,17 @@ createPasteTasks mode sessionId toDir to selections = do
     canHoldLinks t = maybe False (.symlinks) (targetCapabilities t)
 
 
--- | The path itself if it's free, else the first free "name (n).ext".
-freePath :: Storage NoodleOS -> AbsPath -> NoodleOS AbsPath
-freePath storage path = do
-  taken <- storage.doesExist path
-  if not taken then pure path else go (1 :: Int)
+-- | The path itself if it's free, else the first free "name (n).ext". Free:
+-- nothing is there, and it's none of those `given` out before (to the other
+-- files going the same way at once, which aren't there yet); it's given now.
+freePath :: Storage NoodleOS -> TVar (Set AbsPath) -> AbsPath -> NoodleOS AbsPath
+freePath storage given path = go (0 :: Int)
   where
     (base, ext) = splitExtension path.unAbsPath
     go n = do
-      let candidate = AbsPath (base <> " (" <> show n <> ")" <> ext)
-      taken <- storage.doesExist candidate
-      if taken then go (n + 1) else pure candidate
+      let candidate = if n == 0 then path else AbsPath (base <> " (" <> show n <> ")" <> ext)
+      taken <- (||) <$> (set_member candidate <$> readTVarIO given) <*> storage.doesExist candidate
+      if taken then go (n + 1) else candidate <$ atomically (modifyTVar' given (set_insert candidate))
 
 
 -- | Whether path is dir or inside it.
