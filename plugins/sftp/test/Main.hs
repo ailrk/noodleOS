@@ -21,16 +21,19 @@ import NoodleOS.SFTP.Client (alive, connect, disconnect)
 import NoodleOS.SFTP.Plugin (Env(..), newEnv, plugin, sshCommand, Settings(..))
 import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..), PluginError(..))
 import System.Directory
+import System.Environment (lookupEnv)
 import System.FilePath ((</>))
 import System.Posix.Files (createSymbolicLink)
 import Test.Hspec
 
 
--- | Where sftp-server is: distributions differ.
+-- | Where sftp-server is: where NOODLEOS_SFTP_SERVER says, or where
+-- distributions put it (they differ).
 serverProgram :: IO (Maybe FilePath)
 serverProgram = do
+  named <- lookupEnv "NOODLEOS_SFTP_SERVER"
   found <- mapM (\p -> (\there -> if there then Just p else Nothing) <$> doesFileExist p)
-    [ "/usr/lib/ssh/sftp-server", "/usr/lib/openssh/sftp-server", "/usr/libexec/openssh/sftp-server", "/usr/libexec/sftp-server" ]
+    (maybe id (:) named [ "/usr/lib/ssh/sftp-server", "/usr/lib/openssh/sftp-server", "/usr/libexec/openssh/sftp-server", "/usr/libexec/sftp-server" ])
   pure (foldr (\a b -> maybe b Just a) Nothing found)
 
 

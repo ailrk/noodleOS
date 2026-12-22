@@ -34,6 +34,26 @@ jobs:
         run: |
           nix develop -c just test_js
 
+  # The storage plugins' own tests: a package's tests run as it's built. SMB's
+  # are run against Samba and NFS's against unfs3 (the build brings both); the
+  # others against what stands in for their service in the tests.
+  test-plugins:
+    name: Tests (storage plugins)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Test"
+        run: |
+          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox
+
   build-linux:
     name: Build (Linux)
     runs-on: ubuntu-latest

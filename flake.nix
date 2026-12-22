@@ -24,9 +24,11 @@
               noodleos-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
                 (hfinal.callPackage ./plugins/gdrive/default.nix {});
 
-              # SFTP as a backend plugin. Its tests run OpenSSH's sftp-server, where
-              # there is one; the package below brings the `ssh` it runs.
-              noodleos-sftp = hfinal.callPackage ./plugins/sftp/default.nix {};
+              # SFTP as a backend plugin. Its tests run OpenSSH's sftp-server; the
+              # package below brings the `ssh` it runs.
+              noodleos-sftp = (hfinal.callPackage ./plugins/sftp/default.nix {}).overrideAttrs (old: {
+                preCheck = (old.preCheck or "") + "export NOODLEOS_SFTP_SERVER=${final.openssh}/libexec/sftp-server\n";
+              });
 
               # WebDAV as a backend plugin.
               noodleos-webdav = hfinal.callPackage ./plugins/webdav/default.nix {};
@@ -43,11 +45,13 @@
               # OneNote notebooks as a backend plugin.
               noodleos-onenote = hfinal.callPackage ./plugins/onenote/default.nix {};
 
-              # SMB shares as a backend plugin. Its tests run Samba's smbd, where there is one.
-              noodleos-smb = hfinal.callPackage ./plugins/smb/default.nix {};
+              # SMB shares as a backend plugin. Its tests run Samba's smbd.
+              noodleos-smb = final.haskell.lib.compose.addTestToolDepends [ final.samba final.procps ]
+                (hfinal.callPackage ./plugins/smb/default.nix {});
 
-              # NFS exports as a backend plugin. Its tests run unfs3's unfsd, where there is one.
-              noodleos-nfs = hfinal.callPackage ./plugins/nfs/default.nix {};
+              # NFS exports as a backend plugin. Its tests run unfs3's unfsd.
+              noodleos-nfs = final.haskell.lib.compose.addTestToolDepends [ final.unfs3 ]
+                (hfinal.callPackage ./plugins/nfs/default.nix {});
 
               # Dropbox as a backend plugin.
               noodleos-dropbox = hfinal.callPackage ./plugins/dropbox/default.nix {};
