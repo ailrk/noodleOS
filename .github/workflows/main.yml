@@ -14,11 +14,19 @@ on:
         options:
           - all
 
+# A push that follows another to the same branch replaces its run: only the latest is worth finishing.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  # The page's own tests (js/test): the workspace document and its merging,
-  # shared text, what a workspace file holds, the viewers' reading and writing.
-  test-js:
-    name: Tests (JavaScript)
+  # noodleOS itself. A package's tests run as it's built, so this is its unit tests
+  # (with the instance laws and the store's model), its integration tests (the
+  # plugin protocol and a state file from before held to what's written down, every
+  # storage held to the storage contract, share links, sign-in), and the perf
+  # checks. What's built is kept, to download.
+  test-noodleos:
+    name: Tests and build (noodleOS)
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout"
@@ -32,7 +40,53 @@ jobs:
 
       - name: "Test"
         run: |
-          nix develop -c just test_js
+          nix build -L
+
+      - name: "Upload binary"
+        uses: actions/upload-artifact@v4
+        with:
+          name: noodleos-linux-x86-64
+          path: ./result/bin/noodleos
+
+  # The storage plugins, each held to the storage contract besides its own tests.
+  # SMB's run against Samba, NFS's against unfs3, SFTP's against OpenSSH's
+  # sftp-server (the build brings them); the others against what stands in for
+  # their service. The plugin library's own tests run on the way.
+  test-storage-plugins:
+    name: Tests (storage plugins)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Test"
+        run: |
+          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox
+
+  # The auth plugins: LDAP's against OpenLDAP (the build brings it), OpenID
+  # Connect's against a provider that stands in. And the plugin store.
+  test-auth-plugins:
+    name: Tests (auth plugins, plugin store)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Test"
+        run: |
+          nix build --no-link -L .#noodleos-auth-ldap .#noodleos-auth-htpasswd .#noodleos-auth-oidc .#noodleos-store
 
   # The examples in comments (>>>): what they say the code does is run, and must be so.
   test-doctest:
@@ -52,11 +106,10 @@ jobs:
         run: |
           nix develop -c just doctest
 
-  # The plugins' own tests: a package's tests run as it's built. SMB's are
-  # run against Samba, NFS's against unfs3 and LDAP's against OpenLDAP (the
-  # build brings them); the others against what stands in for their service.
-  test-plugins:
-    name: Tests (plugins)
+  # The page's own tests (js/test): the workspace document and its merging,
+  # shared text, what a workspace file holds, the viewers' reading and writing.
+  test-js:
+    name: Tests (JavaScript)
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout"
@@ -70,10 +123,13 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox .#noodleos-auth-ldap .#noodleos-auth-htpasswd
+          nix develop -c just test_js
 
-  build-linux:
-    name: Build (Linux)
+  # The sync client (sync/, C): what it decides and writes down, then the program
+  # against a stand-in server, watched for memory mistakes and for threads
+  # treading on each other.
+  test-sync:
+    name: Tests (sync client)
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout"
@@ -85,15 +141,28 @@ jobs:
           extra_nix_config: |
             experimental-features = nix-command flakes
 
-      - name: "Build"
+      - name: "Test"
         run: |
-          nix build
+          nix develop -c just test_sync
 
-      - name: "Upload binary"
-        uses: actions/upload-artifact@v4
+  # The NixOS module, evaluated with every kind of thing it can be told
+  # (nix/modules/check.nix). Nothing is built.
+  check-nixos-module:
+    name: Check (NixOS module)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
         with:
-          name: noodleos-linux-x86-64
-          path: ./result/bin/noodleos
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Test"
+        run: |
+          nix eval --impure --raw --expr 'import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }'
 
 
   build-macos-m1:
