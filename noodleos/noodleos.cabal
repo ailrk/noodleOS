@@ -533,7 +533,9 @@ test-suite noodleos_test_unit
                           StoreSpec
                           OidcSignInSpec
                           BackendSpec
+                          LawsSpec
   build-depends:          QuickCheck
+                        , aeson
                         , jwt
                         , network-uri
                         , noodleos
