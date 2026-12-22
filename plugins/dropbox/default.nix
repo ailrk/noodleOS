@@ -1,6 +1,7 @@
 { mkDerivation, aeson, base, bytestring, containers, hspec
 , http-client, http-client-tls, http-types, lib, mime-types
-, noodleos-oauth, noodleos-sidecar, stm, text, time, wai, warp
+, noodleos-oauth, noodleos-sidecar, noodleos-sidecar-contract
+, QuickCheck, stm, text, time, wai, warp
 }:
 mkDerivation {
   pname = "noodleos-dropbox";
@@ -17,7 +18,8 @@ mkDerivation {
   ];
   testHaskellDepends = [
     aeson base bytestring containers hspec http-client http-types
-    noodleos-sidecar stm text wai warp
+    noodleos-sidecar noodleos-sidecar-contract QuickCheck stm text wai
+    warp
   ];
   description = "Dropbox for noodleOS, as a backend plugin";
   license = "unknown";

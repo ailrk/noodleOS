@@ -24,7 +24,9 @@ import System.Directory
 import System.Environment (lookupEnv)
 import System.FilePath ((</>))
 import System.Posix.Files (createSymbolicLink)
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 -- | Where sftp-server is: where NOODLEOS_SFTP_SERVER says, or where
@@ -85,6 +87,15 @@ main = serverProgram >>= \case
 
 spec :: FilePath -> Spec
 spec server = describe "The SFTP plugin" do
+  it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+    withMaxSuccess 15 $ Contract.holds True \k -> withWorld server \w -> do
+      let at ps = maybe "" (\case { String p -> p; _ -> "" }) (lookup "path" ps)
+          ask method ps pieces = case method of
+            "read"  -> (Right Null,) <$> w.download (at ps) []
+            "write" -> (, "") . Right <$> w.upload (at ps) pieces
+            _       -> (, "") . Right <$> w.run method ps
+      k (Contract.viaPlugin ask)
+
   it "opens a folder there, and refuses one that isn't" do
     withWorld server \w -> do
       opened <- w.run "target/open" [ "config" .= object [ "host" .= ("files.example" :: Text), "user" .= ("ann" :: Text), "folder" .= w.dir ] ]

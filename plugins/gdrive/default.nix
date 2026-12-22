@@ -1,8 +1,8 @@
 { mkDerivation, aeson, base, base64-bytestring, bytestring
 , containers, directory, filepath, hspec, http-client
 , http-client-tls, http-types, lib, mime-types, network
-, noodleos-oauth, noodleos-sidecar, process, stm, text, time, unix
-, wai, warp
+, noodleos-oauth, noodleos-sidecar, noodleos-sidecar-contract
+, process, QuickCheck, stm, text, time, unix, wai, warp
 }:
 mkDerivation {
   pname = "noodleos-gdrive";
@@ -20,8 +20,8 @@ mkDerivation {
   ];
   testHaskellDepends = [
     aeson base base64-bytestring bytestring containers directory
-    filepath hspec http-client http-types noodleos-sidecar process stm
-    text time wai warp
+    filepath hspec http-client http-types noodleos-sidecar
+    noodleos-sidecar-contract process QuickCheck stm text time wai warp
   ];
   description = "Google Drive for noodleOS, as a backend plugin";
   license = "unknown";

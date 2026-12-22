@@ -78,12 +78,25 @@ maxDataBody = 8 * 1024 * 1024
 
 -- | Bytes as the data frames that carry them: at most 1 MiB each, and none
 -- empty (an empty frame ends the stream).
+--
+-- >>> map BS.length (dataPieces (BS.replicate (2 * 1024 * 1024 + 5) 0))
+-- [1048576,1048576,5]
+--
+-- >>> dataPieces ""
+-- []
 dataPieces :: ByteString -> [ByteString]
 dataPieces bytes
   | BS.null bytes = []
   | otherwise     = let (a, rest) = BS.splitAt (1024 * 1024) bytes in a : dataPieces rest
 
 
+-- | A frame as its bytes: headers, a blank line, the body.
+--
+-- >>> encodeFrame (JsonFrame "{}")
+-- "Content-Length: 2\r\nContent-Type: application/json\r\n\r\n{}"
+--
+-- >>> encodeFrame (DataFrame 7 "abc")
+-- "Content-Length: 3\r\nContent-Type: application/octet-stream\r\nStream: 7\r\n\r\nabc"
 encodeFrame :: Frame -> ByteString
 encodeFrame = \case
   JsonFrame body -> headers (BS.length body) "application/json" [] <> body

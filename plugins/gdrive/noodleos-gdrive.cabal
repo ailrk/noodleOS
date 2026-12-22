@@ -66,6 +66,8 @@ test-suite noodleos-gdrive-test
   ghc-options:            -threaded
   build-tool-depends:     noodleos-gdrive:noodleos-gdrive
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , base64-bytestring
                         , bytestring

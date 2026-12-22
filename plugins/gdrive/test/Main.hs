@@ -33,7 +33,9 @@ import System.FilePath ((</>))
 import System.IO (hClose, hFlush)
 import System.Exit (ExitCode(..))
 import System.Process
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 data World = World { fake :: Fake, env :: Env, port :: Int, creds :: FilePath }
@@ -257,6 +259,11 @@ tests = hspec do
         e2.kind `shouldBe` "exists"
 
   describe "changing things" do
+    it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+      withMaxSuccess 40 $ Contract.holds True \k -> withWorld \w -> do
+        atomically (modifyTVar' w.fake.files (Map.filterWithKey (\i _ -> i == "rootid")))
+        _ <- open w
+        k (Contract.viaPlugin (request w))
     it "makes files and folders, once" do
       withWorld \w -> do
         _ <- open w

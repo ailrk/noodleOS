@@ -73,6 +73,15 @@ instance Exception LdapError
 
 
 -- | "ldaps://ldap.example.com", "ldap://10.0.0.2:3890": the host, the port, and whether it's TLS from the start.
+--
+-- >>> parseUrl "ldaps://ldap.example.com"
+-- Just ("ldap.example.com",636,True)
+--
+-- >>> parseUrl "ldap://10.0.0.2:3890/dc=example"
+-- Just ("10.0.0.2",3890,False)
+--
+-- >>> parseUrl "http://example.com"
+-- Nothing
 parseUrl :: String -> Maybe (String, Int, Bool)
 parseUrl url = case break (== ':') url of
   ("ldap", ':' : '/' : '/' : rest)  -> at 389 False rest
@@ -256,6 +265,18 @@ element bytes = do
 
 -- | A name as part of a DN (RFC 4514): what would mean something there is
 -- escaped, so a name can't be more than a name.
+--
+-- >>> :set -XOverloadedStrings
+-- >>> escapeDn "ann"
+-- "ann"
+--
+-- A name written to become someone else's entry stays one odd name:
+--
+-- >>> escapeDn "ann,ou=admins"
+-- "ann\\,ou\\=admins"
+--
+-- >>> escapeDn " #first and last "
+-- "\\ #first and last\\ "
 escapeDn :: Text -> Text
 escapeDn name = edges (T.concatMap inner name)
   where

@@ -14,6 +14,8 @@
             prev.haskell.packageOverrides hfinal hprev // {
               # The backend plugin protocol: noodleOS's side and plugins' share it.
               noodleos-sidecar = hfinal.callPackage ./noodleos-sidecar/default.nix {};
+              # What every storage must do, as a property: the plugins' tests run it.
+              noodleos-sidecar-contract = hfinal.callPackage ./noodleos-sidecar-contract/default.nix {};
 
               # Signing in to services and calling their APIs: what the plugins
               # for Google's, Microsoft's and Dropbox's storage share.

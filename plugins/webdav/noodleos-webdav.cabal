@@ -58,6 +58,8 @@ test-suite noodleos-webdav-test
   other-modules:          FakeDav
   ghc-options:            -threaded
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , bytestring
                         , containers

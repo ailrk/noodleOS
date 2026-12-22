@@ -5,6 +5,7 @@ default:
 build:
     cd noodleos && cabal2nix . > default.nix
     cd noodleos-sidecar && cabal2nix . > default.nix
+    cd noodleos-sidecar-contract && cabal2nix . > default.nix
     cd plugins/oauth && cabal2nix . > default.nix
     cd plugins/gdrive && cabal2nix . > default.nix
     cd plugins/gcs && cabal2nix . > default.nix
@@ -66,6 +67,15 @@ test_integration:
 
 test_unit:
   ghcid -c "cabal repl noodleos_test_unit noodleos"  -T "Main.main" -W
+
+
+# The examples in comments (>>>), run: they say what the code does, so they
+# must be true. (A build of their own, so the usual one isn't configured anew.)
+doctest:
+  cabal repl noodleos:noodleos-utils --with-compiler=doctest --builddir=dist-doctest
+  cabal repl lib:noodleos-sidecar    --with-compiler=doctest --builddir=dist-doctest
+  cabal repl lib:noodleos-auth       --with-compiler=doctest --builddir=dist-doctest
+  cabal repl lib:noodleos-s3         --with-compiler=doctest --builddir=dist-doctest
 
 
 # Frontend tests (no npm dependencies). Type-checks, then runs them with Node's

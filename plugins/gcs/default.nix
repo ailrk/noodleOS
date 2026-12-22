@@ -1,7 +1,7 @@
 { mkDerivation, aeson, async, base, bytestring, containers
 , directory, filepath, hspec, http-client, http-client-tls
 , http-types, lib, mime-types, noodleos-oauth, noodleos-sidecar
-, stm, text, time, wai, warp
+, noodleos-sidecar-contract, QuickCheck, stm, text, time, wai, warp
 }:
 mkDerivation {
   pname = "noodleos-gcs";
@@ -18,7 +18,8 @@ mkDerivation {
   ];
   testHaskellDepends = [
     aeson base bytestring containers directory filepath hspec
-    http-client http-types noodleos-sidecar stm text wai warp
+    http-client http-types noodleos-sidecar noodleos-sidecar-contract
+    QuickCheck stm text wai warp
   ];
   description = "Google Cloud Storage buckets for noodleOS, as a backend plugin";
   license = "unknown";

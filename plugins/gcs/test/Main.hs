@@ -24,7 +24,9 @@ import NoodleOS.GCS.Plugin (Env(..), newEnv, plugin)
 import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..))
 import System.Directory (getTemporaryDirectory)
 import System.FilePath ((</>))
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 data World = World { fake :: Fake, env :: Env, creds :: FilePath, nudges :: IORef [Text] }
@@ -118,6 +120,10 @@ main = hspec do
         either (.kind) (const "opened") r `shouldBe` "invalid_path"
 
   describe "a bucket as files" do
+    it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+      withMaxSuccess 40 $ Contract.holds True \k -> withWorld \w -> do
+        atomically (writeTVar w.fake.objects Map.empty)
+        open w [ "bucket" .= ("photos" :: Text) ] >>= either (fail . show) (const (k (Contract.viaPlugin (request w))))
     it "lists by folder, however many pages Google answers in; stats files, folders, and what isn't there" do
       opened \w -> do
         (paths <$> ok w "list" (path "/"))          `shouldReturn` ["/2026", "/top.txt"]

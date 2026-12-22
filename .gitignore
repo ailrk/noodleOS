@@ -12,6 +12,7 @@ _cache/
 _site/
 build/
 dist-newstyle/
+dist-doctest/
 dist/
 js/node_modules/
 profile*

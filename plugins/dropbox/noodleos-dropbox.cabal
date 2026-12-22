@@ -59,6 +59,8 @@ test-suite noodleos-dropbox-test
   other-modules:          FakeDropbox
   ghc-options:            -threaded
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , bytestring
                         , containers

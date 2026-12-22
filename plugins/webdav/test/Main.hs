@@ -21,7 +21,9 @@ import Network.Wai.Handler.Warp (testWithApplication)
 import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..))
 import NoodleOS.WebDAV.Dav (normalize, parseMultistatus, pathOf, urlOf, Entry(..))
 import NoodleOS.WebDAV.Plugin (Env(..), newEnv, plugin)
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 data World = World { fake :: Fake, env :: Env, url :: Text, nudges :: IORef [Text] }
@@ -100,6 +102,11 @@ main = hspec do
       validatorOf (answer "" "<d:getetag/><oc:fileid/>")                                 `shouldBe` Right [Nothing]
 
   describe "the plugin" do
+    it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+      withMaxSuccess 40 $ Contract.holds True \k -> withWorld \w -> do
+        atomically (writeTVar w.fake.files (Map.singleton "/" Nothing))
+        _ <- open w
+        k (Contract.viaPlugin (request w))
     it "opens a folder that's there, and says why it can't open one that isn't, or with the wrong login" do
       withWorld \w -> do
         open w >>= (`shouldBe` Just (String "dav")) . field "name"

@@ -22,7 +22,9 @@ import Network.HTTP.Client (defaultManagerSettings, newManager)
 import Network.Wai.Handler.Warp (testWithApplication)
 import NoodleOS.Dropbox.Plugin (Env(..), newEnv, plugin)
 import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..))
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 data World = World { fake :: Fake, env :: Env, nudges :: IORef [Text], folder :: Text }
@@ -120,6 +122,11 @@ main = hspec do
       withWorld \w -> failsWith w "target/open" [ "credential" .= object [ "refresh_token" .= ("revoked" :: Text) ] ] `shouldReturn` "sign_in"
 
   describe "a Dropbox as files" do
+    it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+      withMaxSuccess 40 $ Contract.holds True \k -> withWorld \w -> do
+        atomically (writeTVar w.fake.files Map.empty)
+        _ <- ok w "target/open" [ "credential" .= object [ "refresh_token" .= ("r1" :: Text) ] ]
+        k (Contract.viaPlugin (request w)) <* request w "target/close" [] []
     it "lists by folder, however many answers that takes; stats files, folders, and what isn't there" do
       opened \w -> do
         (paths <$> ok w "list" (path "/"))            `shouldReturn` ["/Photos", "/Top.txt"]

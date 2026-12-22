@@ -1,6 +1,15 @@
 -- | Reading a packet's bytes in order: what the plugins that speak a wire
 -- protocol themselves (SFTP, SMB, NFS) take replies apart with. A reader
 -- that runs out of bytes, or is `failed`, reads nothing: Nothing.
+--
+-- >>> :set -XOverloadedStrings
+-- >>> run "\0\1\2\0rest" ((,,) <$> big 2 <*> little 2 <*> rest) :: Maybe (Int, Int, ByteString)
+-- Just (1,2,"rest")
+--
+-- One byte short, and nothing is read at all:
+--
+-- >>> run "\0\1\2" ((,) <$> big 2 <*> little 2) :: Maybe (Int, Int)
+-- Nothing
 module NoodleOS.Sidecar.Get
   ( Get
   , run
@@ -64,5 +73,13 @@ times :: Int -> Get a -> Get [a]
 times n g = mapM (const g) [1 .. n]
 
 -- | As many as there are, to the end.
+--
+-- >>> run "\0\1\0\2\0\3" (many' (big 2)) :: Maybe [Int]
+-- Just [1,2,3]
+--
+-- What's left over when no more fit is left: here, the last byte.
+--
+-- >>> run "\0\1\9" ((,) <$> many' (big 2) <*> rest) :: Maybe ([Int], ByteString)
+-- Just ([1],"\t")
 many' :: Get a -> Get [a]
 many' g = ((:) <$> g <*> many' g) `orElse` pure []

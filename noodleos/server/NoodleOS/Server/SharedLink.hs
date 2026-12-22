@@ -116,12 +116,19 @@ sharedFile sessionId mClientPermit _ hash inline mClientPath = do
     Nothing -> throwIO (HTTPError err404 { errBody = "Link not found or expired" })
     Just link
       | link.revoked        -> throwIO (HTTPError err403 { errBody = "Link revoked" })
-      | singleUseConsumed link -> throwIO (HTTPError err403 { errBody = "Single-use link already used" })
       | otherwise -> do
-          authorized <- case link.passcode of
-            Nothing -> pure True  -- no passcode = public link, skip permit check
-            Just _  -> checkPermit sessionId mClientPermit hash
-          unless authorized $ goAuth hash
+          -- A link with no passcode, good for any number of uses, is open to
+          -- whoever has it. One behind a passcode, or for one use, is for the
+          -- browser that opened it, which its permit says: so a link for one
+          -- use gives its file to whoever used it, and can't be read around
+          -- its one use by asking for the file without opening the link.
+          authorized <- if isJust link.passcode || link.linkType == SingleUse
+            then checkPermit sessionId mClientPermit hash
+            else pure True
+          unless authorized $
+            if singleUseConsumed link
+              then throwIO (HTTPError err403 { errBody = "Single-use link already used" })
+              else goAuth hash
           clientPath <- case mClientPath of
             Nothing -> throwIO (HTTPError err400 { errBody = "No file specified" })
             Just cp -> pure cp

@@ -1,0 +1,27 @@
+cabal-version:            3.0
+name:                     noodleos-sidecar-contract
+version:                  0.1.0.0
+synopsis:                 What every noodleOS storage must do, as a property its tests run
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+library
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+  hs-source-dirs:         .
+  exposed-modules:        NoodleOS.Sidecar.Contract
+  build-depends:          base >=4.16 && <5
+                        , QuickCheck
+                        , aeson
+                        , bytestring
+                        , containers
+                        , noodleos-sidecar
+                        , text

@@ -25,7 +25,9 @@ import System.Directory
 import System.FilePath ((</>))
 import System.IO (IOMode(..), hClose, openFile)
 import System.Process
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 -- | An NFS server running, and the folder it exports.
@@ -139,6 +141,12 @@ main = findExecutable "unfsd" >>= \case
 
 against :: Server -> Spec
 against server = describe "an export" do
+  it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+    withMaxSuccess 15 $ Contract.holds True \k -> do
+      w <- fresh server
+      listDirectory server.folder >>= mapM_ (removePathForcibly . (server.folder </>))
+      open w [] >>= either (fail . show) (const (pure ()))
+      k (Contract.viaPlugin (request w)) <* request w "target/close" [] []
   it "opens a folder the server exports, and says so of one it doesn't" do
     w <- fresh server
     Right v <- open w []

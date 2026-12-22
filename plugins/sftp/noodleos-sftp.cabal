@@ -55,6 +55,8 @@ test-suite noodleos-sftp-test
   main-is:                Main.hs
   ghc-options:            -threaded
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , bytestring
                         , containers

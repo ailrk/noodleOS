@@ -68,6 +68,8 @@ test-suite noodleos-s3-test
   other-modules:          FakeS3
   ghc-options:            -threaded
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , amazonka
                         , base64-bytestring

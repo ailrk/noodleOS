@@ -160,7 +160,11 @@ instance ToJSON ClientPath where
   toJSON = toJSON . toUrlPiece
 
 
--- | Convert a file path into a ClientPath.
+-- | Convert a file path into a ClientPath: the path from the root down,
+-- percent-encoded, as it goes in a URL.
+--
+-- >>> toClientPath (Root (AbsPath "/srv/files")) (AbsPath "/srv/files/my docs/a.txt")
+-- ClientPath {unClientPath = "my%20docs%2Fa.txt"}
 toClientPath :: Root -> AbsPath -> ClientPath
 toClientPath (Root (AbsPath prefix)) (AbsPath path) =
   let RawClientPath rcp = toRawClientPath prefix path
@@ -168,6 +172,14 @@ toClientPath (Root (AbsPath prefix)) (AbsPath path) =
 {-# INLINE toClientPath #-}
 
 
+-- | The file a ClientPath means, under a root. It may be outside the root
+-- (a path with ".." in it): `withinRoot` says, and callers ask.
+--
+-- >>> fromClientPath (Root (AbsPath "/srv/files")) (ClientPath "my%20docs%2Fa.txt")
+-- AbsPath {unAbsPath = "/srv/files/my docs/a.txt"}
+--
+-- >>> fromClientPath (Root (AbsPath "/srv/files")) (ClientPath "..%2F..%2Fetc%2Fpasswd")
+-- AbsPath {unAbsPath = "/etc/passwd"}
 fromClientPath :: Root -> ClientPath -> AbsPath
 fromClientPath prefix (ClientPath cp) =
   let decoded = URI.Encode.decode cp
@@ -195,6 +207,12 @@ fromRawClientPath prefix (RawClientPath cp) = resolveDots (normalise (prefix </>
 -- | Resolve "." and ".." segments without touching the filesystem:
 -- "/a/b/../c" is "/a/c". A ".." can't climb above the top ("/.." is "/",
 -- "C:\\.." is "C:\\"). Uses the platform's separators, so it works on Windows.
+--
+-- >>> resolveDots "/a/b/../c/./d"
+-- "/a/c/d"
+--
+-- >>> resolveDots "/../../etc"
+-- "/etc"
 resolveDots :: FilePath -> FilePath
 resolveDots path =
   let (top, rest) = case splitDirectories path of
@@ -233,6 +251,17 @@ ensureUnslash path =
 -- | Check whether an AbsPath is within (or equal to) a Root.
 -- Empty root or "/" root: always True (used by S3 targets whose keys can't
 -- traverse the local filesystem).
+--
+-- >>> withinRoot (Root (AbsPath "/srv/files")) (AbsPath "/srv/files/docs/a.txt")
+-- True
+--
+-- A folder beside the root whose name only starts the same isn't in it:
+--
+-- >>> withinRoot (Root (AbsPath "/srv/files")) (AbsPath "/srv/files-private/a.txt")
+-- False
+--
+-- >>> withinRoot (Root (AbsPath "/srv/files")) (fromClientPath (Root (AbsPath "/srv/files")) (ClientPath "..%2Fother"))
+-- False
 withinRoot :: Root -> AbsPath -> Bool
 withinRoot (Root (AbsPath root)) (AbsPath path)
   | null root = True

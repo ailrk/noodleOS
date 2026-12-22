@@ -1,6 +1,7 @@
 { mkDerivation, aeson, base, bytestring, containers, directory
 , filepath, hspec, lib, mime-types, network, noodleos-sidecar
-, process, stm, text, time, unix
+, noodleos-sidecar-contract, process, QuickCheck, stm, text, time
+, unix
 }:
 mkDerivation {
   pname = "noodleos-nfs";
@@ -15,7 +16,8 @@ mkDerivation {
   executableHaskellDepends = [ base noodleos-sidecar ];
   testHaskellDepends = [
     aeson base bytestring containers directory filepath hspec network
-    noodleos-sidecar process stm text
+    noodleos-sidecar noodleos-sidecar-contract process QuickCheck stm
+    text
   ];
   description = "NFS exports for noodleOS, as a backend plugin";
   license = "unknown";

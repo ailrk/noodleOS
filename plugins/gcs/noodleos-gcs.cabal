@@ -61,6 +61,8 @@ test-suite noodleos-gcs-test
   other-modules:          FakeGCS
   ghc-options:            -threaded
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , bytestring
                         , containers

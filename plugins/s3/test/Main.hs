@@ -33,8 +33,10 @@ import Network.Wai.Handler.Warp (testWithApplication)
 import NoodleOS.S3.Bucket (at)
 import NoodleOS.S3.Events (eventKeys, foldersAbove)
 import NoodleOS.S3.Plugin (Env(..), newEnv, plugin)
+import NoodleOS.Sidecar.Contract qualified as Contract
 import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..))
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 data World = World { fake :: Fake, env :: Env, nudges :: IORef [Text] }
@@ -105,6 +107,12 @@ main = hspec do
       foldersAbove "top.txt"   `shouldBe` ["/"]
 
   describe "the plugin" do
+    it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+      withMaxSuccess 40 $ Contract.holds False \k -> withWorld \w -> do
+        atomically (writeTVar w.fake.keys Map.empty)
+        _ <- open w "photos"
+        k (Contract.viaPlugin (request w))
+
     it "opens a bucket that's there, and says so of one that isn't" do
       withWorld \w -> do
         Right v <- open w "photos"

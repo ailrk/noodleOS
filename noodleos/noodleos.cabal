@@ -471,6 +471,7 @@ test-suite noodleos_test_integration
   other-modules:          Test.Middleware
                           Test.Cache
                           Test.SharedLink
+                          Test.SharedLinkServed
                           Test.RateLimit
                           Test.Api.Login
                           Test.Api.Setup
@@ -481,6 +482,7 @@ test-suite noodleos_test_integration
                           Test.Invariants
                           Test.Api.Settings
                           Test.Api.Storage
+                          Test.Contract
                           Test.Golden
                           Test.Sidecar
                           Test.Stored
@@ -492,11 +494,13 @@ test-suite noodleos_test_integration
   build-depends:          lucid
                         , JuicyPixels
                         , conduit
+                        , cookie
                         , bytestring
                         , containers
                         , directory
                         , process
                         , noodleos
+                        , noodleos-sidecar-contract
                         , filepath
                         , hspec
                         , hspec-wai
@@ -558,6 +562,33 @@ test-suite noodleos_test_unit
                         , noodleos:noodleos-prelude
 
 
+-- What mustn't get slower by much: costs compared with one another in the
+-- same run (test/perf), so it holds on any machine. Run as a test.
+test-suite noodleos_test_perf
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test/perf, benchmark
+  main-is:                Perf.hs
+  other-modules:          Gen
+  ghc-options:            -O1
+  build-depends:          noodleos:noodleos-core
+                        , noodleos:noodleos-storage
+                        , noodleos:noodleos-user
+                        , noodleos:noodleos-utils
+                        , noodleos:noodleos-templates
+                        , noodleos:noodleos-prelude
+                        , noodleos-sidecar
+                        , tasty-bench
+                        , unliftio
+                        , text
+                        , bytestring
+                        , containers
+                        , lucid
+                        , time
+                        , uuid
+                        , deepseq
+
+
 benchmark noodleos_bench
   import:                 shared
   type:                   exitcode-stdio-1.0
@@ -570,7 +601,7 @@ benchmark noodleos_bench
                         , noodleos:noodleos-utils
                         , noodleos:noodleos-templates
                         , noodleos:noodleos-prelude
-                        , criterion >=1.6
+                        , tasty-bench
                         , unliftio
                         , text
                         , bytestring

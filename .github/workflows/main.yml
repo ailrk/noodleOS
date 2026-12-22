@@ -34,6 +34,24 @@ jobs:
         run: |
           nix develop -c just test_js
 
+  # The examples in comments (>>>): what they say the code does is run, and must be so.
+  test-doctest:
+    name: Tests (examples in comments)
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Test"
+        run: |
+          nix develop -c just doctest
+
   # The plugins' own tests: a package's tests run as it's built. SMB's are
   # run against Samba, NFS's against unfs3 and LDAP's against OpenLDAP (the
   # build brings them); the others against what stands in for their service.

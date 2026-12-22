@@ -15,6 +15,8 @@ import Test.Hspec.Runner
 import Test.Middleware qualified
 import Test.RateLimit qualified
 import Test.SharedLink qualified
+import Test.SharedLinkServed qualified
+import Test.Contract qualified
 import Test.Golden qualified
 import Test.Sidecar qualified
 import Test.State qualified
@@ -43,7 +45,9 @@ main = hspecWith
     Test.Middleware.spec
     Test.Cache.spec
     Test.SharedLink.spec
+    Test.SharedLinkServed.spec
     Test.RateLimit.spec
+    Test.Contract.spec
     Test.Golden.spec
     Test.Sidecar.spec
     Test.State.spec

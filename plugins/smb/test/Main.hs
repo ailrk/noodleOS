@@ -6,8 +6,8 @@
 module Main (main) where
 
 import Control.Concurrent (forkIO, threadDelay)
-import Control.Exception (SomeException, bracket, onException, try)
-import Control.Monad (forM_, unless, void, when)
+import Control.Exception (SomeException, bracket, evaluate, onException, try)
+import Control.Monad (forM, forM_, unless, void, when)
 import Data.Aeson (Value(..), object, (.=))
 import Data.Aeson.Key qualified as Key
 import Data.Aeson.KeyMap qualified as KeyMap
@@ -19,15 +19,18 @@ import Data.IORef
 import Data.List (sort)
 import Data.Text (Text)
 import Network.Socket qualified as Socket
-import NoodleOS.SMB.Auth (aesCmac, ntlmV2Hash)
+import NoodleOS.SMB.Auth (aesCmac, ntlmV2Hash, signer)
 import NoodleOS.SMB.Plugin (Env, newEnv, plugin)
 import NoodleOS.Sidecar.Plugin (Call(..), Host(..), Plugin(..), PluginError(..))
 import System.Directory
+import System.CPUTime (getCPUTime)
 import System.Environment (setEnv)
 import System.FilePath ((</>))
 import System.IO (IOMode(..), hClose, openFile)
 import System.Process
+import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
+import Test.QuickCheck (withMaxSuccess)
 
 
 -- | A Samba server running, and the folder it shares as "files".
@@ -171,6 +174,18 @@ signIn :: Spec
 signIn = describe "signing in" do
   it "makes of a password what NTLMv2 says ([MS-NLMP] 4.2.4.1.1)" do
     hex (ntlmV2Hash "Domain" "User" "Password") `shouldBe` "0c868a403bfd7a93a3001ef22ef02e3f"
+  -- (Signed with a general-purpose CMAC it cost hundreds of times as much: a megabyte took seconds.)
+  it "signing for SMB 3 costs no more than a few times signing for SMB 2.1" do
+    let megabyte = BS.replicate (1024 * 1024) 7
+        key      = BS.replicate 16 1
+        -- The least of a few goes: a busy machine only ever adds. (A packet of its own each go, so none is remembered.)
+        cost dialect = fmap minimum $ forM [1 .. 5] \n -> do
+          start <- getCPUTime
+          _ <- evaluate (BS.length (signer dialect key (BS.cons n megabyte)))
+          subtract start <$> getCPUTime
+    hmacSha256 <- cost 0x0210
+    aesCmac'   <- cost 0x0300
+    (fromIntegral aesCmac' / fromIntegral (max 1 hmacSha256) :: Double) `shouldSatisfy` (< 30)
   it "signs with AES-CMAC as RFC 4493 says: nothing, a block, part of one, several" do
     let key = unhex "2b7e151628aed2a6abf7158809cf4f3c"
         message = unhex "6bc1bee22e409f96e93d7e117393172aae2d8a571e03ac9c9eb76fac45af8e5130c81c46a35ce411e5fbc1191a0a52eff69f2445df4f9b17ad2b417be66c3710"
@@ -188,6 +203,12 @@ signIn = describe "signing in" do
 
 against :: String -> Server -> Spec
 against dialect server = describe ("a share, speaking " <> dialect) do
+  it "does what every storage must: any run of writes, folders, renames, moves and deletes leaves what a map would hold" do
+    withMaxSuccess 15 $ Contract.holds True \k -> do
+      w <- fresh server
+      listDirectory server.folder >>= mapM_ (removePathForcibly . (server.folder </>))
+      open w [] >>= either (fail . show) (const (pure ()))
+      k (Contract.viaPlugin (request w)) <* request w "target/close" [] []
   it "opens as a user who knows the password; not with a wrong one, nor a share that isn't there" do
     w <- fresh server
     Right v <- open w []

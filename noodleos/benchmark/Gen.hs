@@ -146,6 +146,4 @@ mkBenchCtxWith lay = do
     , root             = Root (AbsPath "/bench")
     , needsSetup       = False
     , oidcAuthProviders = error "benchCtx: oidcAuthProviders not set"
-    , pluginJsFiles    = []
-    , pluginStores     = []
     }

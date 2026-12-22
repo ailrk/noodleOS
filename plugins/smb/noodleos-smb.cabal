@@ -60,6 +60,8 @@ test-suite noodleos-smb-test
   main-is:                Main.hs
   ghc-options:            -threaded
   build-depends:          base
+                        , QuickCheck
+                        , noodleos-sidecar-contract
                         , aeson
                         , bytestring
                         , containers

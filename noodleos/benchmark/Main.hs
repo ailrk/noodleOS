@@ -2,7 +2,7 @@
 module Main where
 
 import NoodleOS.Prelude
-import Criterion.Main
+import Test.Tasty.Bench
 
 import Data.ByteString.Char8 qualified as BC
 import Data.ClientPath (AbsPath(..), Root(..), ClientPath(..), toClientPath, fromClientPath, withinRoot)

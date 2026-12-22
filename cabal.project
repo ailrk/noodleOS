@@ -1,6 +1,7 @@
 multi-repl: True
 packages: noodleos
           noodleos-sidecar
+          noodleos-sidecar-contract
           plugins/oauth
           plugins/gdrive
           plugins/gcs

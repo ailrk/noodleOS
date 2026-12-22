@@ -310,6 +310,10 @@ mv cpPairs = do
                    then [LockManager.mkLockKey src]
                    else (fmap LockManager.mkLockKey [src, dst])
     LockManager.withLocks locks do
+      -- Never onto what's there: a rename would put the file in its place
+      -- without a word. (Whoever asks picks a free name first: NoodleOS.Server.File.)
+      taken <- if src == dst then pure False else entryExists dst
+      when taken (throwIO (NoodleOSError FileExists "Something by that name is already there"))
       -- A rename moves files, folders and symlinks as they are. Only across
       -- filesystems (where rename can't work) do we copy and delete.
       moved <- tryIO (renamePath src.unAbsPath dst.unAbsPath)
@@ -434,7 +438,10 @@ ls path = do
       -- (One that's gone by the time it's looked at isn't in the folder: a browser's cache loses files while it's listed.)
       files <- catMaybes <$> pooledForConcurrentlyN 16 paths (look cacheKey)
       -- (Nothing it depends on is named: what changes a file forgets its folder's listing, see `forget`.)
-      cacheInsert cacheKey [] cacheTTL files
+      -- It's of the folder as it is now: forgotten with what's cached of the folder itself, and so
+      -- with the listing above it. (A folder moved or deleted takes what was cached under it along:
+      -- another may have its name a moment later.)
+      cacheInsert cacheKey [SomeCacheKey (fileKey path)] cacheTTL files
       pure files
   where
     cacheKey = listingKey path

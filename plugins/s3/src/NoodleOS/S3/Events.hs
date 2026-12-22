@@ -183,6 +183,13 @@ eventKeys bucket body = fromMaybe [] do
 -- | The folders a key is in, from its own up: "a/b/c.txt" is in "/a/b",
 -- "/a" and "/". All of them change with it: a key makes the folders above
 -- it, and its going can unmake them.
+--
+-- >>> :set -XOverloadedStrings
+-- >>> foldersAbove "a/b/c.txt"
+-- ["/a/b","/a","/"]
+--
+-- >>> foldersAbove "top.txt"
+-- ["/"]
 foldersAbove :: Text -> [Text]
 foldersAbove key = reverse [ "/" <> T.intercalate "/" up | up <- inits' (init' (filter (not . T.null) (T.splitOn "/" key))) ]
   where

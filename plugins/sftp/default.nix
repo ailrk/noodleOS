@@ -1,6 +1,7 @@
 { mkDerivation, aeson, base, bytestring, containers, directory
-, filepath, hspec, lib, mime-types, noodleos-sidecar, process, stm
-, text, time, unix, vector
+, filepath, hspec, lib, mime-types, noodleos-sidecar
+, noodleos-sidecar-contract, process, QuickCheck, stm, text, time
+, unix, vector
 }:
 mkDerivation {
   pname = "noodleos-sftp";
@@ -15,7 +16,8 @@ mkDerivation {
   executableHaskellDepends = [ base noodleos-sidecar ];
   testHaskellDepends = [
     aeson base bytestring containers directory filepath hspec
-    noodleos-sidecar stm text unix vector
+    noodleos-sidecar noodleos-sidecar-contract QuickCheck stm text unix
+    vector
   ];
   description = "SFTP for noodleOS, as a backend plugin";
   license = "unknown";

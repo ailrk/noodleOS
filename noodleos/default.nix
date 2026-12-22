@@ -1,17 +1,17 @@
-{ mkDerivation, aeson, base, JuicyPixels, stb
-, base64-bytestring, bcrypt, binary, breakpoint, bytestring
-, case-insensitive, conduit, conduit-extra, containers, cookie
-, criterion, cryptohash-sha256, cryptonite, deepseq, directory
-, file-embed, filepath, fsnotify, hashable, hspec, hspec-wai, http-api-data
-, http-client, http-client-tls, http-types, jwt, lib
-, log-base, lucid, mime-types, mtl, network-uri, noodleos-sidecar
+{ mkDerivation, aeson, base, base64-bytestring, bcrypt, binary
+, breakpoint, bytestring, case-insensitive, conduit, conduit-extra
+, containers, cookie, cryptohash-sha256, cryptonite, deepseq
+, directory, file-embed, filepath, fsnotify, hashable, hspec
+, hspec-wai, http-api-data, http-client, http-client-tls
+, http-types, JuicyPixels, jwt, lib, log-base, lucid, mime-types
+, mtl, network-uri, noodleos-sidecar, noodleos-sidecar-contract
 , optparse-applicative, process, psqueues, QuickCheck, random
 , resourcet, scientific, servant, servant-client, servant-conduit
 , servant-event-stream, servant-lucid, servant-multipart
-, servant-server, split, sqlite-simple, stm, string-interpolate
-, suspend, template-haskell, text, time, timers, transformers
-, transformers-base, unix, unliftio, uri-encode, uuid, vector, wai
-, wai-extra, warp, zlib
+, servant-server, split, sqlite-simple, stb, stm
+, string-interpolate, suspend, tasty-bench, template-haskell, text
+, time, timers, transformers, transformers-base, unix, unliftio
+, uri-encode, uuid, vector, wai, wai-extra, warp, zlib
 }:
 mkDerivation {
   pname = "noodleos";
@@ -20,36 +20,34 @@ mkDerivation {
   isLibrary = true;
   isExecutable = true;
   enableSeparateDataOutput = true;
-  libraryPkgconfigDepends = [ stb ];
   libraryHaskellDepends = [
-    aeson base
-    base64-bytestring
-    bcrypt binary breakpoint bytestring case-insensitive conduit
-    conduit-extra containers cookie cryptohash-sha256 cryptonite
-    directory file-embed filepath fsnotify hashable http-api-data http-client
-    http-client-tls http-types jwt log-base lucid
-    mime-types mtl network-uri noodleos-sidecar optparse-applicative
-    psqueues random resourcet scientific servant servant-client
-    servant-conduit servant-event-stream servant-lucid
-    servant-multipart servant-server split sqlite-simple stm
-    string-interpolate suspend template-haskell text time timers
-    transformers transformers-base unix unliftio uri-encode uuid vector
-    wai wai-extra warp zlib
+    aeson base base64-bytestring bcrypt binary breakpoint bytestring
+    case-insensitive conduit conduit-extra containers cookie
+    cryptohash-sha256 cryptonite deepseq directory file-embed filepath
+    fsnotify hashable http-api-data http-client http-client-tls
+    http-types jwt log-base lucid mime-types mtl network-uri
+    noodleos-sidecar optparse-applicative process psqueues random
+    resourcet scientific servant servant-client servant-conduit
+    servant-event-stream servant-lucid servant-multipart servant-server
+    split sqlite-simple stm string-interpolate suspend template-haskell
+    text time timers transformers transformers-base unix unliftio
+    uri-encode uuid vector wai wai-extra warp zlib
   ];
+  libraryPkgconfigDepends = [ stb ];
   executableHaskellDepends = [
     aeson base breakpoint bytestring text
   ];
   testHaskellDepends = [
-    JuicyPixels
-    aeson base breakpoint bytestring conduit containers directory
-    filepath hspec hspec-wai http-api-data http-client-tls http-types
-    jwt log-base lucid network-uri noodleos-sidecar process QuickCheck
-    servant-server sqlite-simple text time unliftio uri-encode uuid
-    wai-extra
+    aeson base breakpoint bytestring conduit containers cookie deepseq
+    directory filepath hspec hspec-wai http-api-data http-client-tls
+    http-types JuicyPixels jwt log-base lucid network-uri
+    noodleos-sidecar noodleos-sidecar-contract process QuickCheck
+    servant-server sqlite-simple tasty-bench text time unliftio
+    uri-encode uuid wai-extra
   ];
   benchmarkHaskellDepends = [
-    aeson base breakpoint bytestring containers criterion deepseq lucid
-    text time unliftio uuid
+    aeson base breakpoint bytestring containers deepseq lucid
+    tasty-bench text time unliftio uuid
   ];
   doHaddock = false;
   license = "unknown";
