@@ -1,0 +1,19 @@
+# The auth plugin protocol, to the letter: a whole conversation between
+# noodleOS and an auth plugin. Read as backend-plugin.txt is, and both sides
+# are held to it the same way.
+
+--> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol":1,"window":true}}
+<-- {"jsonrpc":"2.0","id":1,"result":{"protocol":1,"kind":"auth","label":"Company directory","icon":"bx-buildings","supports":{"window":true}}}
+
+--> {"jsonrpc":"2.0","id":2,"method":"ping","params":null}
+<-- {"jsonrpc":"2.0","id":2,"result":null}
+
+--> {"jsonrpc":"2.0","id":3,"method":"verify","params":{"username":"ann","password":"pw-ann"}}
+<-- {"jsonrpc":"2.0","id":3,"result":{"ok":true}}
+
+--> {"jsonrpc":"2.0","id":4,"method":"verify","params":{"username":"ann","password":"wrong"}}
+<-- {"jsonrpc":"2.0","id":4,"result":{"ok":false}}
+
+# It couldn't be checked: that's said, and isn't a no.
+--> {"jsonrpc":"2.0","id":5,"method":"verify","params":{"username":"ann","password":"pw-ann"}}
+<-- {"jsonrpc":"2.0","id":5,"error":{"code":-32000,"message":"the directory is away","data":{"kind":"unavailable"}}}

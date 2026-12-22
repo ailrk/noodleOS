@@ -15,8 +15,10 @@ import Test.Hspec.Runner
 import Test.Middleware qualified
 import Test.RateLimit qualified
 import Test.SharedLink qualified
+import Test.Golden qualified
 import Test.Sidecar qualified
 import Test.State qualified
+import Test.Stored qualified
 import Test.FileIndex qualified
 import Test.Follow qualified
 import Test.Access qualified
@@ -42,8 +44,10 @@ main = hspecWith
     Test.Cache.spec
     Test.SharedLink.spec
     Test.RateLimit.spec
+    Test.Golden.spec
     Test.Sidecar.spec
     Test.State.spec
+    Test.Stored.spec
     Test.FileIndex.spec
     Test.FileIndex.locations
     Test.FileIndex.thumbnails

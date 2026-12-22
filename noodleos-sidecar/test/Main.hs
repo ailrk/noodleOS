@@ -8,6 +8,7 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.IORef
 import Data.Text (Text)
+import Golden qualified
 import NoodleOS.Sidecar.Kept (forget, held, keptOr, newKept)
 import NoodleOS.Sidecar.Plugin
 import Control.Concurrent.STM (atomically)
@@ -82,7 +83,7 @@ recvMessage c = recvFrame c >>= \case
 
 
 main :: IO ()
-main = hspec $ describe "NoodleOS.Sidecar.Plugin" do
+main = hspec $ Golden.spec >> describe "NoodleOS.Sidecar.Plugin" do
   it "answers the handshake with the manifest, and requests with the handler" do
     withPlugin \c _ -> do
       sendRequest c 1 "initialize" (object [ "protocol" .= (1 :: Int) ])

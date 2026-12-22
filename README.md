@@ -361,6 +361,13 @@ valid, oversized frames and requests that take too long are refused, so a plugin
 reach past its own targets.
 
 The plugins noodleOS ships are in [`plugins/`](plugins).
+
+A whole conversation, with every method in it, is written out in
+[`noodleos-sidecar/test/golden/backend-plugin.txt`](noodleos-sidecar/test/golden/backend-plugin.txt)
+(and [`auth-plugin.txt`](noodleos-sidecar/test/golden/auth-plugin.txt) for auth plugins).
+noodleOS and the Haskell runtime are both tested against it, message for message, so it's
+what a plugin can count on.
+
 In Haskell, the [`noodleos-sidecar`](noodleos-sidecar) library has the protocol and a
 runtime (`NoodleOS.Sidecar.Plugin`): give it the handshake answer and a handler, and it
 does the framing, concurrency and streaming.

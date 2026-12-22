@@ -5,6 +5,8 @@ synopsis:                 The noodleOS backend plugin protocol, and a runtime fo
 author:                   Ailrk
 maintainer:               jimmy@ailrk.com
 build-type:               Simple
+extra-source-files:       test/golden/*.txt
+                          test/golden/*.py
 
 
 common shared
@@ -39,6 +41,7 @@ test-suite noodleos-sidecar-test
   type:                   exitcode-stdio-1.0
   hs-source-dirs:         test
   main-is:                Main.hs
+  other-modules:          Golden
   ghc-options:            -threaded
   build-depends:          base
                         , aeson

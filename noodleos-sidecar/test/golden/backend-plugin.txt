@@ -1,0 +1,112 @@
+# The backend plugin protocol, to the letter: a whole conversation between
+# noodleOS and a plugin, with every method in it.
+#
+#   -->  what noodleOS sends        <--  what the plugin sends
+#
+# A line is a JSON-RPC message, or a piece of a file ("stream N: " and the
+# bytes as a JSON string; the empty one ends the stream).
+#
+# Both sides are held to it. noodleOS is run against a program that speaks
+# the plugin's lines and refuses anything but noodleOS's (the integration
+# tests' Test.Golden); the plugin library is sent noodleOS's lines and must
+# answer the plugin's (noodleos-sidecar's tests).
+#
+# A plugin written by someone else was written to these messages. Changing a
+# line here is changing the protocol for them: add to it, don't alter it.
+
+--> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol":1,"window":true}}
+<-- {"jsonrpc":"2.0","id":1,"result":{"protocol":1,"kind":"backend","label":"Golden","icon":"bx-star","fields":[{"key":"root","label":"Folder","placeholder":"/srv/files","required":true},{"key":"depth","label":"Depth"}],"supports":{"folders":true,"symlinks":true,"usage":true,"zip":true,"concurrent":true,"signIn":true,"changes":true,"webhook":true,"window":true}}}
+
+# The heartbeat: answered at once, whatever else is going on.
+--> {"jsonrpc":"2.0","id":2,"method":"ping","params":null}
+<-- {"jsonrpc":"2.0","id":2,"result":null}
+
+# A [[target]] table goes to the plugin as it is, `type` aside.
+--> {"jsonrpc":"2.0","id":3,"method":"target/open","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","config":{"root":"/files","depth":3,"hidden":false,"tags":["a","b"]}}}
+<-- {"jsonrpc":"2.0","id":3,"result":{"name":"files","location":"/files on golden"}}
+
+--> {"jsonrpc":"2.0","id":4,"method":"stat","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/a.txt"}}
+<-- {"jsonrpc":"2.0","id":4,"result":{"path":"/docs/a.txt","type":"file","size":5,"mtime":"2026-12-16T10:00:00Z","atime":"2026-12-17T11:30:00Z","mime":"text/plain","link":"none"}}
+
+--> {"jsonrpc":"2.0","id":5,"method":"stat","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/missing"}}
+<-- {"jsonrpc":"2.0","id":5,"error":{"code":-32000,"message":"no such file: /missing","data":{"kind":"not_found"}}}
+
+# A file says as little as its path and type.
+--> {"jsonrpc":"2.0","id":6,"method":"list","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs"}}
+<-- {"jsonrpc":"2.0","id":6,"result":[{"path":"/docs/a.txt","type":"file","size":5,"mtime":"2026-12-16T10:00:00Z","mime":"text/plain","link":"none"},{"path":"/docs/sub","type":"dir"},{"path":"/docs/to-a","type":"file","link":"link"},{"path":"/docs/nowhere","type":"file","link":"broken"}]}
+
+# Part of a file: the bytes on the stream the request numbers, an empty piece, then the answer.
+--> {"jsonrpc":"2.0","id":7,"method":"read","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/a.txt","stream":7,"offset":2,"length":3}}
+<-- stream 7: "llo"
+<-- stream 7: ""
+<-- {"jsonrpc":"2.0","id":7,"result":null}
+
+# A file written: its bytes follow the request. The plugin may say something unasked meanwhile.
+--> {"jsonrpc":"2.0","id":8,"method":"write","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/b.txt","stream":8,"size":11}}
+--> stream 8: "hello "
+--> stream 8: "world"
+--> stream 8: ""
+<-- {"jsonrpc":"2.0","method":"changed","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd"}}
+<-- {"jsonrpc":"2.0","id":8,"result":null}
+
+--> {"jsonrpc":"2.0","id":9,"method":"move","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","moves":[["/docs/a.txt","/archive/a.txt"],["/docs/sub","/archive/sub"]]}}
+<-- {"jsonrpc":"2.0","id":9,"result":null}
+
+--> {"jsonrpc":"2.0","id":10,"method":"copyLink","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","from":"/docs/to-a","to":"/archive/to-a"}}
+<-- {"jsonrpc":"2.0","id":10,"result":null}
+
+--> {"jsonrpc":"2.0","id":11,"method":"rename","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/b.txt","name":"c.txt"}}
+<-- {"jsonrpc":"2.0","id":11,"result":null}
+
+--> {"jsonrpc":"2.0","id":12,"method":"delete","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/c.txt"}}
+<-- {"jsonrpc":"2.0","id":12,"result":null}
+
+--> {"jsonrpc":"2.0","id":13,"method":"delete","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/locked"}}
+<-- {"jsonrpc":"2.0","id":13,"error":{"code":-32000,"message":"it's locked","data":{"kind":"denied"}}}
+
+--> {"jsonrpc":"2.0","id":14,"method":"newFile","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/new.txt"}}
+<-- {"jsonrpc":"2.0","id":14,"result":{"path":"/docs/new.txt","type":"file","size":0,"mime":"text/plain","link":"none"}}
+
+--> {"jsonrpc":"2.0","id":15,"method":"newFolder","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs/more"}}
+<-- {"jsonrpc":"2.0","id":15,"result":{"path":"/docs/more","type":"dir"}}
+
+--> {"jsonrpc":"2.0","id":16,"method":"usage","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd"}}
+<-- {"jsonrpc":"2.0","id":16,"result":{"used":1024,"total":4096}}
+
+# What changed: first the cursor for now, then what isn't as it was since.
+--> {"jsonrpc":"2.0","id":17,"method":"changes/since","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","cursor":null}}
+<-- {"jsonrpc":"2.0","id":17,"result":{"cursor":"c1","changes":[]}}
+
+--> {"jsonrpc":"2.0","id":18,"method":"changes/since","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","cursor":"c1"}}
+<-- {"jsonrpc":"2.0","id":18,"result":{"cursor":"c2","changes":[{"path":"/docs"},{"path":"/archive","below":true}]}}
+
+# A folder downloaded: asked what it is, then for it as a zip.
+--> {"jsonrpc":"2.0","id":19,"method":"stat","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs"}}
+<-- {"jsonrpc":"2.0","id":19,"result":{"path":"/docs","type":"dir"}}
+
+--> {"jsonrpc":"2.0","id":20,"method":"zip","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","path":"/docs","stream":20}}
+<-- stream 20: "PK-not-really"
+<-- stream 20: ""
+<-- {"jsonrpc":"2.0","id":20,"result":null}
+
+--> {"jsonrpc":"2.0","id":21,"method":"webhook","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","authorization":"Bearer right","body":{"hello":1}}}
+<-- {"jsonrpc":"2.0","id":21,"result":null}
+
+--> {"jsonrpc":"2.0","id":22,"method":"webhook","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","authorization":null,"body":{"hello":1}}}
+<-- {"jsonrpc":"2.0","id":22,"error":{"code":-32000,"message":"not from the service","data":{"kind":"denied"}}}
+
+# Signing in: where to send the browser, what it came back with, and the
+# target opened with what that made. The plugin renews it as it goes.
+--> {"jsonrpc":"2.0","id":23,"method":"auth/begin","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","config":{"root":"/files","depth":3,"hidden":false,"tags":["a","b"]},"redirect":"http://files.test:5000/targets/a28b4cdd-3615-5efb-93be-b0d5b25f23dd/signed-in"}}
+<-- {"jsonrpc":"2.0","id":23,"result":{"url":"https://signin.example/auth?state=s1"}}
+
+--> {"jsonrpc":"2.0","id":24,"method":"auth/finish","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","config":{"root":"/files","depth":3,"hidden":false,"tags":["a","b"]},"query":{"code":"c1","state":"s1"}}}
+<-- {"jsonrpc":"2.0","id":24,"result":{"credential":{"token":"t1"}}}
+
+--> {"jsonrpc":"2.0","id":25,"method":"target/open","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","config":{"root":"/files","depth":3,"hidden":false,"tags":["a","b"]},"credential":{"token":"t1"}}}
+<-- {"jsonrpc":"2.0","method":"credential","params":{"target":"a28b4cdd-3615-5efb-93be-b0d5b25f23dd","credential":{"token":"t2"}}}
+<-- {"jsonrpc":"2.0","id":25,"result":{"name":"files","location":"/files on golden"}}
+
+# Nobody signed in: the target is kept, and says so.
+--> {"jsonrpc":"2.0","id":26,"method":"target/open","params":{"target":"9a585548-6b6a-5b52-9e00-14ce56825463","config":{"root":"/private"}}}
+<-- {"jsonrpc":"2.0","id":26,"error":{"code":-32000,"message":"Sign in to use this folder","data":{"kind":"sign_in"}}}
