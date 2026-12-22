@@ -56,6 +56,11 @@
               # Dropbox as a backend plugin.
               noodleos-dropbox = hfinal.callPackage ./plugins/dropbox/default.nix {};
 
+              # Auth plugins: passwords checked against LDAP, or an htpasswd file. The
+              # tests run OpenLDAP's slapd, with a certificate openssl makes.
+              noodleos-auth = final.haskell.lib.compose.addTestToolDepends [ final.openldap final.openssl ]
+                (hfinal.callPackage ./plugins/auth/default.nix {});
+
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
                 (hfinal.callPackage ./noodleos/default.nix {})).overrideAttrs (old: {
@@ -126,6 +131,9 @@
         noodleos-dropbox =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-dropbox;
 
+        noodleos-auth =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth;
+
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
@@ -162,6 +170,7 @@
             noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
             noodleos-gcs = pkgs.noodleos-gcs;
+            noodleos-auth = pkgs.noodleos-auth;
             noodleos-dropbox = pkgs.noodleos-dropbox;
             noodleos-nfs = pkgs.noodleos-nfs;
             noodleos-smb = pkgs.noodleos-smb;

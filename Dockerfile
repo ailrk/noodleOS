@@ -20,7 +20,8 @@ WORKDIR /src
 COPY . .
 
 RUN set -eu; \
-    wanted=".#noodleos"; \
+    # (The auth plugins always come along: they're small, and only run where a config names them.)
+    wanted=".#noodleos .#noodleos-auth"; \
     for plugin in $PLUGINS; do wanted="$wanted .#noodleos-$plugin"; done; \
     nix --extra-experimental-features "nix-command flakes" build --no-link --print-out-paths $wanted > /tmp/built; \
     mkdir -p /image/nix/store /image/usr/local/bin; \

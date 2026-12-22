@@ -131,6 +131,26 @@ in
           });
         };
 
+        authPlugins = lib.mkOption {
+          default = [];
+          description = ''
+            Auth plugins: programs that check passwords for noodleos (see the
+            README's "Auth plugins"). The ones that come with noodleos are in
+            its noodleos-auth package: noodleos-auth-ldap, noodleos-auth-htpasswd.
+          '';
+          type = lib.types.listOf (lib.types.submodule {
+            options = {
+              name = lib.mkOption { type = lib.types.str; description = "What the users made through it are bound to."; };
+              command = lib.mkOption { type = lib.types.listOf lib.types.str; description = "The program and its arguments."; };
+              env = lib.mkOption {
+                type = lib.types.listOf lib.types.str;
+                default = [];
+                description = "Variables of `environment` passed to it (it sees only these, PATH and HOME).";
+              };
+            };
+          });
+        };
+
         # The storage plugins that come with noodleos. Each is enabled the same
         # way: `<name>.enable`, its targets in `<name>.targets`. (Any other
         # backend plugin goes in `backendPlugins`, its targets in a config file.)
@@ -355,6 +375,13 @@ in
               command = ${list p.command}
               env     = ${list p.env}
             '';
+            mkAuthPlugin = p: ''
+
+              [[auth_plugin]]
+              name    = ${str p.name}
+              command = ${list p.command}
+              env     = ${list p.env}
+            '';
             mkTarget = p: t: ''
 
               [[target]]
@@ -363,6 +390,7 @@ in
           in
             pkgs.writeText "noodleos-backends.toml"
               (lib.concatMapStrings mkPlugin plugins
+               + lib.concatMapStrings mkAuthPlugin cfg.authPlugins
                + lib.concatStrings (lib.concatMap (p: map (mkTarget p) p.options.targets) (enabled cfg)));
 
         mkService = name: cfg:
@@ -374,7 +402,7 @@ in
                (if cfg.configFile != null then [ "--config=${cfg.configFile}" ] else [])
             ++ (map (f: "--config=${f}") cfg.extraConfigs)
             ++ (map (f: "--plugin-js=${f}") cfg.plugins)
-            ++ (if cfg.backendPlugins != [] || enabled cfg != [] then [ "--config=${backendsToml}" ] else []);
+            ++ (if cfg.backendPlugins != [] || cfg.authPlugins != [] || enabled cfg != [] then [ "--config=${backendsToml}" ] else []);
         in
           lib.nameValuePair
             serviceName

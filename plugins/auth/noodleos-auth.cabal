@@ -1,0 +1,79 @@
+cabal-version:            3.0
+name:                     noodleos-auth
+version:                  0.1.0.0
+synopsis:                 Auth plugins for noodleOS: passwords checked against LDAP, or an htpasswd file
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+                          TupleSections
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.AuthPlugin.Htpasswd
+                          NoodleOS.AuthPlugin.Ldap
+                          NoodleOS.AuthPlugin.Serve
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , base64-bytestring
+                        , bytestring
+                        , crypton-connection
+                        , crypton-x509-store
+                        , crypton-x509-system
+                        , cryptonite
+                        , data-default-class
+                        , memory
+                        , noodleos-sidecar
+                        , text
+                        , tls
+
+
+executable noodleos-auth-ldap
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Ldap.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , noodleos-auth
+                        , text
+
+
+executable noodleos-auth-htpasswd
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Htpasswd.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , noodleos-auth
+
+
+test-suite noodleos-auth-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , aeson
+                        , bytestring
+                        , directory
+                        , filepath
+                        , hspec
+                        , network
+                        , noodleos-auth
+                        , noodleos-sidecar
+                        , process
+                        , text

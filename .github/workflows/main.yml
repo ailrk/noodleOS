@@ -34,11 +34,11 @@ jobs:
         run: |
           nix develop -c just test_js
 
-  # The storage plugins' own tests: a package's tests run as it's built. SMB's
-  # are run against Samba and NFS's against unfs3 (the build brings both); the
-  # others against what stands in for their service in the tests.
+  # The plugins' own tests: a package's tests run as it's built. SMB's are
+  # run against Samba, NFS's against unfs3 and LDAP's against OpenLDAP (the
+  # build brings them); the others against what stands in for their service.
   test-plugins:
-    name: Tests (storage plugins)
+    name: Tests (plugins)
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout"
@@ -52,7 +52,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox
+          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox .#noodleos-auth
 
   build-linux:
     name: Build (Linux)

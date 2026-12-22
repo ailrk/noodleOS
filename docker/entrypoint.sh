@@ -22,7 +22,8 @@ bin=/usr/local/bin
 have() {
   for program in "$bin"/noodleos-*; do
     name=${program#"$bin"/noodleos-}
-    [ -x "$program" ] && [ "$name" != entrypoint ] && printf '%s ' "$name"
+    case $name in entrypoint | auth-*) continue ;; esac   # (not storage: the entrypoint, the auth plugins)
+    [ -x "$program" ] && printf '%s ' "$name"
   done
 }
 

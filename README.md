@@ -678,6 +678,73 @@ The protocol is the backend plugins' (frames of JSON-RPC 2.0, see
 Only `{"ok": true}` lets someone in. An error, or any other answer, counts as "couldn't be
 checked", never as a yes. Auth plugins are set in the config file only.
 
+Two come with noodleOS, in the [`noodleos-auth`](plugins/auth) package
+(`nix build .#noodleos-auth`, or `cabal build noodleos-auth`).
+
+#### LDAP
+
+`noodleos-auth-ldap` asks an LDAP directory (OpenLDAP, Active Directory, FreeIPA, lldap,
+Authentik's or Authelia's LDAP): a password is someone's if the directory lets them sign
+in with it. It speaks LDAP itself, over TLS.
+
+```toml
+# Someone's entry is written from their name:
+[[auth_plugin]]
+name    = "ldap"
+command = ["noodleos-auth-ldap", "ldaps://ldap.example.com", "--user-dn", "uid={},ou=people,dc=example,dc=com"]
+env     = []
+
+# Or searched for, as an account that may search, among the members of a group:
+[[auth_plugin]]
+name    = "company"
+command = ["noodleos-auth-ldap", "ldaps://dc.example.com", "--label", "Company login",
+           "--base", "dc=example,dc=com", "--attribute", "sAMAccountName",
+           "--member-of", "cn=files,ou=groups,dc=example,dc=com",
+           "--bind-dn", "cn=noodleos,ou=services,dc=example,dc=com"]
+env     = ["NOODLEOS_LDAP_PASSWORD"]      # the searching account's password
+```
+
+| Option | What it says |
+|---|---|
+| `--user-dn PATTERN` | Someone's DN, with `{}` where their name goes. Active Directory also takes `{}@example.com`. |
+| `--base DN` | Instead: search under this for the one entry that has their name. |
+| `--attribute NAME` | The attribute their name is in: `uid` (the default), `sAMAccountName`, `mail`. |
+| `--member-of DN` | Only members of this group (the directory must keep `memberOf`). |
+| `--bind-dn DN` | Who searches, where the directory doesn't let anyone. Its password is in `NOODLEOS_LDAP_PASSWORD`, or the variable `--bind-password-env` names. |
+| `--starttls` | Start TLS on an `ldap://` connection. `ldaps://` is TLS from the start. |
+| `--ca FILE` | Trust these certificates (PEM) instead of the system's: for a directory with a certificate authority of its own. |
+| `--insecure` | Let passwords cross the network as they are. Without it, `ldap://` with no `--starttls` is taken only for a directory on this machine. |
+| `--label TEXT` | What the Users tool calls it (default "LDAP"). |
+
+- The server's certificate is checked: it must be for the name in the address, by an
+  authority that's trusted. A directory that fails this is never sent a password.
+- A name is only ever a name: what would mean something in a DN or a search is escaped.
+  Where two entries have the name, neither gets in.
+- An empty password is refused before the directory is asked (LDAP takes one for
+  "anyone", and says yes).
+- If the directory can't be reached, or won't be searched, people are told their password
+  couldn't be checked. It's never taken for a yes or a no.
+
+#### A password file
+
+`noodleos-auth-htpasswd` checks against an htpasswd file, as Apache and nginx keep them,
+so one file can serve them and noodleOS:
+
+```toml
+[[auth_plugin]]
+name    = "htpasswd"
+command = ["noodleos-auth-htpasswd", "/etc/noodleos/htpasswd"]
+env     = []
+```
+
+```sh
+htpasswd -B /etc/noodleos/htpasswd alice      # -B: bcrypt
+```
+
+It reads bcrypt (`$2y$`), Apache's MD5 (`$apr1$`, what `htpasswd` makes without `-B`)
+and SHA-1 (`{SHA}`) lines. Use bcrypt: the other two are fast to guess for anyone who
+gets the file. The file is read at each login, so a line added or changed works at once.
+
 ### Users and permissions
 
 **Admins** may do everything, and they manage everyone else. The first is made with the
@@ -1163,6 +1230,10 @@ spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, â€
 plugin is given only the variables of `environment` it needs: those its targets name, and
 for S3 the AWS ones; `<plugin>.env` adds to them. The SFTP package brings its own `ssh`.
 
+`authPlugins` declares [auth plugins](#auth-plugins): `{ name = "ldap"; command = [
+"${noodleos.packages.x86_64-linux.noodleos-auth}/bin/noodleos-auth-ldap" "ldaps://ldap.example.com"
+"--user-dn" "uid={},ou=people,dc=example,dc=com" ]; }`.
+
 `extraConfigs` adds more TOML files, and `plugins` lists JavaScript plugin files.
 `backendPlugins` declares any other [backend plugin](#backend-plugins), whose targets go
 in a config file.
@@ -1170,7 +1241,8 @@ in a config file.
 ## Docker
 
 The image has the server and, unless you leave them out, the storage plugins: the same
-separate programs as everywhere else.
+separate programs as everywhere else. The auth plugins (`noodleos-auth-ldap`,
+`noodleos-auth-htpasswd`) are always in it, for an `[[auth_plugin]]` in a config file to name.
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin
