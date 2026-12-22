@@ -17,7 +17,6 @@ import Data.Text.Lazy qualified as LT
 import Data.Time (UTCTime)
 import GHC.Generics (Generic, Rep, from, (:+:)(..), (:*:)(..), C1, S1, D1, K1(..), U1(..), M1(..), Constructor, conName)
 import Data.UUID (UUID)
-import Web.JWT (JWT)
 
 
 class Debug a where
@@ -80,7 +79,6 @@ instance Debug BL.ByteString where  debug = show . BL.unpack
 instance Debug () where             debug = show
 instance Debug UUID where           debug = show
 instance Debug UTCTime where        debug = show
-instance Debug (JWT a) where        debug = show
 
 
 instance {-# OVERLAPPING #-} Debug String where  debug = id

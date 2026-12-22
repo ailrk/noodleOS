@@ -126,7 +126,7 @@ displayNameOf aid = do
 who :: Saying => Bool -> Maybe Text -> Maybe ActiveUser -> (Text, Maybe Text, Text, Maybe Text)
 who noLogin through = \case
   Just ActiveUser { auth = Simple (Username u) } -> (u, Nothing, maybe (tr "Password login") (\by -> filled "Password, checked by {who}" [("who", by)]) through, Nothing)
-  Just ActiveUser { auth = OIDC user } ->
+  Just ActiveUser { auth = Elsewhere user } ->
     let name = fromMaybe (tr "Signed-in user") (user.name <|> user.preferredUsername <|> user.email <|> user.sub)
         issuer = user.iss >>= \i -> maybe (Just i) (Just . txt_pack . uriRegName) (parseURI (txt_unpack i) >>= uriAuthority)
     in ( name
@@ -197,7 +197,7 @@ endSession sessionId _ mKey = do
         sessions <- readTVar env.sessionPool.pool
         case map_lookup other sessions of
           Just s | s.authId == Just aid -> do
-            writeTVar env.sessionPool.pool (map_insert other s { Session.authId = Nothing, Session.oidcFlow = Nothing } sessions)
+            writeTVar env.sessionPool.pool (map_insert other s { Session.authId = Nothing, Session.signingIn = Nothing } sessions)
             pure True
           _ -> pure False
       when ended (ActiveUser.removeSession aid other)

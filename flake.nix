@@ -63,6 +63,7 @@
               noodleos-auth-ldap = final.haskell.lib.compose.addTestToolDepends [ final.openldap final.openssl ]
                 (hfinal.callPackage ./plugins/auth/ldap/default.nix {});
               noodleos-auth-htpasswd = hfinal.callPackage ./plugins/auth/htpasswd/default.nix {};
+              noodleos-auth-oidc = hfinal.callPackage ./plugins/auth/oidc/default.nix {};
 
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
@@ -140,6 +141,9 @@
         noodleos-auth-htpasswd =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-htpasswd;
 
+        noodleos-auth-oidc =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-oidc;
+
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
         };
@@ -178,6 +182,7 @@
             noodleos-gcs = pkgs.noodleos-gcs;
             noodleos-auth-ldap = pkgs.noodleos-auth-ldap;
             noodleos-auth-htpasswd = pkgs.noodleos-auth-htpasswd;
+            noodleos-auth-oidc = pkgs.noodleos-auth-oidc;
             noodleos-dropbox = pkgs.noodleos-dropbox;
             noodleos-nfs = pkgs.noodleos-nfs;
             noodleos-smb = pkgs.noodleos-smb;

@@ -5,7 +5,6 @@
 -- This module implements the toml parser of configuration file. Config generated
 -- from the config file will be combined with options to create the final `Config`.
 -- Note, there are some configurations only available in the config file. e.g
--- OIDC doesn't have an cli option.
 module NoodleOS.Config.Toml
   ( parseConfigFile
   , serializeConfig
@@ -19,7 +18,6 @@ module NoodleOS.Config.Toml
   ) where
 
 import NoodleOS.Prelude
-import NoodleOS.Auth.Types qualified as Auth.OIDC
 import NoodleOS.Config
 import NoodleOS.Locale (Locale)
 import NoodleOS.Locale qualified as Locale
@@ -76,7 +74,9 @@ decodeConfig tbl = do
   when (Map.member "login" tbl || Map.member "admins" tbl) $
     Left (TomlError "[[login]] and admins are gone: set setup_secret, open noodleOS, and make the first admin there (everyone else is added in its Users tool)")
   setupSecret           <- Toml.getOptText "setup_secret" tbl
-  oidcTbls              <- Toml.getArrayOfTables "oidc"   tbl
+  -- Signing in through a provider is an auth plugin's now: say so, and what to write.
+  when (Map.member "oidc" tbl) $
+    Left (TomlError "[[oidc]] is gone: signing in through an OpenID Connect provider is an auth plugin now. Write it as [[auth_plugin]] with the same name, command = [\"noodleos-auth-oidc\", \"<issuer>\", \"--client-id\", \"<client_id>\", \"--redirect-uri\", \"<redirect_uri>\"] and env = [\"NOODLEOS_OIDC_CLIENT_SECRET\"], with the client secret in that variable (README: \"Signing in through a provider\")")
   -- Plugins are JavaScript now: say so, and where they go.
   when (Map.member "plugin" tbl) $
     Left (TomlError "[[plugin]] is gone: plugins are JavaScript now. Write it as one (README: \"Plugins\") and name the file in plugin_js, or add it in Settings")
@@ -90,7 +90,6 @@ decodeConfig tbl = do
   stateFile             <- fmap txt_unpack <$> Toml.getOptText "state" tbl
   trustProxy            <- Toml.getOptBool "trust_proxy" tbl
   targets               <- Targets               <$> traverse decodeTarget  targetTbls
-  oidcAuthProviders     <- OidcAuthProviders     <$> traverse decodeOIDC    oidcTbls
   pure Config
     { port                  = port
     , theme                 = theme_
@@ -100,7 +99,6 @@ decodeConfig tbl = do
     , customThemeDark       = customThemeDark
     , customThemeLight      = customThemeLight
     , targets               = targets
-    , oidcAuthProviders     = oidcAuthProviders
     , pluginJsFiles         = pluginJsFiles
     , pluginStores          = map txt_pack pluginStores
     , jsPlugins             = jsPlugins
@@ -145,32 +143,6 @@ decodeAuthPlugin tbl = do
   pure PluginConfig { typeName = name, command = command, env = env }
 
 
-decodeOIDC :: TomlTable -> Either TomlError Auth.OIDC.Provider
-decodeOIDC tbl = do
-  name         <- Toml.getText      "name"          tbl
-  issuerStr    <- Toml.getText      "issuer"        tbl
-  clientId     <- Toml.getText      "client_id"     tbl
-  clientSecret <- Toml.getText      "client_secret" tbl
-  grantType    <- Toml.getText      "grant_type"    tbl
-  allowedUsers <- Toml.getTextArray "allowed_users" tbl
-  redirectStr  <- Toml.getText      "redirect_uri"  tbl
-  requireVerifiedEmail <- fromMaybe True <$> Toml.getOptBool "require_verified_email" tbl
-  issuer      <- maybe (Left (TomlError "invalid issuer URI"))
-                       Right (URI.parseURI (txt_unpack issuerStr))
-  redirectURI <- maybe (Left (TomlError "invalid redirect_uri"))
-                       Right (URI.parseURI (txt_unpack redirectStr))
-  pure Auth.OIDC.Provider
-    { name         = name
-    , issuer       = issuer
-    , clientId     = clientId
-    , clientSecret = clientSecret
-    , grantType    = grantType
-    , allowedUsers = allowedUsers
-    , redirectURI  = redirectURI
-    , requireVerifiedEmail = requireVerifiedEmail
-    }
-
-
 decodeCustomTheme :: TomlTable -> Either TomlError CustomTheme
 decodeCustomTheme tbl = CustomTheme
   <$> getHex "frontground"
@@ -207,7 +179,6 @@ configToTable cfg = Map.fromList $ concat
   , optKV "state"     (TString . txt_pack)        cfg.stateFile
   , optKV "trust_proxy" TBool                     cfg.trustProxy
   , aoTs  "target"    (map targetToTable  (coerce cfg.targets))
-  , aoTs  "oidc"      (map oidcToTable    (coerce cfg.oidcAuthProviders))
   , aoTs  "js_plugin" (map Plugin.jsPluginToTable cfg.jsPlugins)
   , pluginJsKV cfg.pluginJsFiles
   , [ ("plugin_store", TArray (map TString cfg.pluginStores)) | not (null cfg.pluginStores) ]
@@ -235,19 +206,6 @@ configToTable cfg = Map.fromList $ concat
 
 targetToTable :: TargetConfig -> TomlTable
 targetToTable t = Map.insert "type" (TString t.backend) t.settings
-
-
-oidcToTable :: Auth.OIDC.Provider -> TomlTable
-oidcToTable p = Map.fromList
-  [ ("name",          TString p.name)
-  , ("issuer",        TString (txt_pack (URI.uriToString id p.issuer "")))
-  , ("client_id",     TString p.clientId)
-  , ("client_secret", TString p.clientSecret)
-  , ("grant_type",    TString p.grantType)
-  , ("allowed_users", TArray  (map TString p.allowedUsers))
-  , ("redirect_uri",  TString (txt_pack (URI.uriToString id p.redirectURI "")))
-  , ("require_verified_email", TBool p.requireVerifiedEmail)
-  ]
 
 
 themeToTable :: CustomTheme -> TomlTable

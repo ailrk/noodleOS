@@ -17,11 +17,14 @@ import Data.ClientPath (AbsPath(..))
 import Data.DiskUsage (DiskUsage(..))
 import Data.File (File(..), FileContent(..), FileType(..), IsLink(..), defaultFileWithContent)
 import Log (runLogT, LogLevel(..))
-import NoodleOS.Auth.Plugin (AuthManifest(..), Verdict(..), authManifest, verify)
+import NoodleOS.Access (User(..))
+import NoodleOS.Auth.Plugin (AuthManifest(..), Flow(..), Verdict(..), authManifest, verify)
+import NoodleOS.Server.Login qualified as Login
+import NoodleOS.Users qualified as Users
 import NoodleOS.Backend (openTarget, openTargetAtStartup, targetChanges, targetDisplay, targetStorage, targetUsage, TargetDisplay(..))
 import NoodleOS.Error (NoodleOSError(..), Error'(..))
 import NoodleOS.Monad (NoodleOS, runNoodleOS)
-import NoodleOS.Server.Handler (ConfirmLogin(..), RequestScheme(..))
+import NoodleOS.Server.Handler (ConfirmLogin(..), ConfirmRateLimitLogin(..), RequestScheme(..))
 import NoodleOS.Server.TargetSignIn qualified as TargetSignIn
 import NoodleOS.Session qualified as Session
 import NoodleOS.Session.Types (Session(..))
@@ -150,3 +153,32 @@ spec = describe "The plugin protocol, as written down (noodleos-sidecar/test/gol
       verdict <$> verify p "ann" "pw-ann" `shouldReturn` "accepted"
       verdict <$> verify p "ann" "wrong"  `shouldReturn` "refused"
       verdict <$> verify p "ann" "pw-ann" `shouldReturn` "unavailable: the directory is away"
+
+  it "noodleOS says the conversation of an auth plugin people sign in through elsewhere, and takes its word for who came back" do
+    Right p <- startPlugin authManifest (\_ -> pure ()) (speaking "auth-redirect-plugin.txt")
+    flip finally (stopPlugin p) do
+      (p.manifest.label, p.manifest.flow) `shouldBe` ("Work account", Redirect)
+      env0 <- defaultEnv
+      let env = env0 { authPlugins = [p] }
+          ann = Users.emailUserId "ann@example.com"
+          sentTo = \case
+            Left (HTTPError e) -> (errHTTPCode e, lookup "Location" (errHeaders e), isJust (lookup "Set-Cookie" (errHeaders e)))
+            _                  -> (0, Nothing, False)
+      atomically (writeTVar env.users (map_fromList
+        [(ann, User { name = "Ann", email = Just "ann@example.com", provider = Just "golden", password = Nothing, admin = False, isRoot = False, grants = [] })]))
+      sid <- run env ((.sessionId) <$> Session.newSession)
+      let through = sentTo <$> runNoodleOS env (Login.loginThrough sid ConfirmRateLimitLogin "golden")
+          cameBack code state problem description =
+            sentTo <$> runNoodleOS env (Login.loginBack sid ConfirmRateLimitLogin Http code state problem description Nothing Nothing)
+          whoIs = run env (Session.withSession sid (pure . (.authId)))
+      -- Back with nothing begun: the plugin isn't even asked.
+      cameBack (Just "c1") (Just "s1") Nothing Nothing >>= \(status, to, cookie) -> (status, fmap (bs_take 13) to, cookie) `shouldBe` (303, Just "/login?error=", False)
+      through `shouldReturn` (303, Just "https://signin.example/authorize?state=s1", False)
+      cameBack (Just "c1") (Just "s1") Nothing Nothing `shouldReturn` (303, Just "/", True)
+      whoIs `shouldReturn` Just ann
+      -- What was kept for that sign-in is no good for another: the plugin isn't asked again.
+      cameBack (Just "c1") (Just "s1") Nothing Nothing >>= \(_, to, cookie) -> (fmap (bs_take 13) to, cookie) `shouldBe` (Just "/login?error=", False)
+      -- The conversation's last words: a sign-in the provider refused signs nobody in, and says why.
+      through `shouldReturn` (303, Just "https://signin.example/authorize?state=s2", False)
+      cameBack Nothing Nothing (Just "access_denied") (Just "She said no")
+        `shouldReturn` (303, Just "/login?error=the%20provider%20said%3A%20access_denied", False)

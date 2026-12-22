@@ -21,7 +21,7 @@ import NoodleOS.Room qualified as Room
 import NoodleOS.Session (endSessionsOf)
 import NoodleOS.Users.State (UserEvents(..))
 import NoodleOS.Types (Env(..))
-import NoodleOS.Users (oidcUserId, passwordUserId, putUser)
+import NoodleOS.Users (emailUserId, passwordUserId, putUser)
 
 
 -- | Is the setup page what the login page should be?
@@ -39,7 +39,7 @@ setUp secret user = do
   env   <- ask
   setup <- needsSetup
   users <- readTVarIO env.users
-  let aid = maybe (passwordUserId user.name) oidcUserId user.email
+  let aid = maybe (passwordUserId user.name) emailUserId user.email
   if | not setup                                  -> pure (Left "noodleOS is already set up")
      | maybe True (not . sameSecret secret) env.setupSecret -> pure (Left "That isn't the setup secret")
      | txt_null (txt_strip user.name)             -> pure (Left "The admin needs a name")

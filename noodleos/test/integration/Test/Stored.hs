@@ -117,7 +117,7 @@ filled store = do
   hash <- Users.hashPassword "pw-ann"
   run env do
     Users.putUser annId ann { password = Just hash }
-    Users.putUser (Users.oidcUserId "bo@example.com") bo
+    Users.putUser (Users.emailUserId "bo@example.com") bo
     Users.putUser (Users.passwordUserId "cy") cy
 
     s <- Session.newSession
@@ -167,11 +167,11 @@ holds store = do
   let annId = Users.passwordUserId "ann"
 
   users <- readTVarIO env.users
-  Map.keys users `shouldMatchList` [annId, Users.oidcUserId "bo@example.com", Users.passwordUserId "cy"]
+  Map.keys users `shouldMatchList` [annId, Users.emailUserId "bo@example.com", Users.passwordUserId "cy"]
   fmap (\u -> u { password = Nothing }) (Map.lookup annId users) `shouldBe` Just ann
   Users.checkPassword users "ann" "pw-ann" `shouldBe` True
   Users.checkPassword users "ann" "wrong"  `shouldBe` False
-  Map.lookup (Users.oidcUserId "bo@example.com") users `shouldBe` Just bo
+  Map.lookup (Users.emailUserId "bo@example.com") users `shouldBe` Just bo
   Map.lookup (Users.passwordUserId "cy") users `shouldBe` Just cy
 
   sessions <- allDocs (\t -> modifyIORef' warned (t :)) (store.collection Sessions)

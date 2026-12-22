@@ -4,19 +4,19 @@ module NoodleOS.Template.Login (login, login', loginFailed) where
 import NoodleOS.Prelude
 import NoodleOS.Template.Say (Saying, saying, tr, say_, filled)
 import Control.Monad.Reader (asks)
-import NoodleOS.Auth.Types (OIDCAuthProviders(..), Provider(..))
 import NoodleOS.Locale (Phrase(..), phrase)
 import NoodleOS.Routes (Api(..), apiLinks)
-import NoodleOS.Template (Template, TemplateContext(..))
+import NoodleOS.Template (SignInWay(..), Template, TemplateContext(..))
 import NoodleOS.Template.Common (themeHead, themeToggleFace)
 import Lucid
 import Lucid.Htmx (HxPost(..), hxTarget, HxSwap (..), Swap (..))
 import Servant.Extended (linkToText)
 
 
-login :: Saying => Template (Html ())
-login = do
-  html <- login'
+-- | `problem`: why a sign-in elsewhere let nobody in, to say on the page.
+login :: Saying => Maybe Text -> Template (Html ())
+login problem = do
+  html <- login' problem
   pure do
     themeHead
     script_ [ src_ "/static/htmx2.0.3.js" ] ("" :: Text)
@@ -30,19 +30,20 @@ login = do
 
 
 -- | The login form; or, while there's no admin, the form that makes one.
-login' :: Saying => Template (Html ())
-login' = do
+login' :: Saying => Maybe Text -> Template (Html ())
+login' problem = do
   needsSetup <- asks (.needsSetup)
-  if needsSetup then setup' else signIn'
+  if needsSetup then setup' else signIn' problem
 
 
 -- | Making the first admin (NoodleOS.Users): the setup secret from the config
--- proves who may, then a name and a password. Where OIDC is configured, an
--- email instead of a password makes an admin who signs in through it.
+-- proves who may, then a name and a password. Where people can sign in
+-- elsewhere (an auth plugin for it is configured), an email instead of a
+-- password makes an admin who signs in that way.
 -- (In English only: it's seen once, by whoever installs noodleOS.)
 setup' :: Saying => Template (Html ())
 setup' = do
-  OIDCAuthProviders providers <- asks (.oidcAuthProviders)
+  elsewhere <- asks (.signInElsewhere)
   themeBtn' <- themeBtn
   pure do
     div_ [ id_ "login" ] do
@@ -61,16 +62,18 @@ setup' = do
           div_ $ input_ [ type_ "password", name_ "secret", placeholder_ (tr "Setup secret"), autocomplete_ "off", required_ "" ]
           div_ $ input_ [ type_ "text", name_ "name", placeholder_ (tr "Your name"), autocomplete_ "username", required_ "" ]
           div_ $ input_ [ type_ "password", name_ "password", placeholder_ (tr "A password"), autocomplete_ "new-password" ]
-          unless (null providers) do
+          unless (null elsewhere) do
             div_ $ input_ [ type_ "email", name_ "email", placeholder_ (tr "Or your email, to sign in with SSO instead") ]
           div_ [ id_ "login-error", hxTarget "this", hxSwap OuterHTML ] mempty
           div_ do
             button_ [ class_ "login-submit" ] (say_ "Create admin")
 
 
-signIn' :: Saying => Template (Html ())
-signIn' = do
-  OIDCAuthProviders providers <- asks (.oidcAuthProviders)
+-- | `problem`: why the sign-in elsewhere this browser is back from let nobody in.
+signIn' :: Saying => Maybe Text -> Template (Html ())
+signIn' problem = do
+  elsewhere <- asks (.signInElsewhere)
+  failed    <- traverse (loginFailed . Just) problem
   Phrase
     { login_button
     , login_or
@@ -106,18 +109,16 @@ signIn' = do
                    , placeholder_ login_password
                    , autocomplete_ "off"
                    ]
-          div_ [ id_ "login-error"
-               , hxTarget "this"
-               , hxSwap OuterHTML
-               ] mempty
+          fromMaybe (div_ [ id_ "login-error", hxTarget "this", hxSwap OuterHTML ] mempty) failed
           div_ do
             button_ [ class_ "login-submit" ] (toHtml login_button)
-        when (not (null providers)) do
+        when (not (null elsewhere)) do
           div_ [ class_ "or-sep "] (toHtml login_or)
           div_ [ class_ "panel oidc " ] do
-            forM_ providers \provider -> do
-              button_ [ onclick_ (mconcat ["window.location.href='", (linkToText (apiLinks.loginAuthOIDCRedirect provider.name)), "'"]) ]
-                (toHtml provider.name)
+            forM_ elsewhere \way -> do
+              button_ [ onclick_ (mconcat ["window.location.href='", (linkToText (apiLinks.loginThrough way.name)), "'"]) ] do
+                i_ [ class_ ("bx " <> way.icon) ] mempty
+                toHtml (" " <> way.label)
 
 
 

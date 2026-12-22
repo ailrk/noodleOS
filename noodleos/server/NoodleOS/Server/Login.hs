@@ -6,10 +6,12 @@ module NoodleOS.Server.Login where
 import NoodleOS.Prelude
 import Data.Time (UTCTime (..))
 import Data.UUID qualified as UUID
+import NoodleOS.ActiveUser (ActiveUser(..))
 import NoodleOS.ActiveUser qualified as ActiveUser
-import NoodleOS.Auth.OIDC qualified as Auth.OIDC
+import NoodleOS.Auth.Plugin (AuthManifest(..), AuthPlugin, Flow(..))
+import NoodleOS.Auth.Plugin qualified as Auth.Plugin
 import NoodleOS.Auth.Simple qualified as Auth.Simple
-import NoodleOS.Auth.Types (AuthId(..), AuthUrl (..), SomeOIDCFlow (..), OIDCFlow (..))
+import NoodleOS.Auth.Types (Auth(..), AuthId(..), Vouched(..))
 import NoodleOS.Server.Cookie qualified as Cookies
 import NoodleOS.Error ( NoodleOSError(..) )
 import NoodleOS.Server.Handler (ConfirmLogin, ConfirmRateLimitLogin(..), RequestScheme(..))
@@ -24,7 +26,10 @@ import NoodleOS.Setup qualified as Setup
 import Log (logInfo_, logAttention_)
 import Lucid hiding (for_)
 import Network.HTTP.Types.Header (hLocation)
-import Network.URI qualified as URI
+import Network.URI.Encode qualified as URI.Encode
+import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..))
+import NoodleOS.Types (Env(..))
+import Control.Monad.Reader (ask)
 import Prelude hiding (init, readFile)
 import Servant (Header , Headers , NoContent (..) , addHeader , err301 , err303    , errHeaders , noHeader, FromHttpApiData (..)  )
 import Web.Cookie (SetCookie (..), defaultSetCookie, sameSiteStrict)
@@ -43,16 +48,17 @@ loginPage sessionId cookie Nothing = do
            authId <- withSession sessionId (pure . (.authId))
            if authId == Just authId'
               then go
-              else pure $ runTemplate ctx Template.Login.login
-         Nothing -> pure $ runTemplate ctx Template.Login.login
+              else pure $ runTemplate ctx (Template.Login.login Nothing)
+         Nothing -> pure $ runTemplate ctx (Template.Login.login Nothing)
   where
     go = throwIO do HTTPError (err301 { errHeaders = [(hLocation, "/")] })
     parseHeader' x = either (const Nothing) Just (parseHeader x)
 
-loginPage sessionId _ (Just _) = do
+-- (Back from a sign-in elsewhere that let nobody in: the page says why.)
+loginPage sessionId _ (Just problem) = do
   targetId <- firstTargetId sessionId
   ctx <- makeTemplateContext sessionId targetId
-  pure $ runTemplate ctx Template.Login.login
+  pure $ runTemplate ctx (Template.Login.login (Just (txt_take 300 problem)))
 
 
 -- | The login form: a name and a password.
@@ -98,64 +104,64 @@ setup sessionId confirm scheme form = do
       noHeader . addHeader "/login" <$> pure mempty
 
 
-loginAuthOIDCRedirect :: SessionId -> ConfirmRateLimitLogin -> Text -> NoodleOS NoContent
-loginAuthOIDCRedirect sessionId _ providerName = do
-  stage <- Auth.OIDC.initialize providerName >>= Auth.OIDC.authorize
-  modifySession sessionId \s -> pure $ s { oidcFlow = (Just (SomeOIDCFlow stage)) }
-  case stage of
-    AuthRequestPrepared _ _ _ _ (AuthUrl url) ->
-      throwIO do
-        HTTPError err303
-          { errHeaders =
-              [( "Location"
-               , bs_packChars (URI.uriToString id url "")
-               )]
-          }
+-- | Sign in elsewhere: the browser is sent where the auth plugin of this
+-- name says (an OpenID Connect provider's sign-in page). What the plugin
+-- wants back when the browser returns is kept with the session meanwhile.
+loginThrough :: SessionId -> ConfirmRateLimitLogin -> Text -> NoodleOS NoContent
+loginThrough sessionId _ name = do
+  plugin <- redirecting name >>= maybe (backToLogin "There's no such way to sign in") pure
+  (url, keep) <- liftIO (Auth.Plugin.begin plugin) >>= either backToLogin pure
+  modifySession sessionId \s -> pure s { signingIn = Just (name, keep) }
+  throwIO (HTTPError err303 { errHeaders = [("Location", txt_encode url)] })
 
 
-loginAuthOIDCCallback :: SessionId
-                      -> ConfirmRateLimitLogin
-                      -> RequestScheme
-                      -> Maybe Text
-                      -> Maybe Text
-                      -> Maybe Text
-                      -> Maybe Text
-                      -> Maybe Text
-                      -> Maybe Text
-                      -> NoodleOS NoContent
-loginAuthOIDCCallback sessionId _ scheme (Just code) (Just state) _ _ _ _ = do
-
-  withSession sessionId (pure . (.oidcFlow)) >>= \case
-    Just (SomeOIDCFlow (stage@AuthRequestPrepared {})) -> do
-      stg <- Auth.OIDC.callback stage code state
-        >>= Auth.OIDC.exchangeToken
-        >>= Auth.OIDC.verifyToken
-        >>= Auth.OIDC.authenticateSession sessionId
-      modifySession sessionId \s -> pure $ s { oidcFlow = Just (SomeOIDCFlow stg)}
-    _ -> do
-      logAttention_ "[s9vf9d] OIDC Error: invalid stage"
-      pure ()
+-- | The browser is back from signing in elsewhere, with what it was sent
+-- back with. The plugin that sent it says who signed in (`finish`, with what
+-- it had kept: only the browser the sign-in was started in has that); who
+-- that is here, if anyone, is noodleOS's to say (Users.vouchedSignIn).
+loginBack :: SessionId
+          -> ConfirmRateLimitLogin
+          -> RequestScheme
+          -> Maybe Text
+          -> Maybe Text
+          -> Maybe Text
+          -> Maybe Text
+          -> Maybe Text
+          -> Maybe Text
+          -> NoodleOS NoContent
+loginBack sessionId _ scheme code state problem description _ _ = do
+  env     <- ask
+  started <- withSession sessionId (pure . (.signingIn))
+  -- (Once: what was kept for a sign-in is no good for another.)
+  modifySession sessionId \s -> pure s { signingIn = Nothing }
+  (name, keep) <- maybe (backToLogin "That sign-in wasn't started in this browser: try again") pure started
+  plugin  <- redirecting name >>= maybe (backToLogin "There's no such way to sign in") pure
+  let query = map_fromList [ (k, v) | (k, Just v) <- [ ("code" :: Text, code), ("state", state), ("error", problem), ("error_description", description) ] ]
+  claims  <- liftIO (Auth.Plugin.finish plugin keep query) >>= either backToLogin pure
+  users   <- readTVarIO env.users
+  let vouched = Vouched { by = name, claims }
+  authId  <- either (backToLogin . txt_pack) pure (Users.vouchedSignIn users vouched)
+  now     <- liftIO time_now
+  modifySession sessionId \s -> pure (s :: Session) { authId = Just authId }
+  ActiveUser.add ActiveUser { authId, loginAt = now, sessions = [sessionId], auth = Elsewhere vouched }
+  let who = fromMaybe "?" vouched.email
+  logInfo_ [i|[2445sz] User #{who} signed in through #{name}|]
   session <- getSession sessionId >>= atomically
-  case session.authId of
-    Just authId -> do
-      let setCookie = authIdCookie scheme session.expireDate authId
-      throwIO do
-        HTTPError err303
-          { errHeaders = [( "Location" , "/"), ("Set-Cookie", Cookies.renderSetCookie setCookie)]
-          }
-    Nothing -> do
-      throwIO do
-        HTTPError err303
-          { errHeaders = [( "Location" , "/login")]
-          }
+  throwIO (HTTPError err303 { errHeaders = [ ("Location", "/"), ("Set-Cookie", Cookies.renderSetCookie (authIdCookie scheme session.expireDate authId)) ] })
 
 
-loginAuthOIDCCallback _ _ _ _ _ mErr mErrDescription _ _ = do
-  let message = fromMaybe "" mErr <> ", " <> fromMaybe "" mErrDescription
-  throwIO do
-    HTTPError err303
-      { errHeaders = [( "Location" , "/login?error=\"" <> txt_encode message <> "\"" )]
-      }
+-- | The auth plugin of this name that signs people in elsewhere, if there is one.
+redirecting :: Text -> NoodleOS (Maybe AuthPlugin)
+redirecting name = do
+  env <- ask
+  pure (find (\p -> p.config.typeName == name && p.manifest.flow == Redirect) env.authPlugins)
+
+
+-- | Nobody was signed in: back to the login page, which says why.
+backToLogin :: Text -> NoodleOS a
+backToLogin why = do
+  logAttention_ [i|[s9vf9d] A sign-in elsewhere came to nothing: #{why}|]
+  throwIO (HTTPError err303 { errHeaders = [ ("Location", "/login?error=" <> URI.Encode.encodeTextToBS why) ] })
 
 
 logout :: SessionId -> ConfirmLogin -> RequestScheme -> NoodleOS (Headers '[ Header "Set-Cookie" SetCookie
@@ -169,7 +175,7 @@ logout sessionId _ scheme = do
     Just (setCookie, authId) -> do
       modifySession sessionId \s -> pure do
         s { authId = Nothing
-          , oidcFlow = Nothing
+          , signingIn = Nothing
           }
       ActiveUser.removeSession authId sessionId
       addHeader

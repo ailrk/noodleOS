@@ -6,6 +6,7 @@ module NoodleOS.OAuth.SignIn
   , newSignIn
   , authorizeUrl
   , exchange
+  , exchangeFor
   ) where
 
 import Crypto.Hash (Digest, SHA256, hash)
@@ -54,7 +55,13 @@ authorizeUrl at clientId redirect signIn asked = BC.pack at <> renderSimpleQuery
 -- query), traded for tokens. `client` is who's asking: its client_id, and its
 -- client_secret where it has one. Left why not.
 exchange :: Manager -> Text -> String -> [(ByteString, ByteString)] -> ByteString -> SignIn -> [(ByteString, Maybe ByteString)] -> IO (Either String Granted)
-exchange manager who tokenUrl client redirect signIn query
+exchange = exchangeFor
+
+
+-- | `exchange`, for whatever the service answers with: the tokens to use it
+-- with (`Granted`), or what an OpenID Connect provider says of who signed in.
+exchangeFor :: Aeson.FromJSON a => Manager -> Text -> String -> [(ByteString, ByteString)] -> ByteString -> SignIn -> [(ByteString, Maybe ByteString)] -> IO (Either String a)
+exchangeFor manager who tokenUrl client redirect signIn query
   | lookup "state" query /= Just (Just signIn.state) = pure (Left ("the answer from " <> name <> " wasn't for this sign-in"))
   | otherwise = case (lookup "code" query, lookup "error" query) of
       (Just (Just code), _) -> trade code

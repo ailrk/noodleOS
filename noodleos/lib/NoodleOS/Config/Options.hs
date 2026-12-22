@@ -163,7 +163,6 @@ config =
   <*> pure Nothing
   <*> pure Nothing
   <*> (pure mempty <|> (Targets <$> some targetConfig))
-  <*> pure mempty
   <*> many pluginJsFile
   <*> pure []   -- plugin stores: config files only
   <*> pure []   -- JavaScript added in Settings: only in an export of it

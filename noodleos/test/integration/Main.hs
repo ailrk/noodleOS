@@ -13,7 +13,6 @@ import Test.Api.Storage qualified
 import Test.Cache qualified
 import Test.Hspec.Runner
 import Test.Middleware qualified
-import Test.Oidc qualified
 import Test.RateLimit qualified
 import Test.SharedLink qualified
 import Test.SharedLinkServed qualified
@@ -45,7 +44,6 @@ main = hspecWith
     Test.Api.Settings.spec
     Test.Api.Storage.spec
     Test.Middleware.spec
-    Test.Oidc.spec
     Test.Cache.spec
     Test.SharedLink.spec
     Test.SharedLinkServed.spec

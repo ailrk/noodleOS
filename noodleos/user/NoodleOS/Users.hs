@@ -4,20 +4,19 @@
 module NoodleOS.Users
   ( loadUsers
   , passwordUserId
-  , oidcUserId
+  , emailUserId
   , putUser
   , removeUser
   , hashPassword
   , checkPassword
-  , oidcSignIn
+  , vouchedSignIn
   , mayChange
   ) where
 
 import NoodleOS.Prelude
 import Crypto.BCrypt qualified as BCrypt
 import NoodleOS.Access.Types (User(..), Users)
-import NoodleOS.Auth.Types (AuthId, PasswordHash(..), Provider(..), authIdFromKey, authIdFromText, authIdKey)
-import NoodleOS.Auth.Types qualified as OIDC (User)
+import NoodleOS.Auth.Types (AuthId, PasswordHash(..), Vouched(..), authIdFromKey, authIdFromText, authIdKey)
 import NoodleOS.Store (Collection(..), Store(..), CollectionName(Users), allDocs, putDoc)
 import NoodleOS.Avatar qualified as Avatar
 import NoodleOS.Users.State (MonadUsers(..), UserEvents(..), UserState(..))
@@ -33,8 +32,9 @@ loadUsers warn c = do
 passwordUserId :: Text -> AuthId
 passwordUserId = authIdFromText
 
-oidcUserId :: Text -> AuthId
-oidcUserId email = authIdFromText ("oidc:" <> txt_toLower (txt_strip email))
+-- (The id is made of "oidc:" and the email, as it always was: it's what users are kept by.)
+emailUserId :: Text -> AuthId
+emailUserId email = authIdFromText ("oidc:" <> txt_toLower (txt_strip email))
 
 
 -- | Make or change a user: in memory and in the state file at once.
@@ -77,27 +77,19 @@ checkPassword users name password =
     Nothing               -> False
 
 
--- | Who a sign-in through OIDC is, or why it's refused. The token is already
--- known to be the provider's (its signature checked); this is everything
--- else:
+-- | Who someone is here, whom an auth plugin vouches for (they signed in
+-- where it sent them): the user an admin made for their email, through that
+-- plugin if it was said which. Left why they aren't let in.
 --
---   * it was issued for noodleOS (`aud`), and hasn't expired;
---   * it names an email, and the provider says the email is verified (the
---     email is who they are here: an unverified one could be anyone's);
---   * the email is one a user was made for, through this provider if it
---     was said which.
-oidcSignIn :: Provider -> Users -> UTCTime -> OIDC.User -> Either String AuthId
-oidcSignIn provider users now user = do
-  unless (provider.clientId `elem` user.aud) (Left "The sign-in wasn't made for noodleOS")
-  when (maybe False (<= now) user.exp) (Left "The sign-in has expired: try again")
-  email <- maybe (Left "Your sign-in gave no email address") (Right . txt_toLower . txt_strip) user.email
-  case user.emailVerified of
-    Just True -> Right ()
-    Nothing | not provider.requireVerifiedEmail -> Right ()
-    _ -> Left ("Your provider hasn't verified " <> txt_unpack email)
-  let aid    = oidcUserId email
+-- That the email is theirs is the plugin's word (it checked the provider's
+-- token, and that the provider checked the email: NoodleOS.Auth.Plugin).
+-- Who exists here, and what they may do, is still only noodleOS's to say.
+vouchedSignIn :: Users -> Vouched -> Either String AuthId
+vouchedSignIn users vouched = do
+  email <- maybe (Left "Your sign-in gave no email address") (Right . txt_toLower . txt_strip) vouched.email
+  let aid    = emailUserId email
       isUser = case map_lookup aid users of
-        Just u  -> maybe True (== provider.name) u.provider
+        Just u  -> isJust u.email && maybe True (== vouched.by) u.provider
         Nothing -> False
   unless isUser (Left ("No account for " <> txt_unpack email <> ": ask an admin to add you"))
   Right aid

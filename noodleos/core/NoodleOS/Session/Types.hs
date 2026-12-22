@@ -27,7 +27,7 @@ import Data.File (FileInfo)
 import Data.Hashable (Hashable)
 import Data.List (union)
 import Data.UUID (UUID)
-import NoodleOS.Auth.Types (AuthId, SomeOIDCFlow)
+import NoodleOS.Auth.Types (AuthId)
 import NoodleOS.Display (DeviceType, Resolution)
 import NoodleOS.Locale (Locale)
 import NoodleOS.Notification.Types (TaskId)
@@ -64,7 +64,7 @@ data Session = Session
   , sidebarCollapsed  :: Bool
   , layout            :: Layout
   , locale            :: Locale
-  , oidcFlow          :: Maybe SomeOIDCFlow
+  , signingIn         :: Maybe (Text, Value)   -- ^ a sign-in elsewhere under way: the auth plugin's name, and what it wants back when the browser returns
   , notifications     :: Notifier
   , pendingTasks      :: TVar (Set TaskId)
     -- For the profile's list of a user's sessions; in memory only, like the rest.

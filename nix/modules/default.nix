@@ -134,9 +134,11 @@ in
         authPlugins = lib.mkOption {
           default = [];
           description = ''
-            Auth plugins: programs that check passwords for noodleos (see the
+            Auth plugins: programs that say who someone is, for noodleos (see the
             README's "Auth plugins"). The ones that come with noodleos are a
-            package each: noodleos-auth-ldap, noodleos-auth-htpasswd.
+            package each: noodleos-auth-ldap, noodleos-auth-htpasswd (passwords,
+            checked) and noodleos-auth-oidc (signing in through Google, Microsoft
+            or any OpenID Connect provider).
           '';
           type = lib.types.listOf (lib.types.submodule {
             options = {

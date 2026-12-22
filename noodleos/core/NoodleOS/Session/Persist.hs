@@ -7,12 +7,12 @@
 -- A session is kept under a hash of its id (Session.Types.sessionKey): the id
 -- is the cookie, a secret, and the file never holds it. What's kept is what
 -- a person would miss: who's logged in, where each target was, the layout,
--- theme and locale. Not kept: selections, copy and paste, an OIDC sign-in in
--- progress, notifications, share link permits (a passcode is asked again).
+-- theme and locale. Not kept: selections, copy and paste, a sign-in elsewhere
+-- in progress, notifications, share link permits (a passcode is asked again).
 --
--- An active user is kept as who and since when; an OIDC user's provider
--- tokens aren't kept (noodleOS never uses them after login), only the claims
--- of their ID token, verified when they logged in.
+-- An active user is kept as who and since when; of someone who signed in
+-- elsewhere, what the auth plugin said of them (their claims). No token of
+-- their provider's ever reaches noodleOS.
 module NoodleOS.Session.Persist
   ( StoredSession(..)
   , snapshot
@@ -28,13 +28,12 @@ import Data.Aeson qualified as Aeson
 import Data.ClientPath (AbsPath(..))
 import Data.Map.Strict qualified as Map
 import Data.Time.Clock.POSIX (posixSecondsToUTCTime, utcTimeToPOSIXSeconds)
-import NoodleOS.Auth.Types (Auth(..), AuthId, Token(..), User(..), Username(..), authIdFromKey, authIdKey)
+import NoodleOS.Auth.Types (Auth(..), AuthId, Username(..), Vouched(..), authIdFromKey, authIdKey)
 import NoodleOS.Display (DeviceType(..), Resolution(..))
 import NoodleOS.Session.Types (Session(..), TargetSessionData(..), Layout(..))
 import NoodleOS.Sort (SortFileBy)
 import Servant (FromHttpApiData(..), ToHttpApiData(..))
 import NoodleOS.Target.Types (TargetId, toText)
-import Web.JWT qualified as JWT
 
 
 ------------------------------------------------------------
@@ -80,7 +79,7 @@ restore st s = do
   -- Built whole: Session and StoredSession share field names.
   pure Session
     { sessionId = s.sessionId, sharedLinkPermit = s.sharedLinkPermit, targets = s.targets
-    , copyState = s.copyState, oidcFlow = s.oidcFlow, notifications = s.notifications
+    , copyState = s.copyState, signingIn = s.signingIn, notifications = s.notifications
     , pendingTasks = s.pendingTasks
     , authId = st.authId, deviceType = st.deviceType, resolution = st.resolution
     , expireDate = st.expireDate, lastSeen = st.lastSeen
@@ -148,60 +147,37 @@ data StoredUser = StoredUser
   , auth    :: StoredAuth
   }
 
--- | Who: a username, or an OIDC user's claims.
-data StoredAuth = StoredSimple Text | StoredOIDC (Map Text Value)
+-- | Who: a username; or what an auth plugin said of someone who signed in
+-- elsewhere (their claims), and which plugin.
+data StoredAuth = StoredSimple Text | StoredVouched Vouched
 
 
 storedUser :: UTCTime -> Auth -> StoredUser
 storedUser loginAt = \case
   Simple (Username u) -> StoredUser { loginAt, auth = StoredSimple u }
-  OIDC (User token) ->
-    let claims = JWT.claims token.idToken
-        registered = Map.fromList $ catMaybes
-          [ ("iss",) . toJSON . JWT.stringOrURIToText <$> claims.iss
-          , ("sub",) . toJSON . JWT.stringOrURIToText <$> claims.sub
-          , ("exp",) . toJSON . JWT.secondsSinceEpoch <$> claims.exp
-          , ("iat",) . toJSON . JWT.secondsSinceEpoch <$> claims.iat
-          ]
-    in StoredUser { loginAt, auth = StoredOIDC (registered <> JWT.unClaimsMap claims.unregisteredClaims) }
+  Elsewhere vouched   -> StoredUser { loginAt, auth = StoredVouched vouched }
 
 
--- | The Auth back: an OIDC user's token rebuilt from the claims it had.
 userAuth :: StoredUser -> Auth
 userAuth u = case u.auth of
-  StoredSimple name -> Simple (Username name)
-  StoredOIDC claimMap ->
-    let text k = case Map.lookup k claimMap of { Just (Aeson.String t) -> Just t; _ -> Nothing }
-        number k = case Map.lookup k claimMap of { Just (Aeson.Number n) -> JWT.numericDate (realToFrac n); _ -> Nothing }
-        claims = mempty
-          { JWT.iss = text "iss" >>= JWT.stringOrURI
-          , JWT.sub = text "sub" >>= JWT.stringOrURI
-          , JWT.exp = number "exp"
-          , JWT.iat = number "iat"
-          , JWT.unregisteredClaims = JWT.ClaimsMap (foldr Map.delete claimMap ["iss", "sub", "exp", "iat"])
-          }
-        -- It was verified at login; the library makes a verified token only by
-        -- verifying one, so: sign the claims with a key of no other use, verify that.
-        signer = JWT.hmacSecret "noodleos: a restored session's claims"
-        token = JWT.encodeSigned signer mempty claims
-    in case JWT.decodeAndVerifySignature (JWT.toVerify signer) token of
-         Just verified -> OIDC (User Token
-           { idToken = verified, accessToken = Nothing, refreshToken = Nothing, expiresIn = 0, tokenType = "Bearer" })
-         Nothing -> Simple (Username (fromMaybe "?" (text "email" <|> text "sub")))
+  StoredSimple name     -> Simple (Username name)
+  StoredVouched vouched -> Elsewhere vouched
 
 
 instance ToJSON StoredUser where
   toJSON u = object $ ("loginAt" .= u.loginAt) : case u.auth of
     StoredSimple name -> [ "username" .= name ]
-    StoredOIDC claims -> [ "oidc" .= claims ]
+    -- (Under "oidc", as they always were: OpenID Connect claims are what they are.)
+    StoredVouched v   -> [ "oidc" .= v.claims, "by" .= v.by ]
 
 instance FromJSON StoredUser where
   parseJSON = withObject "user" \o -> do
     loginAt <- o .: "loginAt"
     name    <- o .:? "username"
     claims  <- o .:? "oidc"
+    by      <- fromMaybe "" <$> o .:? "by"
     auth <- case (name, claims) of
       (Just n, _) -> pure (StoredSimple n)
-      (_, Just c) -> pure (StoredOIDC c)
-      _           -> fail "neither a username nor OIDC claims"
+      (_, Just c) -> pure (StoredVouched Vouched { by, claims = c })
+      _           -> fail "neither a username nor claims"
     pure StoredUser { loginAt, auth }

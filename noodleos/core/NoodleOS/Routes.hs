@@ -64,6 +64,7 @@ import Servant
       GenericMode(..),
       Link,
     )
+import Servant.Conduit ()   -- (how a stream of events is sent: its instances)
 import Servant.Links (AsLink, allFieldLinks)
 import Lucid
 import Servant.Multipart (Mem, MultipartForm, MultipartData(..))
@@ -210,7 +211,9 @@ data Api mode = Api
                           :> Get '[HTML] NoContent
 
 
-  , loginAuthOIDCRedirect :: mode
+  -- Signing in elsewhere, through an auth plugin (the paths are OpenID Connect's:
+  -- the callback's is what people have registered with their providers).
+  , loginThrough          :: mode
                           :- "login" :> "oidc" :> "redirect"
                           :> AuthProtect "session"
                           :> AuthProtect "rate-limit-login"
@@ -218,7 +221,7 @@ data Api mode = Api
                           :> Get '[HTML] NoContent
 
 
-  , loginAuthOIDCCallback :: mode
+  , loginBack             :: mode
                           :- "login" :> "oidc" :> "callback"
                           :> AuthProtect "session"
                           :> AuthProtect "rate-limit-login"

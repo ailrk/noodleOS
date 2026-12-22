@@ -129,5 +129,8 @@ spec = describe "The plugin protocol, as written down (test/golden)" do
   it "the runtime says the plugin's side of a backend plugin's conversation to the letter" do
     heldTo "test/golden/backend-plugin.txt"
 
-  it "and of an auth plugin's" do
+  it "and of an auth plugin's that checks passwords" do
     heldTo "test/golden/auth-plugin.txt"
+
+  it "and of one people sign in through elsewhere" do
+    heldTo "test/golden/auth-redirect-plugin.txt"

@@ -10,7 +10,7 @@ module NoodleOS.State
   , loadSettings
   , saveSettings
   , exportSettings
-  , forgetOidcLogins
+  , forgetLoginsElsewhere
   ) where
 
 import NoodleOS.Prelude
@@ -93,13 +93,17 @@ instance FromJSON StoredJs where
   parseJSON = withObject "js plugin" \o -> StoredJs <$> o .: "source"
 
 
--- | Once no OIDC provider is configured, no one is logged in through one:
--- logins kept from before the restart are dropped.
-forgetOidcLogins :: Store -> Bool -> IO ()
-forgetOidcLogins store hasOIDC = do
+-- | Nobody stays logged in through a way to sign in that's gone: logins
+-- kept from before the restart are dropped unless the auth plugin they
+-- came through (`by`) is one of those running now. (One kept from before
+-- plugins did this names none, and stays while there's any.)
+forgetLoginsElsewhere :: Store -> [Text] -> IO ()
+forgetLoginsElsewhere store ways = do
   let active = store.collection Store.ActiveUsers
-  unless hasOIDC do
-    stored <- active.list
-    for_ stored \(k, v) -> case v of
-      Object o | KeyMap.member "oidc" o -> active.delete k
-      _ -> pure ()
+  stored <- active.list
+  for_ stored \(k, v) -> case v of
+    Object o | KeyMap.member "oidc" o -> case KeyMap.lookup "by" o of
+      Just (String by) | by `elem` ways -> pure ()
+      Nothing | not (null ways)         -> pure ()
+      _                                 -> active.delete k
+    _ -> pure ()

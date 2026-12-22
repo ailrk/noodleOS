@@ -25,7 +25,8 @@ import NoodleOS.Room.Types (Room(..))
 import Data.Aeson.Types (parseEither)
 import NoodleOS.Access (Grant(..), User(..), rightName)
 import NoodleOS.Auth.Plugin (AuthManifest(..))
-import NoodleOS.Auth.Types (AuthId, OIDCAuthProviders(..), Provider(..), authIdFromKey, authIdKey)
+import NoodleOS.Auth.Plugin (AuthManifest(..), Flow(..))
+import NoodleOS.Auth.Types (AuthId, authIdFromKey, authIdKey)
 import NoodleOS.Sidecar.Client (Manifest(..), Plugin(..), PluginConfig(..))
 import NoodleOS.Sidecar.Log qualified as Sidecar.Log
 import NoodleOS.Env (hasNoLogin)
@@ -62,10 +63,10 @@ adminState sessionId _ = do
                  , "root" .= u.isRoot, "provider" .= u.provider, "hasPassword" .= isJust u.password, "grants" .= u.grants
                  , "sessions" .= map_findWithDefault [] aid signedIn ]
         | (aid, u) <- map_toList users ]
-    -- The OIDC providers a user can be made for.
-    , "providers" .= [ p.name | let OIDCAuthProviders ps = env.oidcAuthProviders, p <- ps ]
+    -- The ways to sign in elsewhere a user can be made for (by their email): the auth plugins that send the browser away.
+    , "providers" .= [ p.config.typeName | p <- env.authPlugins, p.manifest.flow == Redirect ]
     -- The auth plugins a user can be made through: they check that user's password.
-    , "authPlugins" .= [ object [ "name" .= p.config.typeName, "label" .= p.manifest.label ] | p <- env.authPlugins ]
+    , "authPlugins" .= [ object [ "name" .= p.config.typeName, "label" .= p.manifest.label ] | p <- env.authPlugins, p.manifest.flow == Password ]
     , "targets" .=
         [ object [ "id" .= toText tid, "name" .= maybe (toText tid) (.name) (targetDisplay t)
                  , "location" .= maybe "" (.location) (targetDisplay t) ]
@@ -97,8 +98,7 @@ adminPutUser sessionId login body = do
       Nothing -> throwIO (HTTPError err404 { errBody = "No such user" })
       found   -> pure found
   when (txt_null name) (badRequest "A user needs a name")
-  let OIDCAuthProviders providers = env.oidcAuthProviders
-      authPluginNames = map (\p -> p.config.typeName) env.authPlugins
+  let named flow = [ p.config.typeName | p <- env.authPlugins, p.manifest.flow == flow ]
       provider = mfilter (not . txt_null) (txt_strip <$> form.provider)
   aid <- case existing of
     Just (aid, u) -> do
@@ -109,9 +109,9 @@ adminPutUser sessionId login body = do
       either badRequest pure (Users.mayChange users me aid form.admin)
       pure aid
     Nothing -> do
-      when (isJust email && maybe False (`notElem` map (.name) providers) provider) (badRequest "No such OIDC provider")
-      when (isNothing email && maybe False (`notElem` authPluginNames) provider) (badRequest "No such auth plugin")
-      let aid = maybe (Users.passwordUserId name) Users.oidcUserId email
+      when (isJust email && maybe False (`notElem` named Redirect) provider) (badRequest "No such way to sign in")
+      when (isNothing email && maybe False (`notElem` named Password) provider) (badRequest "No such auth plugin")
+      let aid = maybe (Users.passwordUserId name) Users.emailUserId email
       when (map_member aid users) (badRequest "That user already exists")
       -- One name, one person: names are how people are told apart (here, in
       -- History), whatever they sign in with.

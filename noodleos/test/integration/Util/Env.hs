@@ -10,7 +10,6 @@ import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Access.Types (User(..))
-import NoodleOS.Auth.Types (OIDCAuthProviders(..))
 import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env (Env(..))
@@ -82,7 +81,6 @@ defaultEnv = do
           , enableWAILog      = False
           , customThemeDark   = Nothing
           , customThemeLight  = Nothing
-          , oidcAuthProviders = OIDCAuthProviders mempty
           , httpManager       = httpManager
           , cache             = cache
           , lockManager       = lockManager

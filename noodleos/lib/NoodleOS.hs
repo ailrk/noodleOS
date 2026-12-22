@@ -13,7 +13,6 @@ module NoodleOS (main , mainDev)
 import NoodleOS.Prelude
 import Cache.InMemory
 import NoodleOS.ActiveUser qualified as ActiveUser
-import NoodleOS.Auth.Types (OIDCAuthProviders(..))
 import NoodleOS.Config (Config(..), TargetConfig (..), Targets(..))
 import NoodleOS.Plugin (PluginJsFile(..))
 import NoodleOS.Config qualified as Config
@@ -57,7 +56,7 @@ import NoodleOS.Backend qualified as Backend
 import NoodleOS.Target.Types (TargetId, AnyTarget (..), getTargetId, newHomeTarget)
 import UnliftIO (hFlush, stdout, hSetBuffering, BufferMode (..), stderr, tryAny, displayException)
 import Log (logInfo_, logAttention_, runLogT, LogLevel(..))
-import NoodleOS.Auth.Plugin (AuthManifest(..), authManifest)
+import NoodleOS.Auth.Plugin (AuthManifest(..), Flow(..), authManifest)
 import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..), Manifest(..), backendManifest, startPlugin, stopPlugin)
 import NoodleOS.Sidecar.Log qualified as Sidecar.Log
 import Control.Handle.Cache qualified as Cache
@@ -96,7 +95,6 @@ main = Log.withColoredStdoutLogger \logger -> do
     , customThemeDark       = Identity customThemeDark
     , customThemeLight      = Identity customThemeLight
     , targets               = targetConfigs
-    , oidcAuthProviders     = oidcAuthProviders
     , pluginJsFiles         = pluginJsFilePaths
     , pluginStores          = pluginStores
     } <-
@@ -210,11 +208,10 @@ main = Log.withColoredStdoutLogger \logger -> do
       users       <- liftIO (Users.loadUsers (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.Users))
       usersVar    <- newTVarIO users
       envSecret   <- liftIO (lookupEnv "NOODLEOS_SETUP_SECRET")
-      let providers     = oidcAuthProviders.unOidcAuthProviders
-          setupSecret   = mfilter (not . txt_null) ((txt_pack <$> envSecret) <|> configSecret)
+      let setupSecret   = mfilter (not . txt_null) ((txt_pack <$> envSecret) <|> configSecret)
           hasAdmin      = any (.admin) (map_elems users)
-          -- Without a secret, users or OIDC, noodleOS asks no one who they are.
-          loginRequired = isJust setupSecret || not (map_null users) || not (null providers) || not (null fileConfig.authPlugins)
+          -- Without a secret, users or a way to sign in elsewhere, noodleOS asks no one who they are.
+          loginRequired = isJust setupSecret || not (map_null users) || not (null fileConfig.authPlugins)
       when (loginRequired && not hasAdmin && isNothing setupSecret) $
         throwIO (userError "There's no admin, and no way to make one: set setup_secret in the config (or NOODLEOS_SETUP_SECRET), then open noodleOS and make the first admin there")
       when (recover && isNothing setupSecret) $
@@ -226,7 +223,7 @@ main = Log.withColoredStdoutLogger \logger -> do
 
       localeVar  <- newTVarIO locale
 
-      liftIO $ State.forgetOidcLogins store (not (null providers))
+      liftIO $ State.forgetLoginsElsewhere store (map (\p -> p.config.typeName) (filter (\p -> p.manifest.flow == Redirect) authPluginsList))
       sharedLinkPool   <- SharedLink.newShareLinkPool (\t -> runLogT "state" logger LogInfo (logAttention_ t)) (store.collection Store.SharedLinks)
       lockManager      <- LockManager.makeLocalLockManager <$> LockManager.Local.new
       cache            <- Cache.makeInMemoryCache <$> Cache.InMemory.new 5000
@@ -277,7 +274,6 @@ main = Log.withColoredStdoutLogger \logger -> do
         , enableWAILog      = True
         , customThemeDark   = (.unCustomThemeDark) <$> customThemeDark
         , customThemeLight  = (.unCustomThemeLight) <$> customThemeLight
-        , oidcAuthProviders = OIDCAuthProviders providers
         , sharedLinkPool    = sharedLinkPool
         , activeUsers       = activeUserPool
         , httpManager       = httpManager

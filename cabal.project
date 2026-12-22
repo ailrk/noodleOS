@@ -9,6 +9,7 @@ packages: noodleos
           plugins/storage/dropbox
           plugins/auth/ldap
           plugins/auth/htpasswd
+          plugins/auth/oidc
           plugins/storage/sftp
           plugins/storage/smb
           plugins/storage/nfs

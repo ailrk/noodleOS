@@ -1,0 +1,76 @@
+cabal-version:            3.0
+name:                     noodleos-auth-oidc
+version:                  0.1.0.0
+synopsis:                 An auth plugin for noodleOS: signing in through an OpenID Connect provider (Google, Microsoft, any other)
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+                          TupleSections
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.AuthPlugin.Oidc
+  build-depends:          base >=4.16 && <5
+                        , aeson
+                        , base64-bytestring
+                        , bytestring
+                        , containers
+                        , cryptonite
+                        , http-client
+                        , http-types
+                        , jwt
+                        , noodleos-oauth
+                        , noodleos-sidecar
+                        , text
+                        , time
+
+
+executable noodleos-auth-oidc
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , http-client-tls
+                        , noodleos-auth-oidc
+                        , noodleos-sidecar
+                        , text
+
+
+test-suite noodleos-auth-oidc-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , aeson
+                        , base64-bytestring
+                        , bytestring
+                        , containers
+                        , cryptohash-sha256
+                        , cryptonite
+                        , hspec
+                        , http-client
+                        , http-types
+                        , jwt
+                        , noodleos-auth-oidc
+                        , noodleos-sidecar
+                        , text
+                        , time
+                        , wai
+                        , warp

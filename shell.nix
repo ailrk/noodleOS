@@ -2,7 +2,7 @@
 hspkgs.shellFor {
   withHoogle = true;
   doBenchmark = true;   # the benchmarks' packages too: `cabal bench` works here
-  packages = p: [ p.noodleos p.noodleos-sidecar p.noodleos-sidecar-contract p.noodleos-oauth p.noodleos-gdrive p.noodleos-gcs p.noodleos-auth-ldap p.noodleos-auth-htpasswd p.noodleos-dropbox p.noodleos-nfs p.noodleos-smb p.noodleos-onenote p.noodleos-sftp p.noodleos-webdav p.noodleos-s3 p.noodleos-store ];
+  packages = p: [ p.noodleos p.noodleos-sidecar p.noodleos-sidecar-contract p.noodleos-oauth p.noodleos-gdrive p.noodleos-gcs p.noodleos-auth-ldap p.noodleos-auth-htpasswd p.noodleos-auth-oidc p.noodleos-dropbox p.noodleos-nfs p.noodleos-smb p.noodleos-onenote p.noodleos-sftp p.noodleos-webdav p.noodleos-s3 p.noodleos-store ];
   buildInputs = [
     hspkgs.cabal-install
     hspkgs.haskell-language-server

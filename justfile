@@ -11,6 +11,7 @@ build:
     cd plugins/storage/gcs && cabal2nix . > default.nix
     cd plugins/auth/ldap && cabal2nix . > default.nix
     cd plugins/auth/htpasswd && cabal2nix . > default.nix
+    cd plugins/auth/oidc && cabal2nix . > default.nix
     cd plugins/storage/dropbox && cabal2nix . > default.nix
     cd plugins/storage/nfs && cabal2nix . > default.nix
     cd plugins/storage/smb && cabal2nix . > default.nix

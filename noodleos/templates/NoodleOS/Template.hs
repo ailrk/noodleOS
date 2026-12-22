@@ -2,6 +2,7 @@
 {-# LANGUAGE NamedFieldPuns #-}
 module NoodleOS.Template
   ( TemplateContext(..)
+  , SignInWay(..)
   , Template
   , runTemplate
   , makeTemplateContext
@@ -11,7 +12,8 @@ module NoodleOS.Template
 import NoodleOS.Prelude
 import Control.Monad.Reader (ReaderT, runReader, asks, MonadReader (..))
 import Data.ClientPath (AbsPath, Root)
-import NoodleOS.Auth.Types (OIDCAuthProviders)
+import NoodleOS.Auth.Plugin (AuthManifest(..), Flow(..))
+import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..))
 import NoodleOS.Setup qualified as Setup
 import NoodleOS.Env qualified as Env
 import NoodleOS.Locale (Locale)
@@ -45,7 +47,15 @@ data TemplateContext = TemplateContext
   , currentDir        :: ~AbsPath
   , currentTarget     :: ~TargetView
   , root              :: ~Root
-  , oidcAuthProviders :: ~OIDCAuthProviders
+  , signInElsewhere   :: ~[SignInWay]   -- ^ the ways to sign in elsewhere: a button each on the login page
+  }
+
+
+-- | A way to sign in elsewhere (an auth plugin that sends the browser away): what it's known by, and how its button looks.
+data SignInWay = SignInWay
+  { name  :: Text
+  , label :: Text
+  , icon  :: Text
   }
 
 
@@ -63,7 +73,8 @@ makeTemplateContext sessionId targetId = do
   readOnly          <- asks (.readOnly)
   noLogin           <- Env.hasNoLogin <$> ask @Env
   needsSetup        <- Setup.needsSetup
-  oidcAuthProviders <- asks (.oidcAuthProviders)
+  let signInElsewhere = [ SignInWay { name = p.config.typeName, label = p.manifest.label, icon = p.manifest.icon }
+                        | p <- env.authPlugins, p.manifest.flow == Redirect ]
 
   withSession sessionId \s -> do
     display       <- getDisplay s
@@ -89,5 +100,5 @@ makeTemplateContext sessionId targetId = do
       , locale             = s.locale
       , currentDir         = currentDir
       , currentTarget      = currentTarget
-      , oidcAuthProviders  = oidcAuthProviders
+      , signInElsewhere    = signInElsewhere
       }

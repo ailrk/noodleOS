@@ -9,7 +9,7 @@ import Data.ClientPath (AbsPath(..))
 import Data.Map.Strict qualified as Map
 import NoodleOS.ActiveUser (ActiveUser(..))
 import NoodleOS.ActiveUser qualified as ActiveUser
-import NoodleOS.Auth.Types (Auth(..), Username(..), User(..), authIdFromText)
+import NoodleOS.Auth.Types (Auth(..), Username(..), Vouched(..), authIdFromText)
 import NoodleOS.Monad (NoodleOS, runNoodleOS)
 import NoodleOS.Plugin (JsPluginSource(..))
 import NoodleOS.Plugin.Versions (Version(..))
@@ -99,18 +99,19 @@ spec = describe "Sessions in the state file" do
     Session.flushSessions env.sessionPool
     (env.store.collection Sessions).get (sessionKey sid) `shouldReturn` before
 
-  it "an OIDC user comes back with the claims they logged in with" do
+  it "someone who signed in elsewhere comes back with what the auth plugin said of them (kept as before plugins did this, too)" do
     let claims = Map.fromList @Text [ ("iss", Aeson.String "https://idp.test"), ("sub", Aeson.String "u1")
                               , ("email", Aeson.String "u1@example.com"), ("name", Aeson.String "U One") ]
         stored = Aeson.fromJSON (Aeson.object [ "loginAt" Aeson..= ("2026-12-17T00:00:00Z" :: Text), "oidc" Aeson..= claims ])
     case stored of
       Aeson.Success st -> case userAuth st of
-        OIDC u@(User _) -> do
-          (u.email, u.name, u.sub) `shouldBe` (Just "u1@example.com", Just "U One", Just "u1")
+        Elsewhere u -> do
+          (u.email, u.name, u.sub, u.by) `shouldBe` (Just "u1@example.com", Just "U One", Just "u1", "")
           now <- time_now
-          -- and it's kept the same again
-          Aeson.toJSON (storedUser now (OIDC u)) `shouldSatisfy` \v -> Aeson.toJSON v /= Aeson.Null
-        _ -> expectationFailure "not an OIDC user"
+          -- and it's kept the same again, with the plugin it came through
+          Aeson.toJSON (storedUser now (Elsewhere u { by = "work" }))
+            `shouldBe` Aeson.object [ "loginAt" Aeson..= now, "oidc" Aeson..= claims, "by" Aeson..= ("work" :: Text) ]
+        _ -> expectationFailure "not someone who signed in elsewhere"
       Aeson.Error e -> expectationFailure e
 
   describe "A plugin's versions" do

@@ -1,0 +1,26 @@
+# The auth plugin protocol, for a plugin people sign in through elsewhere
+# (its handshake says "flow": "redirect"): a whole conversation between
+# noodleOS and such a plugin. Read as backend-plugin.txt is, and both sides
+# are held to it the same way.
+
+--> {"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocol":1,"window":true}}
+<-- {"jsonrpc":"2.0","id":1,"result":{"protocol":1,"kind":"auth","flow":"redirect","label":"Work account","icon":"bx-buildings","supports":{"window":true}}}
+
+--> {"jsonrpc":"2.0","id":2,"method":"ping","params":null}
+<-- {"jsonrpc":"2.0","id":2,"result":null}
+
+# Someone clicks its button: where to send their browser, and what the plugin
+# wants back when it returns. noodleOS keeps that with the browser's session.
+--> {"jsonrpc":"2.0","id":3,"method":"begin","params":{}}
+<-- {"jsonrpc":"2.0","id":3,"result":{"url":"https://signin.example/authorize?state=s1","keep":{"state":"s1","verifier":"v1"}}}
+
+# The browser is back, with what it was sent back with: who signed in, as claims.
+--> {"jsonrpc":"2.0","id":4,"method":"finish","params":{"keep":{"state":"s1","verifier":"v1"},"query":{"code":"c1","state":"s1"}}}
+<-- {"jsonrpc":"2.0","id":4,"result":{"claims":{"email":"ann@example.com","name":"Ann","sub":"u1"}}}
+
+# A sign-in that comes to nothing: the plugin's error is why, and nobody is signed in.
+--> {"jsonrpc":"2.0","id":5,"method":"begin","params":{}}
+<-- {"jsonrpc":"2.0","id":5,"result":{"url":"https://signin.example/authorize?state=s2","keep":{"state":"s2","verifier":"v2"}}}
+
+--> {"jsonrpc":"2.0","id":6,"method":"finish","params":{"keep":{"state":"s2","verifier":"v2"},"query":{"error":"access_denied","error_description":"She said no"}}}
+<-- {"jsonrpc":"2.0","id":6,"error":{"code":-32000,"message":"the provider said: access_denied","data":{"kind":"denied"}}}

@@ -145,5 +145,5 @@ mkBenchCtxWith lay = do
     , currentTarget    = dummyTargetView
     , root             = Root (AbsPath "/bench")
     , needsSetup       = False
-    , oidcAuthProviders = error "benchCtx: oidcAuthProviders not set"
+    , signInElsewhere  = []
     }

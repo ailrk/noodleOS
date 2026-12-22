@@ -626,67 +626,137 @@ password is in the config file.
   is back, and the secret makes one more admin. Only someone who can run noodleOS and knows
   the secret can do this.
 
-People can also sign in through an OpenID Connect provider:
-
-```toml
-[[oidc]]
-name          = "Authelia"
-issuer        = "https://auth.example.com"
-client_id     = "noodleos"
-client_secret = "..."
-grant_type    = "authorization_code"
-redirect_uri  = "https://files.example.com/login/auth/oidc/callback"
-allowed_users = ["alice", "bob"]
-# require_verified_email = false     # only for a provider that checks emails but doesn't say so
-```
-
-Who someone is, to noodleOS, is the **email** their provider reports, so it has to be one
-the provider checked: a sign-in is taken only if it says `email_verified: true`. Some
-providers never send that claim. If yours verifies its users' emails anyway, set
-`require_verified_email = false` for it; an explicit "not verified" is refused either way.
+People can also sign in somewhere else: with passwords kept in a directory or a file, or
+through a provider such as Google or Microsoft. Each of those is an
+[auth plugin](#auth-plugins), a small program noodleOS starts. You pick the ones you use.
 
 Logging in also turns on desktop sync between devices (see [The desktop](#the-desktop)).
 
 ### Auth plugins
 
-If your people's passwords already live somewhere (LDAP, a company directory, a file), an
-**auth plugin** lets noodleOS ask there instead of keeping passwords of its own. Like a
-backend plugin, it's a program in any language that noodleOS starts and talks to over its
-stdin and stdout. [`examples/auth-plugin/passwords.py`](examples/auth-plugin/passwords.py)
-is a complete one in about 120 lines of standard-library Python.
+An **auth plugin** says who someone is, so noodleOS needn't keep a password for them.
+Like a backend plugin, it's a program in any language that noodleOS starts and talks to
+over its stdin and stdout. Each is listed in the config file:
 
 ```toml
 [[auth_plugin]]
-name    = "passwords"                 # what the users made through it are bound to
-command = ["python3", "examples/auth-plugin/passwords.py", "/etc/noodleos/passwords"]
+name    = "company"                   # what the users made through it are bound to
+command = ["noodleos-auth-ldap", "ldaps://ldap.example.com", "--user-dn", "uid={},ou=people,dc=example,dc=com"]
 env     = []                          # the only variables it sees (plus PATH and HOME)
 ```
 
-In the Users tool, an admin adds someone and picks the plugin as how they sign in. That
-person logs in on the ordinary login page, with their name and password; noodleOS asks
-the plugin whether the password is theirs, and keeps none for them.
+There are two kinds, by how people sign in:
 
-- **The plugin only checks passwords.** Who exists, who is an admin and what each may do
-  is still said in noodleOS: someone the plugin knows but no admin added doesn't get in.
-- **Each user has one way in.** A user made through a plugin is checked by that plugin
-  only; everyone else is checked by noodleOS as before.
-- **If the plugin is down**, its users are told their password couldn't be checked, and
-  noodleOS starts the plugin again. Keep an admin with a password of noodleOS's own, so
-  you're never locked out.
-
-The protocol is the backend plugins' (frames of JSON-RPC 2.0, see
-[Backend plugins](#backend-plugins)), with two requests:
-
-| Request | Params | Result |
+| Kind | How someone signs in | The ones that come with noodleOS |
 |---|---|---|
-| `initialize` | `{"protocol": 1}` | `{"protocol": 1, "kind": "auth", "label": "Company directory", "icon": "bx-id-card"}` (`icon` is optional) |
-| `verify` | `{"username": "alice", "password": "…"}` | `{"ok": true}` or `{"ok": false}` |
+| password | A name and a password on noodleOS's login page; the plugin says whether the password is theirs. | [`noodleos-auth-ldap`](#ldap), [`noodleos-auth-htpasswd`](#a-password-file) |
+| redirect | A button on the login page sends the browser somewhere else to sign in; it comes back with who they are. | [`noodleos-auth-oidc`](#signing-in-through-a-provider): Google, Microsoft, any OpenID Connect provider |
 
-Only `{"ok": true}` lets someone in. An error, or any other answer, counts as "couldn't be
-checked", never as a yes. Auth plugins are set in the config file only.
+Either way, in the Users tool an admin adds someone and picks the plugin as how they sign
+in: by their name for a password plugin, by their email for a redirect one.
+
+- **The plugin only says who someone is.** Who exists, who is an admin and what each may
+  do is still said in noodleOS: someone the plugin knows but no admin added doesn't get in.
+- **Each user has one way in.** A user made through a plugin signs in through that plugin
+  only; everyone else is checked by noodleOS as before.
+- **If the plugin is down**, its users are told they couldn't be signed in, and noodleOS
+  starts the plugin again. Keep an admin with a password of noodleOS's own, so you're
+  never locked out.
 
 The ones that come with noodleOS are in [`plugins/auth`](plugins/auth), a package each:
 you build the one you use (`nix build .#noodleos-auth-ldap`, or `cabal build noodleos-auth-ldap`).
+
+**Writing one.** The protocol is the backend plugins' (frames of JSON-RPC 2.0, see
+[Backend plugins](#backend-plugins)). The handshake says which kind it is:
+
+| Request | Params | Result |
+|---|---|---|
+| `initialize` | `{"protocol": 1}` | `{"protocol": 1, "kind": "auth", "flow": "password", "label": "Company directory", "icon": "bx-id-card"}` (`flow` is `"password"` if left out; `icon` is optional) |
+
+A **password** plugin answers one more request:
+
+| Request | Params | Result |
+|---|---|---|
+| `verify` | `{"username": "alice", "password": "…"}` | `{"ok": true}` or `{"ok": false}` |
+
+Only `{"ok": true}` lets someone in. An error, or any other answer, counts as "couldn't be
+checked", never as a yes.
+[`examples/auth-plugin/passwords.py`](examples/auth-plugin/passwords.py) is a complete one
+in about 120 lines of standard-library Python.
+
+A **redirect** plugin (`"flow": "redirect"`) answers two:
+
+| Request | Params | Result |
+|---|---|---|
+| `begin` | `{}` | `{"url": "https://…", "keep": …}`: where to send the browser, and anything the plugin wants back when it returns |
+| `finish` | `{"keep": …, "query": {"code": "…", "state": "…"}}` | `{"claims": {"email": "alice@example.com", "name": "Alice"}}` |
+
+The browser returns to noodleOS at `/login/oidc/callback`; `query` is what its address
+carried (`code`, `state`, `error`, `error_description`). The plugin keeps nothing between
+the two requests: `keep` is held by noodleOS with the browser's session, and given back
+once. Who signed in is the `email` in `claims`, which must be one the plugin knows to be
+theirs: noodleOS takes the plugin's word, so a sign-in the plugin can't vouch for must be
+an error, never claims. `name` and `picture`, where given, are shown on their profile.
+
+Whole conversations of both kinds are written out in
+[`noodleos-sidecar/test/golden`](noodleos-sidecar/test/golden) (`auth-plugin.txt`,
+`auth-redirect-plugin.txt`). In Haskell, `NoodleOS.Sidecar.Auth` in the
+[`noodleos-sidecar`](noodleos-sidecar) library serves either kind from a function.
+Auth plugins are set in the config file only.
+
+#### Signing in through a provider
+
+`noodleos-auth-oidc` signs people in through any OpenID Connect provider: Google,
+Microsoft, Authelia, Authentik, Keycloak and the like. Register noodleOS with the provider
+as a web application whose redirect address is `https://<your noodleOS>/login/oidc/callback`;
+it gives you a client id and a client secret.
+
+```toml
+# Google accounts
+[[auth_plugin]]
+name    = "google"
+command = ["noodleos-auth-oidc", "--google",
+           "--client-id", "1234-abc.apps.googleusercontent.com",
+           "--redirect-uri", "https://files.example.com/login/oidc/callback"]
+env     = ["NOODLEOS_OIDC_CLIENT_SECRET"]     # the client secret
+
+# Microsoft accounts of one organisation (its tenant id, or its domain)
+[[auth_plugin]]
+name    = "microsoft"
+command = ["noodleos-auth-oidc", "--microsoft", "contoso.onmicrosoft.com",
+           "--client-id", "…", "--redirect-uri", "https://files.example.com/login/oidc/callback",
+           "--client-secret-env", "MICROSOFT_CLIENT_SECRET"]
+env     = ["MICROSOFT_CLIENT_SECRET"]
+
+# Any other provider, by its issuer
+[[auth_plugin]]
+name    = "authelia"
+command = ["noodleos-auth-oidc", "https://auth.example.com", "--label", "Company login",
+           "--client-id", "noodleos", "--redirect-uri", "https://files.example.com/login/oidc/callback"]
+env     = ["NOODLEOS_OIDC_CLIENT_SECRET"]
+```
+
+| Option | What it says |
+|---|---|
+| `--google`, `--microsoft TENANT`, or an issuer address | Which provider. The issuer is the address its `/.well-known/openid-configuration` is under, exactly as the provider gives it. |
+| `--client-id ID` | noodleOS's id at the provider. |
+| `--redirect-uri URL` | Where the provider sends the browser back: noodleOS's `/login/oidc/callback`, as registered with the provider. |
+| `--client-secret-env VAR` | The variable with the client secret (default `NOODLEOS_OIDC_CLIENT_SECRET`). It must be among the plugin's `env`. |
+| `--unverified-email-ok` | Take an email the provider doesn't say it checked. Only for a provider that checks its users' emails without saying so. |
+| `--label TEXT`, `--icon CLASS` | What the button on the login page says, and its icon. |
+
+- Each one is a button on the login page. Several can be set at once.
+- Who someone is, to noodleOS, is the **email** the provider reports, so it has to be one
+  the provider checked: a sign-in is taken only if it says `email_verified: true`. Some
+  providers never send that claim; `--unverified-email-ok` takes their word, and an
+  explicit "not verified" is refused either way.
+- The provider's token is checked before anything is believed: it must be signed by the
+  provider's own key, be the provider's, be made for this client, and not have expired.
+- The client secret is never in the config file or on the command line.
+
+Before this was a plugin it was an `[[oidc]]` table in the config. That table is refused
+now, with a message saying what to write instead; the users made for it sign in as
+before if the plugin has the name the table had.
 
 #### LDAP
 
@@ -785,14 +855,14 @@ points to must be granted too. Settings (targets, plugins, defaults) is for admi
 - **Sessions:** the Users tool shows where each user is signed in, and can log them out
   everywhere. Removing a user, or changing their password, does that too.
 
-A user signs in with a password the admin sets (or one an [auth plugin](#auth-plugins) checks), or through OIDC: then the admin adds them by
+A user signs in with a password the admin sets (or one an [auth plugin](#auth-plugins) checks), or through a provider ([`noodleos-auth-oidc`](#signing-in-through-a-provider)): then the admin adds them by
 **email**, and only emails added get in. With several providers, the admin says which one
 a user signs in through, so the same email at another provider isn't them. (To be the
-first admin through OIDC, give your email instead of a password on the setup page.) A
+first admin through a provider, give your email instead of a password on the setup page.) A
 user's name can't be changed once made: it's what they log in with, and no two people
 have the same one.
 
-Without a setup secret, users or `[[oidc]]`, noodleOS asks no one who they are, and everyone
+Without a setup secret, users or an auth plugin, noodleOS asks no one who they are, and everyone
 may do everything.
 
 ### Changing settings from the UI
@@ -1344,8 +1414,11 @@ each built only on the ones before it:
 - `templates` (HTML), `server` (request handlers and route guards), and `lib`
   (configuration and startup).
 
-`app`, `test/unit`, `test/integration`, `benchmark`, and `data` (static files) sit beside them. Next to the package: `noodleos-sidecar` (the backend plugin protocol), `plugins/`
-(official backend plugins), `examples/`, and the frontend in `js/`.
+`app`, `test/unit`, `test/integration`, `benchmark`, and `data` (static files) sit beside them. Next to the package: `noodleos-sidecar` (the plugin protocol, and a runtime for plugins
+written in Haskell), `noodleos-sidecar-contract` (what every storage must do, as a test
+its plugins run), `noodleos-oauth` (signing in to a service, shared by the plugins that
+do), `plugins/storage` and `plugins/auth` (the plugins that come with noodleOS, a
+package each), `examples/`, `sync/` (the sync client), and the frontend in `js/`.
 
 In GHCi (`cabal repl`), noodleOS runs from `noodleos/`: give paths from there, e.g.
 `mainDev "--config=../_cache/config.toml"`.

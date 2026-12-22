@@ -4,13 +4,11 @@ module NoodleOS.Config
   , Targets(..)
   , CustomThemeDark(..)
   , CustomThemeLight(..)
-  , OidcAuthProviders(..)
   , merge
   )
   where
 
 import NoodleOS.Prelude
-import NoodleOS.Auth.Types qualified as Auth.OIDC
 import NoodleOS.Locale (Locale (..))
 import NoodleOS.Plugin (JsPluginSource)
 import NoodleOS.Sidecar.Client (PluginConfig)
@@ -28,7 +26,6 @@ data Config f = Config
   , customThemeDark       :: f (Maybe CustomThemeDark)
   , customThemeLight      :: f (Maybe CustomThemeLight)
   , targets               :: Targets
-  , oidcAuthProviders     :: OidcAuthProviders
   , pluginJsFiles         :: [FilePath]
   , pluginStores          :: [Text]             -- ^ `plugin_store`: where plugins can be got from (addresses of plugin stores)
   , jsPlugins             :: [JsPluginSource]   -- ^ added in Settings: only in an export of them
@@ -42,7 +39,6 @@ data Config f = Config
 
 -- | New type wrappers for each config.
 newtype Targets               = Targets               { unTargets               :: [TargetConfig] }           deriving newtype (Semigroup, Monoid)
-newtype OidcAuthProviders     = OidcAuthProviders     { unOidcAuthProviders     :: [Auth.OIDC.Provider] }     deriving newtype (Semigroup, Monoid)
 newtype CustomThemeDark       = CustomThemeDark       { unCustomThemeDark       :: CustomTheme }              deriving (Show)
 newtype CustomThemeLight      = CustomThemeLight      { unCustomThemeLight      :: CustomTheme }              deriving (Show)
 
@@ -67,7 +63,6 @@ instance Semigroup (Config Maybe) where
     , customThemeDark       = b.customThemeDark <|> a.customThemeDark
     , customThemeLight      = b.customThemeLight <|> a.customThemeLight
     , targets               = a.targets <> b.targets
-    , oidcAuthProviders     = a.oidcAuthProviders <> b.oidcAuthProviders
     , pluginJsFiles         = a.pluginJsFiles <> b.pluginJsFiles
     , pluginStores          = a.pluginStores <> b.pluginStores
     , jsPlugins             = a.jsPlugins <> b.jsPlugins
@@ -79,7 +74,7 @@ instance Semigroup (Config Maybe) where
     }
 
 instance Monoid (Config Maybe) where
-  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty mempty [] [] [] [] [] Nothing Nothing Nothing
+  mempty = Config Nothing Nothing Nothing Nothing Nothing Nothing Nothing mempty [] [] [] [] [] Nothing Nothing Nothing
 
 
 -- | The second config overrides the first one.
@@ -93,7 +88,6 @@ merge cfg1 cfg2 = do
   let customThemeDark      = (join cfg2.customThemeDark <|> join cfg1.customThemeDark)
   let customThemeLight     = (join cfg2.customThemeLight <|> join cfg1.customThemeLight)
   let targets              = mconcat [cfg1.targets, cfg2.targets]
-  let oidcAuthProviders    = mconcat [cfg1.oidcAuthProviders , cfg2.oidcAuthProviders]
   let pluginJsFiles        = cfg1.pluginJsFiles <> cfg2.pluginJsFiles
       pluginStores         = cfg1.pluginStores <> cfg2.pluginStores
   let jsPlugins            = cfg1.jsPlugins <> cfg2.jsPlugins
@@ -111,7 +105,6 @@ merge cfg1 cfg2 = do
       , customThemeDark       = Identity customThemeDark
       , customThemeLight      = Identity customThemeLight
       , targets               = targets
-      , oidcAuthProviders     = oidcAuthProviders
       , pluginJsFiles         = pluginJsFiles
       , pluginStores          = pluginStores
       , jsPlugins             = jsPlugins

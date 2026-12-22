@@ -7,8 +7,8 @@
 -- an auth plugin the admin made them through (NoodleOS.Auth.Plugin). The
 -- login form is the same either way; the user's record says who to ask.
 --
--- (Signing in through an OIDC provider is another road altogether: the
--- browser is sent to the provider and comes back. See NoodleOS.Auth.OIDC.)
+-- (Signing in elsewhere, through an OpenID Connect provider, is another road:
+-- the browser is sent away and comes back. See NoodleOS.Server.Login.)
 module NoodleOS.Auth.Method
   ( Method(..)
   , builtIn
@@ -20,7 +20,7 @@ module NoodleOS.Auth.Method
 
 import NoodleOS.Prelude
 import NoodleOS.Access.Types (User(..), Users)
-import NoodleOS.Auth.Plugin (AuthManifest(..), Verdict(..), verify)
+import NoodleOS.Auth.Plugin (AuthManifest(..), Flow(..), Verdict(..), verify)
 import NoodleOS.Auth.Types (AuthId)
 import NoodleOS.Users.State (MonadUsers(..), UserState(..))
 import NoodleOS.Sidecar.Client (Plugin(..), PluginConfig(..))
@@ -59,7 +59,7 @@ methods = do
   state <- userState
   pure (builtIn state.users : [ Method { name = p.config.typeName, label = p.manifest.label, icon = p.manifest.icon
                                        , check = verify p }
-                              | p <- state.authPlugins ])
+                              | p <- state.authPlugins, p.manifest.flow == Password ])
 
 
 -- | The method that checks a user's password (for one who has a password at all).
@@ -76,7 +76,7 @@ passwordLogin name password = do
   users <- readTVarIO state.users
   let aid = passwordUserId name
   case map_lookup aid users of
-    -- Someone who signs in with an email (through OIDC) has no password anywhere.
+    -- Someone who signs in with an email (elsewhere, through a plugin) has no password anywhere.
     Just user | isNothing user.email -> do
       found <- filter (\m -> m.name == methodOf user) <$> methods
       case found of

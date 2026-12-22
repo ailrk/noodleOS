@@ -119,7 +119,7 @@
       const admin = user.root ? h('span', { class: 'users-tag', title: T('The first admin: always one, and the only one who changes other admins') }, T('Root'))
         : adminSwitch();
       // Their password is kept here only if noodleOS checks it itself: not for
-      // someone who signs in through OIDC, or whose password an auth plugin checks.
+      // someone who signs in through a provider, or whose password an auth plugin checks.
       const password = locked || draft.email || draft.provider ? null
         : h('input', { class: 'form-control users-password', type: 'password', placeholder: T('New password'), autocomplete: 'new-password' });
       if (password) password.oninput = dirty;
@@ -161,7 +161,7 @@
 
     // --- A new user ---------------------------------------------------------
     // How they sign in: a password noodleOS keeps, a password an auth plugin
-    // checks (then only their name is needed here), or an email through OIDC.
+    // checks (then only their name is needed here), or an email through a provider.
     const newUserForm = () => {
       const name = h('input', { class: 'form-control', placeholder: T('Name'), 'aria-label': T('Name') });
       const how = h('select', { class: 'form-control', 'aria-label': T('How they sign in') },
@@ -169,7 +169,7 @@
         ...state.authPlugins.map(p => h('option', { value: 'plugin:' + p.name }, p.label)),
         state.providers.length > 0 ? h('option', { value: 'email' }, T('Single sign-on (email)')) : null);
       const secret = h('input', { class: 'form-control', type: 'password', placeholder: T('Password'), autocomplete: 'new-password' });
-      // Which provider an OIDC user signs in through: one of them, so the
+      // Which provider someone signs in through: one of them, so the
       // same email at another provider isn't them. (With one provider, that one.)
       const provider = h('select', { class: 'form-control', hidden: true, title: T('The provider they sign in through') },
         ...state.providers.map(p => h('option', { value: p }, p)),

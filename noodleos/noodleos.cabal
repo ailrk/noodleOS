@@ -145,7 +145,6 @@ library noodleos-utils
                           servant,
                           network-uri,
                           uuid,
-                          jwt,
                           psqueues,
                           vector,
                           lucid,
@@ -241,13 +240,10 @@ library noodleos-user
                           containers,
                           cryptohash-sha256,
                           filepath,
-                          jwt,
-                          network-uri,
                           servant-server,
                           time,
                           uuid,
                           hashable,
-                          servant-conduit
   exposed-modules:
                           NoodleOS.Access
                           NoodleOS.Access.Types
@@ -292,7 +288,6 @@ library noodleos-core
                           string-interpolate,
                           uri-encode,
                           servant-conduit,
-                          jwt,
                           http-client,
                           stm,
                           cookie,
@@ -302,14 +297,9 @@ library noodleos-core
                           conduit,
                           servant-multipart,
                           bcrypt,
-                          cryptonite,
-                          base64-bytestring,
-                          servant-client,
                           servant-lucid,
-                          random
   exposed-modules:
                           NoodleOS.ActiveUser
-                          NoodleOS.Auth.OIDC
                           NoodleOS.Auth.Simple
                           NoodleOS.Room
                           NoodleOS.Sync
@@ -543,7 +533,7 @@ test-suite noodleos_test_unit
                           TomlSpec
                           SidecarProtocolSpec
                           StoreSpec
-                          OidcSignInSpec
+                          VouchedSignInSpec
                           BackendSpec
                           LawsSpec
   build-depends:          QuickCheck

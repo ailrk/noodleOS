@@ -22,7 +22,7 @@ import NoodleOS.Users.State (UserEvents)
 import NoodleOS.Prelude
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.ActiveUser (HasActiveUsers(..))
-import NoodleOS.Auth.Types (AuthId, OIDCAuthProviders(..), authIdKey)
+import NoodleOS.Auth.Types (AuthId, authIdKey)
 import NoodleOS.Locale (Locale)
 import Data.Aeson (Value)
 import NoodleOS.Session.Types qualified as Session
@@ -71,14 +71,12 @@ data Env = Env
     -- secret (NoodleOS.Users); everyone else by an admin.
   , users             :: TVar Users
     -- Does noodleOS ask who you are? Not without a setup secret, users or
-    -- OIDC: then anyone who reaches it may do everything. Decided at startup.
+    -- a way to sign in elsewhere: then anyone who reaches it may do everything. Decided at startup.
   , loginRequired     :: Bool
     -- What proves someone may make the first admin (`setup_secret`).
   , setupSecret       :: Maybe Text
     -- Started with --recover: the setup secret makes one more admin.
   , recovering        :: TVar Bool
-    -- OIDC configurations for OIDC loging mechanism
-  , oidcAuthProviders :: OIDCAuthProviders
     -- Pool of all shared links
   , sharedLinkPool    :: SharedLinkPool
     -- Map from `AuthId` to `ActiveUser`. The definition of an active user depends on
