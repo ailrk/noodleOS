@@ -8,7 +8,10 @@ import Data.ByteString (ByteString)
 import Data.ByteString qualified as BS
 import Data.IORef
 import Data.Text (Text)
+import Data.Aeson.Key qualified as Key
+import Data.Aeson.KeyMap qualified as KeyMap
 import Golden qualified
+import NoodleOS.Sidecar.Auth (passwords)
 import NoodleOS.Sidecar.Kept (forget, held, keptOr, newKept)
 import NoodleOS.Sidecar.Plugin
 import Control.Concurrent.STM (atomically)
@@ -202,6 +205,20 @@ main = hspec $ Golden.spec >> describe "NoodleOS.Sidecar.Plugin" do
       all (\p -> not (BS.null p) && BS.length p <= 1024 * 1024) pieces `shouldBe` True
       BS.concat pieces `shouldBe` bytes
       length pieces `shouldBe` (n + 1024 * 1024 - 1) `div` (1024 * 1024)
+
+  describe "an auth plugin that checks passwords (NoodleOS.Sidecar.Auth)" do
+    it "says it's one, and answers only yes or no; no name or no password is a no it doesn't ask about" do
+      asked <- newIORef (0 :: Int)
+      let plugin = passwords "Somewhere" "bx-id-card" \name password -> modifyIORef' asked (+ 1) >> pure (name == "ann" && password == "pw-ann")
+          verify :: Text -> Text -> IO Value
+          verify name password = plugin.handle Call { method = "verify", params = object [ "username" .= name, "password" .= password ], send = \_ -> pure (), receive = pure Nothing }
+          field k = \case { Object o -> KeyMap.lookup (Key.fromText k) o; _ -> Nothing }
+      field "kind" plugin.manifest `shouldBe` Just (String "auth")
+      verify "ann" "pw-ann" `shouldReturn` object [ "ok" .= True ]
+      verify "ann" "nope"   `shouldReturn` object [ "ok" .= False ]
+      verify "ann" ""       `shouldReturn` object [ "ok" .= False ]
+      verify "" "pw-ann"    `shouldReturn` object [ "ok" .= False ]
+      readIORef asked `shouldReturn` 2
 
   describe "what's kept a little while" do
     it "is what was made, until its time is up; then it's made again" do

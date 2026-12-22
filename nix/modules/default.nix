@@ -135,8 +135,8 @@ in
           default = [];
           description = ''
             Auth plugins: programs that check passwords for noodleos (see the
-            README's "Auth plugins"). The ones that come with noodleos are in
-            its noodleos-auth package: noodleos-auth-ldap, noodleos-auth-htpasswd.
+            README's "Auth plugins"). The ones that come with noodleos are a
+            package each: noodleos-auth-ldap, noodleos-auth-htpasswd.
           '';
           type = lib.types.listOf (lib.types.submodule {
             options = {

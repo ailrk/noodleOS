@@ -1,8 +1,10 @@
--- | An auth plugin: a program that checks passwords for noodleOS (the
--- README's "Auth plugins"). It says what it is, and answers `verify`.
-module NoodleOS.AuthPlugin.Serve
-  ( serve
-  , answering
+-- | Write a noodleOS auth plugin in Haskell (the README's "Auth plugins"):
+-- a program that says who someone is, for noodleOS to decide what they may do.
+--
+-- One that checks passwords says what it is, and answers `verify`.
+module NoodleOS.Sidecar.Auth
+  ( servePasswords
+  , passwords
   ) where
 
 import Data.Aeson (Value, object, withObject, (.:), (.=))
@@ -16,12 +18,12 @@ import NoodleOS.Sidecar.Protocol (protocolVersion)
 -- | Serve noodleOS: `check` says whether a password is a name's. What it
 -- throws (the directory is down, the file can't be read) is told to noodleOS
 -- as "couldn't be checked", never as a yes or a no.
-serve :: Text -> Text -> (Text -> Text -> IO Bool) -> IO ()
-serve label icon check = runPlugin (answering label icon check)
+servePasswords :: Text -> Text -> (Text -> Text -> IO Bool) -> IO ()
+servePasswords label icon check = runPlugin (passwords label icon check)
 
 
-answering :: Text -> Text -> (Text -> Text -> IO Bool) -> Plugin
-answering label icon check = Plugin
+passwords :: Text -> Text -> (Text -> Text -> IO Bool) -> Plugin
+passwords label icon check = Plugin
   { manifest    = object [ "protocol" .= protocolVersion, "kind" .= ("auth" :: Text), "label" .= label, "icon" .= icon ]
   , concurrency = 8
   , handle      = \c -> case c.method of

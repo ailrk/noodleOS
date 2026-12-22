@@ -1,0 +1,60 @@
+cabal-version:            3.0
+name:                     noodleos-auth-ldap
+version:                  0.1.0.0
+synopsis:                 An auth plugin for noodleOS: passwords checked against an LDAP directory
+author:                   Ailrk
+maintainer:               jimmy@ailrk.com
+build-type:               Simple
+
+
+common shared
+  default-language:       GHC2021
+  default-extensions:     BlockArguments
+                          DuplicateRecordFields
+                          LambdaCase
+                          NamedFieldPuns
+                          NoFieldSelectors
+                          OverloadedRecordDot
+                          OverloadedStrings
+                          TupleSections
+  ghc-options:            -Wall -Wcompat -Wincomplete-uni-patterns -Wredundant-constraints
+
+
+library
+  import:                 shared
+  hs-source-dirs:         src
+  exposed-modules:        NoodleOS.AuthPlugin.Ldap
+  build-depends:          base >=4.16 && <5
+                        , bytestring
+                        , crypton-connection
+                        , crypton-x509-store
+                        , crypton-x509-system
+                        , data-default-class
+                        , text
+                        , tls
+
+
+executable noodleos-auth-ldap
+  import:                 shared
+  hs-source-dirs:         app
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , noodleos-auth-ldap
+                        , noodleos-sidecar
+                        , text
+
+
+test-suite noodleos-auth-ldap-test
+  import:                 shared
+  type:                   exitcode-stdio-1.0
+  hs-source-dirs:         test
+  main-is:                Main.hs
+  ghc-options:            -threaded
+  build-depends:          base
+                        , directory
+                        , filepath
+                        , hspec
+                        , network
+                        , noodleos-auth-ldap
+                        , process

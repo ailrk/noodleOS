@@ -19,49 +19,50 @@
 
               # Signing in to services and calling their APIs: what the plugins
               # for Google's, Microsoft's and Dropbox's storage share.
-              noodleos-oauth = hfinal.callPackage ./plugins/oauth/default.nix {};
+              noodleos-oauth = hfinal.callPackage ./noodleos-oauth/default.nix {};
 
               # Optional: Google Drive as a backend plugin, a program of its own.
               # noodleOS never links it; build it only to serve Drive.
               noodleos-gdrive = final.haskell.lib.compose.addTestToolDepends [ final.openssl ]
-                (hfinal.callPackage ./plugins/gdrive/default.nix {});
+                (hfinal.callPackage ./plugins/storage/gdrive/default.nix {});
 
               # SFTP as a backend plugin. Its tests run OpenSSH's sftp-server; the
               # package below brings the `ssh` it runs.
-              noodleos-sftp = (hfinal.callPackage ./plugins/sftp/default.nix {}).overrideAttrs (old: {
+              noodleos-sftp = (hfinal.callPackage ./plugins/storage/sftp/default.nix {}).overrideAttrs (old: {
                 preCheck = (old.preCheck or "") + "export NOODLEOS_SFTP_SERVER=${final.openssh}/libexec/sftp-server\n";
               });
 
               # WebDAV as a backend plugin.
-              noodleos-webdav = hfinal.callPackage ./plugins/webdav/default.nix {};
+              noodleos-webdav = hfinal.callPackage ./plugins/storage/webdav/default.nix {};
 
               # The plugin store: a folder of plugins, served (a program of its own).
               noodleos-store = hfinal.callPackage ./store/default.nix {};
 
               # S3 buckets as a backend plugin.
-              noodleos-s3 = hfinal.callPackage ./plugins/s3/default.nix {};
+              noodleos-s3 = hfinal.callPackage ./plugins/storage/s3/default.nix {};
 
               # Google Cloud Storage buckets as a backend plugin.
-              noodleos-gcs = hfinal.callPackage ./plugins/gcs/default.nix {};
+              noodleos-gcs = hfinal.callPackage ./plugins/storage/gcs/default.nix {};
 
               # OneNote notebooks as a backend plugin.
-              noodleos-onenote = hfinal.callPackage ./plugins/onenote/default.nix {};
+              noodleos-onenote = hfinal.callPackage ./plugins/storage/onenote/default.nix {};
 
               # SMB shares as a backend plugin. Its tests run Samba's smbd.
               noodleos-smb = final.haskell.lib.compose.addTestToolDepends [ final.samba final.procps ]
-                (hfinal.callPackage ./plugins/smb/default.nix {});
+                (hfinal.callPackage ./plugins/storage/smb/default.nix {});
 
               # NFS exports as a backend plugin. Its tests run unfs3's unfsd.
               noodleos-nfs = final.haskell.lib.compose.addTestToolDepends [ final.unfs3 ]
-                (hfinal.callPackage ./plugins/nfs/default.nix {});
+                (hfinal.callPackage ./plugins/storage/nfs/default.nix {});
 
               # Dropbox as a backend plugin.
-              noodleos-dropbox = hfinal.callPackage ./plugins/dropbox/default.nix {};
+              noodleos-dropbox = hfinal.callPackage ./plugins/storage/dropbox/default.nix {};
 
-              # Auth plugins: passwords checked against LDAP, or an htpasswd file. The
-              # tests run OpenLDAP's slapd, with a certificate openssl makes.
-              noodleos-auth = final.haskell.lib.compose.addTestToolDepends [ final.openldap final.openssl ]
-                (hfinal.callPackage ./plugins/auth/default.nix {});
+              # Auth plugins, a package each. LDAP's tests run OpenLDAP's slapd, with a
+              # certificate openssl makes.
+              noodleos-auth-ldap = final.haskell.lib.compose.addTestToolDepends [ final.openldap final.openssl ]
+                (hfinal.callPackage ./plugins/auth/ldap/default.nix {});
+              noodleos-auth-htpasswd = hfinal.callPackage ./plugins/auth/htpasswd/default.nix {};
 
               # The backend plugin tests run the example plugin, in Python.
               noodleos = (final.haskell.lib.compose.addTestToolDepends [ final.python3 ]
@@ -133,8 +134,11 @@
         noodleos-dropbox =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-dropbox;
 
-        noodleos-auth =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth;
+        noodleos-auth-ldap =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-ldap;
+
+        noodleos-auth-htpasswd =
+          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-htpasswd;
 
         noodleos-store =
           final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
@@ -172,7 +176,8 @@
             noodleos-store = pkgs.noodleos-store;
             noodleos-s3 = pkgs.noodleos-s3;
             noodleos-gcs = pkgs.noodleos-gcs;
-            noodleos-auth = pkgs.noodleos-auth;
+            noodleos-auth-ldap = pkgs.noodleos-auth-ldap;
+            noodleos-auth-htpasswd = pkgs.noodleos-auth-htpasswd;
             noodleos-dropbox = pkgs.noodleos-dropbox;
             noodleos-nfs = pkgs.noodleos-nfs;
             noodleos-smb = pkgs.noodleos-smb;

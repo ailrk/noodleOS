@@ -4,7 +4,7 @@
 module Main (main) where
 
 import NoodleOS.AuthPlugin.Htpasswd (isPasswordOf)
-import NoodleOS.AuthPlugin.Serve (serve)
+import NoodleOS.Sidecar.Auth (servePasswords)
 import System.Environment (getArgs)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
@@ -12,7 +12,7 @@ import System.IO (hPutStrLn, stderr)
 
 main :: IO ()
 main = getArgs >>= \case
-  [file] -> serve "Password file" "bx-file" (isPasswordOf file)
+  [file] -> servePasswords "Password file" "bx-file" (isPasswordOf file)
   _ -> do
     hPutStrLn stderr "usage: noodleos-auth-htpasswd FILE     (a file as `htpasswd -B FILE NAME` makes)"
     exitFailure

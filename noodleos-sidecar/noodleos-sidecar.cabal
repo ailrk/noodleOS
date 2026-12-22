@@ -25,6 +25,7 @@ library
   hs-source-dirs:         .
   exposed-modules:        NoodleOS.Sidecar.Protocol
                           NoodleOS.Sidecar.Plugin
+                          NoodleOS.Sidecar.Auth
                           NoodleOS.Sidecar.Kept
                           NoodleOS.Sidecar.Get
   build-depends:          base >=4.16 && <5

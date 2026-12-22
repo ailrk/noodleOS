@@ -1,22 +1,13 @@
--- | The auth plugins: htpasswd's hashes against ones other programs made
--- (openssl, libxcrypt), and LDAP against OpenLDAP's own server, where there
--- is one (`slapd`, with `ldapadd` and `openssl` on the PATH): run here on
--- ports of its own, in the clear and with a certificate made for the tests.
+-- | The LDAP auth plugin, against OpenLDAP's own server, where there is one
+-- (`slapd`, with `ldapadd` and `openssl` on the PATH): run here on ports of
+-- its own, in the clear and with a certificate made for the tests.
 module Main (main) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (SomeException, bracket, onException, try)
 import Control.Monad (void)
-import Data.Aeson (Value(..), object, (.=))
-import Data.Aeson.Key qualified as Key
-import Data.Aeson.KeyMap qualified as KeyMap
-import Data.IORef
-import Data.Text (Text)
 import Network.Socket qualified as Socket
-import NoodleOS.AuthPlugin.Htpasswd qualified as Htpasswd
 import NoodleOS.AuthPlugin.Ldap
-import NoodleOS.AuthPlugin.Serve (answering)
-import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..))
 import System.Directory
 import System.FilePath (takeDirectory, (</>))
 import System.Exit (ExitCode(..))
@@ -45,53 +36,6 @@ main = do
 
 onPaper :: Spec
 onPaper = do
-  describe "an htpasswd file" do
-    it "knows a password by Apache's MD5, as openssl makes it" do
-      Htpasswd.apr1 "pw-ann" "Hl8KqWbT" `shouldBe` "$apr1$Hl8KqWbT$qopGKk0/hySIAo7WoD8CR."
-      Htpasswd.apr1 "a much longer password, of more than sixteen bytes" "ab" `shouldBe` "$apr1$ab$/IHfw/oIqxUlQLA0YEmiq/"
-    it "knows a password by bcrypt (as libxcrypt makes it), by Apache's MD5, and by SHA-1; not one kept any other way" do
-      Htpasswd.matches "pw-ann" "$2b$04$abcdefghijklmnopqrstuuGeRGuIxuhcrTBrfqo/EThgG8D06RxLm" `shouldBe` True
-      Htpasswd.matches "pw-anm" "$2b$04$abcdefghijklmnopqrstuuGeRGuIxuhcrTBrfqo/EThgG8D06RxLm" `shouldBe` False
-      Htpasswd.matches "pw-ann" "$2y$04$abcdefghijklmnopqrstuuGeRGuIxuhcrTBrfqo/EThgG8D06RxLm" `shouldBe` True
-      Htpasswd.matches "pw-ann" "$apr1$Hl8KqWbT$qopGKk0/hySIAo7WoD8CR." `shouldBe` True
-      Htpasswd.matches "pw-anm" "$apr1$Hl8KqWbT$qopGKk0/hySIAo7WoD8CR." `shouldBe` False
-      Htpasswd.matches "pw-ann" "{SHA}/0fGXbQR56Q0gyxrwOIUVeahSO8=" `shouldBe` True
-      Htpasswd.matches "pw-ann" "pw-ann" `shouldBe` False
-      Htpasswd.matches "pw-ann" "" `shouldBe` False
-    it "says whose a password is: the person's on any of their lines, nobody else's" do
-      tmp <- getTemporaryDirectory
-      let file = tmp </> "noodleos-auth-test.htpasswd"
-      writeFile file $ unlines
-        [ "# who may come in"
-        , "ann:$apr1$Hl8KqWbT$qopGKk0/hySIAo7WoD8CR."
-        , "bob:{SHA}/0fGXbQR56Q0gyxrwOIUVeahSO8=\r"
-        , "cy:pw-ann"
-        , "ann:$2b$04$abcdefghijklmnopqrstuuGeRGuIxuhcrTBrfqo/EThgG8D06RxLm"
-        , "an:$apr1$ab$/IHfw/oIqxUlQLA0YEmiq/"
-        ]
-      Htpasswd.isPasswordOf file "ann" "pw-ann"   `shouldReturn` True
-      Htpasswd.isPasswordOf file "bob" "pw-ann"   `shouldReturn` True
-      Htpasswd.isPasswordOf file "ann" "wrong"    `shouldReturn` False
-      Htpasswd.isPasswordOf file "cy" "pw-ann"    `shouldReturn` False
-      Htpasswd.isPasswordOf file "an" "pw-ann"    `shouldReturn` False
-      Htpasswd.isPasswordOf file "nobody" "pw-ann" `shouldReturn` False
-      removeFile file
-      (try (Htpasswd.isPasswordOf file "ann" "pw-ann") :: IO (Either SomeException Bool)) >>= (`shouldSatisfy` either (const True) (const False))
-
-  describe "an auth plugin" do
-    it "says it's one, and answers only yes or no; no name or no password is a no it doesn't ask about" do
-      asked <- newIORef (0 :: Int)
-      let plugin = answering "Somewhere" "bx-id-card" \name password -> modifyIORef' asked (+ 1) >> pure (name == "ann" && password == "pw-ann")
-          verify :: Text -> Text -> IO Value
-          verify name password = plugin.handle Call { method = "verify", params = object [ "username" .= name, "password" .= password ], send = \_ -> pure (), receive = pure Nothing }
-          field k = \case { Object o -> KeyMap.lookup (Key.fromText k) o; _ -> Nothing }
-      field "kind" plugin.manifest `shouldBe` Just (String "auth")
-      verify "ann" "pw-ann" `shouldReturn` object [ "ok" .= True ]
-      verify "ann" "nope"   `shouldReturn` object [ "ok" .= False ]
-      verify "ann" ""       `shouldReturn` object [ "ok" .= False ]
-      verify "" "pw-ann"    `shouldReturn` object [ "ok" .= False ]
-      readIORef asked `shouldReturn` 2
-
   describe "LDAP, on paper" do
     it "reads where a directory is" do
       parseUrl "ldaps://ldap.example.com"   `shouldBe` Just ("ldap.example.com", 636, True)

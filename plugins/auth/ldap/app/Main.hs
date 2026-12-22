@@ -6,7 +6,7 @@ module Main (main) where
 import Data.Maybe (fromMaybe)
 import Data.Text qualified as T
 import NoodleOS.AuthPlugin.Ldap
-import NoodleOS.AuthPlugin.Serve (serve)
+import NoodleOS.Sidecar.Auth (servePasswords)
 import System.Environment (getArgs, lookupEnv)
 import System.Exit (exitFailure)
 import System.IO (hPutStrLn, stderr)
@@ -37,7 +37,7 @@ main = getArgs >>= \case
             pure Search { base = T.pack base, attribute = T.pack (fromMaybe "uid" (option "attribute")), memberOf = T.pack <$> option "member-of", asWhom }
           _ -> usage
         let directory = Directory { host, port, security, trusting = option "ca", find }
-        serve (T.pack (fromMaybe "LDAP" (option "label"))) "bx-sitemap" (isPasswordOf directory)
+        servePasswords (T.pack (fromMaybe "LDAP" (option "label"))) "bx-sitemap" (isPasswordOf directory)
   _ -> usage
   where
     -- "--name value" pairs; "--starttls" and "--insecure" stand alone.

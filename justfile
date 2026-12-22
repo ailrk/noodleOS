@@ -6,17 +6,18 @@ build:
     cd noodleos && cabal2nix . > default.nix
     cd noodleos-sidecar && cabal2nix . > default.nix
     cd noodleos-sidecar-contract && cabal2nix . > default.nix
-    cd plugins/oauth && cabal2nix . > default.nix
-    cd plugins/gdrive && cabal2nix . > default.nix
-    cd plugins/gcs && cabal2nix . > default.nix
-    cd plugins/auth && cabal2nix . > default.nix
-    cd plugins/dropbox && cabal2nix . > default.nix
-    cd plugins/nfs && cabal2nix . > default.nix
-    cd plugins/smb && cabal2nix . > default.nix
-    cd plugins/onenote && cabal2nix . > default.nix
-    cd plugins/sftp && cabal2nix . > default.nix
-    cd plugins/webdav && cabal2nix . > default.nix
-    cd plugins/s3 && cabal2nix . > default.nix
+    cd noodleos-oauth && cabal2nix . > default.nix
+    cd plugins/storage/gdrive && cabal2nix . > default.nix
+    cd plugins/storage/gcs && cabal2nix . > default.nix
+    cd plugins/auth/ldap && cabal2nix . > default.nix
+    cd plugins/auth/htpasswd && cabal2nix . > default.nix
+    cd plugins/storage/dropbox && cabal2nix . > default.nix
+    cd plugins/storage/nfs && cabal2nix . > default.nix
+    cd plugins/storage/smb && cabal2nix . > default.nix
+    cd plugins/storage/onenote && cabal2nix . > default.nix
+    cd plugins/storage/sftp && cabal2nix . > default.nix
+    cd plugins/storage/webdav && cabal2nix . > default.nix
+    cd plugins/storage/s3 && cabal2nix . > default.nix
     nix build
 
 
@@ -74,7 +75,7 @@ test_unit:
 doctest:
   cabal repl noodleos:noodleos-utils --with-compiler=doctest --builddir=dist-doctest
   cabal repl lib:noodleos-sidecar    --with-compiler=doctest --builddir=dist-doctest
-  cabal repl lib:noodleos-auth       --with-compiler=doctest --builddir=dist-doctest
+  cabal repl lib:noodleos-auth-ldap  --with-compiler=doctest --builddir=dist-doctest
   cabal repl lib:noodleos-s3         --with-compiler=doctest --builddir=dist-doctest
 
 

@@ -70,7 +70,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox .#noodleos-auth
+          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox .#noodleos-auth-ldap .#noodleos-auth-htpasswd
 
   build-linux:
     name: Build (Linux)

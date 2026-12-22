@@ -360,7 +360,7 @@ noodleOS checks every answer: a path outside the folder asked about, a name that
 valid, oversized frames and requests that take too long are refused, so a plugin can't
 reach past its own targets.
 
-The plugins noodleOS ships are in [`plugins/`](plugins).
+The plugins noodleOS ships are in [`plugins/storage`](plugins/storage).
 
 A whole conversation, with every method in it, is written out in
 [`noodleos-sidecar/test/golden/backend-plugin.txt`](noodleos-sidecar/test/golden/backend-plugin.txt)
@@ -374,7 +374,7 @@ does the framing, concurrency and streaming.
 
 ### Google Drive
 
-Google Drive is a backend plugin, [`noodleos-gdrive`](plugins/gdrive): a separate program,
+Google Drive is a backend plugin, [`noodleos-gdrive`](plugins/storage/gdrive): a separate program,
 so noodleOS doesn't link Google's code and doesn't need it to build. Build it with
 `nix build .#noodleos-gdrive` (or `cabal build exe:noodleos-gdrive`).
 
@@ -433,7 +433,7 @@ services.noodleos.main = {
 
 ### OneNote
 
-OneNote is a backend plugin, [`noodleos-onenote`](plugins/onenote)
+OneNote is a backend plugin, [`noodleos-onenote`](plugins/storage/onenote)
 (`nix build .#noodleos-onenote`, or `cabal build exe:noodleos-onenote`): a person's
 notebooks, through Microsoft Graph.
 
@@ -480,7 +480,7 @@ How OneNote appears as files:
 
 ### Dropbox
 
-Dropbox is a backend plugin, [`noodleos-dropbox`](plugins/dropbox)
+Dropbox is a backend plugin, [`noodleos-dropbox`](plugins/storage/dropbox)
 (`nix build .#noodleos-dropbox`, or `cabal build exe:noodleos-dropbox`).
 
 ```toml
@@ -513,7 +513,7 @@ lasts until access is taken back in Dropbox.
 
 ### SFTP
 
-SFTP is a backend plugin, [`noodleos-sftp`](plugins/sftp): a folder on a machine reached
+SFTP is a backend plugin, [`noodleos-sftp`](plugins/storage/sftp): a folder on a machine reached
 over SSH. Build it with `nix build .#noodleos-sftp` (or `cabal build exe:noodleos-sftp`).
 
 ```toml
@@ -541,7 +541,7 @@ written beside the file and put in place when whole, where the server can do tha
 ### SMB
 
 Shares on Windows machines, Samba servers and NAS boxes are served by the
-[`noodleos-smb`](plugins/smb) plugin (`nix build .#noodleos-smb`, or
+[`noodleos-smb`](plugins/storage/smb) plugin (`nix build .#noodleos-smb`, or
 `cabal build exe:noodleos-smb`). It speaks SMB itself (SMB 2.0.2 to 3.0.2), so nothing
 needs mounting and no other program is run.
 
@@ -579,7 +579,7 @@ server either: signing in is NTLMv2, which proves the password is known without 
 
 ### NFS
 
-Folders other machines export over NFS are served by the [`noodleos-nfs`](plugins/nfs)
+Folders other machines export over NFS are served by the [`noodleos-nfs`](plugins/storage/nfs)
 plugin (`nix build .#noodleos-nfs`, or `cabal build exe:noodleos-nfs`). It speaks NFS
 version 3 itself: nothing is mounted, and it needn't be root.
 
@@ -685,8 +685,8 @@ The protocol is the backend plugins' (frames of JSON-RPC 2.0, see
 Only `{"ok": true}` lets someone in. An error, or any other answer, counts as "couldn't be
 checked", never as a yes. Auth plugins are set in the config file only.
 
-Two come with noodleOS, in the [`noodleos-auth`](plugins/auth) package
-(`nix build .#noodleos-auth`, or `cabal build noodleos-auth`).
+The ones that come with noodleOS are in [`plugins/auth`](plugins/auth), a package each:
+you build the one you use (`nix build .#noodleos-auth-ldap`, or `cabal build noodleos-auth-ldap`).
 
 #### LDAP
 

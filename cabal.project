@@ -2,15 +2,16 @@ multi-repl: True
 packages: noodleos
           noodleos-sidecar
           noodleos-sidecar-contract
-          plugins/oauth
-          plugins/gdrive
-          plugins/gcs
-          plugins/onenote
-          plugins/dropbox
-          plugins/auth
-          plugins/sftp
-          plugins/smb
-          plugins/nfs
-          plugins/webdav
-          plugins/s3
+          noodleos-oauth
+          plugins/storage/gdrive
+          plugins/storage/gcs
+          plugins/storage/onenote
+          plugins/storage/dropbox
+          plugins/auth/ldap
+          plugins/auth/htpasswd
+          plugins/storage/sftp
+          plugins/storage/smb
+          plugins/storage/nfs
+          plugins/storage/webdav
+          plugins/storage/s3
           store
