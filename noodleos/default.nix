@@ -38,12 +38,13 @@ mkDerivation {
     aeson base breakpoint bytestring text
   ];
   testHaskellDepends = [
-    aeson base breakpoint bytestring conduit containers cookie deepseq
-    directory filepath hspec hspec-wai http-api-data http-client-tls
-    http-types JuicyPixels jwt log-base lucid network-uri
-    noodleos-sidecar noodleos-sidecar-contract process QuickCheck
-    servant-server sqlite-simple tasty-bench text time unliftio
-    uri-encode uuid wai-extra
+    aeson base base64-bytestring breakpoint bytestring conduit
+    containers cookie cryptohash-sha256 cryptonite deepseq directory
+    filepath hspec hspec-wai http-api-data http-client-tls http-types
+    JuicyPixels jwt log-base lucid network-uri noodleos-sidecar
+    noodleos-sidecar-contract process QuickCheck servant-server
+    sqlite-simple tasty-bench text time unliftio uri-encode uuid wai
+    wai-extra warp
   ];
   benchmarkHaskellDepends = [
     aeson base breakpoint bytestring containers deepseq lucid

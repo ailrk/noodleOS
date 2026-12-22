@@ -13,6 +13,7 @@ import Test.Api.Storage qualified
 import Test.Cache qualified
 import Test.Hspec.Runner
 import Test.Middleware qualified
+import Test.Oidc qualified
 import Test.RateLimit qualified
 import Test.SharedLink qualified
 import Test.SharedLinkServed qualified
@@ -21,6 +22,7 @@ import Test.Golden qualified
 import Test.Sidecar qualified
 import Test.State qualified
 import Test.Stored qualified
+import Test.Zip qualified
 import Test.FileIndex qualified
 import Test.Follow qualified
 import Test.Access qualified
@@ -43,6 +45,7 @@ main = hspecWith
     Test.Api.Settings.spec
     Test.Api.Storage.spec
     Test.Middleware.spec
+    Test.Oidc.spec
     Test.Cache.spec
     Test.SharedLink.spec
     Test.SharedLinkServed.spec
@@ -52,6 +55,7 @@ main = hspecWith
     Test.Sidecar.spec
     Test.State.spec
     Test.Stored.spec
+    Test.Zip.spec
     Test.FileIndex.spec
     Test.FileIndex.locations
     Test.FileIndex.thumbnails

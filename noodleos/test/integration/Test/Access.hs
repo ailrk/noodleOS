@@ -60,6 +60,9 @@ import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
 import NoodleOS.Target.File (Target(..))
 import NoodleOS.Target.Types (AnyTarget(..), TargetId(..))
+import NoodleOS.Routes.Guard (ConfirmRateLimitSearch(..))
+import NoodleOS.Server.Search qualified as Search
+import NoodleOS.Server.Transfer qualified as Transfer
 import Test.Hspec
 import Util.Env (defaultEnv, root, tid)
 
@@ -171,6 +174,56 @@ spec = describe "Access" do
     editor <- sessionOf env "editor" [("docs", [List, Read, Write, Delete])]
     stE <- storageOf env editor
     deniedIn env (stE.write defaultFileWithContent { path = AbsPath (root <> "docs/a.txt"), content = FileContentRaw "new" }) `shouldReturn` False
+
+  it "a search everywhere finds a name only where the user may list the folder it's in" do
+    (env, admin) <- setup
+    writeFile (root <> "docs/report-2026.txt") "r"
+    writeFile (root <> "private/report-secret.txt") "s"
+    reader <- sessionOf env "reader" [("docs", [List, Read])]
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    -- (Names are found in what noodleOS knows of the folders: what's been listed, here by the admin.)
+    st <- storageOf env adminSession
+    for_ ["docs", "private"] \dir -> run env (st.ls (AbsPath (root <> dir)))
+    let found sid = do
+          answer <- run env (Search.searchEverywhere sid ConfirmLogin ConfirmRateLimitSearch (Just "report"))
+          pure (sort [ name | Aeson.Object o <- maybe [] toList (answer ^? key "results"), Just (Aeson.String name) <- [KeyMap.lookup "name" o] ])
+        answer ^? pick = pick answer
+        key k = \case { Aeson.Object o -> (\case { Aeson.Array a -> Just a; _ -> Nothing }) =<< KeyMap.lookup k o; _ -> Nothing }
+    found adminSession `shouldReturn` ["report-2026.txt", "report-secret.txt"]
+    found reader `shouldReturn` ["report-2026.txt"]
+
+  it "the state as a file: an admin takes the rooms out and in again as they were, beside what's there; nobody else does either" do
+    (env, admin) <- setup
+    adminSession <- run env do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin }
+      pure s.sessionId
+    ann <- sessionOf env "ann" []
+    let annId = Users.passwordUserId "ann"
+        grant = Grant { target = tid, path = "docs", rights = Set.fromList [List, Read] }
+        roomsNow = map_toList . fmap (\r -> (r.grants, r.members)) <$> readTVarIO env.rooms
+    run env (Room.saveRoom "studio" [grant] >> void (Room.add "studio" annId))
+    file <- run env (Transfer.adminExportState Nothing Nothing adminSession ConfirmLogin)
+    deniedIn env (Transfer.adminExportState Nothing Nothing ann ConfirmLogin) `shouldReturn` True
+    deniedIn env (Transfer.adminImportState (Just True) ann ConfirmLogin file) `shouldReturn` True
+    -- Asked only what it would do, it does nothing.
+    _ <- run env (Transfer.adminImportState Nothing adminSession ConfirmLogin file)
+    roomsNow `shouldReturn` [("studio", ([grant], Set.singleton annId))]
+    -- Taken in where the room is: it comes in under another name, with what it grants and who's in it.
+    _ <- run env (Transfer.adminImportState (Just True) adminSession ConfirmLogin file)
+    roomsNow `shouldReturn` [("studio", ([grant], Set.singleton annId)), ("studio (2)", ([grant], Set.singleton annId))]
+    -- Taken in where ann isn't a user and the storage isn't there: the room, without them.
+    (elsewhere, admin') <- setup
+    atomically (writeTVar elsewhere.targets [])
+    there <- run elsewhere do
+      s <- Session.newSession
+      Session.modifySession s.sessionId \s' -> pure (s' :: Session) { authId = Just admin' }
+      pure s.sessionId
+    _ <- run elsewhere (Transfer.adminImportState (Just True) there ConfirmLogin file)
+    (map_toList . fmap (\r -> (r.grants, r.members)) <$> readTVarIO elsewhere.rooms) `shouldReturn` [("studio", ([], Set.empty))]
 
   it "a symlink in a granted folder doesn't lead out of the grant" do
     (env, _) <- setup

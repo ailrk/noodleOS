@@ -486,6 +486,7 @@ test-suite noodleos_test_integration
                           Test.Golden
                           Test.Sidecar
                           Test.Stored
+                          Test.Zip
                           Test.State
                           Test.FileIndex
                           Test.Follow
@@ -494,8 +495,15 @@ test-suite noodleos_test_integration
   build-depends:          lucid
                         , JuicyPixels
                         , conduit
+                        , warp
+                        , wai
+                        , network-uri
+                        , jwt
+                        , cryptonite
+                        , cryptohash-sha256
                         , cookie
                         , bytestring
+                        , base64-bytestring
                         , containers
                         , directory
                         , process
