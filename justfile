@@ -88,6 +88,16 @@ test_js:
 alias testjs := test_js
 
 
+# noodleOS used as a person uses it: the real program, in a headless browser
+# (ui-test/). The program is the one cabal built, unless NOODLEOS_BIN names another.
+test_ui:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  export NOODLEOS_BIN="${NOODLEOS_BIN:-$(cabal list-bin noodleos)}"
+  export NOODLEOS_CWD="${NOODLEOS_CWD:-$PWD/noodleos}"
+  node --test ui-test/*.test.mjs
+
+
 # The program that keeps a folder on someone's machine the same as one here
 # (sync/, C): sync/dist/noodle-sync. Its own tests: the plan, and what's written down.
 build_sync:

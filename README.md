@@ -1389,6 +1389,7 @@ just buildjs                 # everything in js/ into noodleos/data
 just run                     # build and run with _cache/config.toml
 cabal test all               # Haskell unit and integration tests
 just test_js                 # frontend tests
+just test_ui                 # the real program in a headless browser (ui-test/; needs Chromium)
 ```
 
 Everything written for the browser is in `js/`: the desktop itself, in TypeScript, and

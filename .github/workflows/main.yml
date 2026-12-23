@@ -47,6 +47,11 @@ jobs:
         run: |
           nix build --impure --no-link -L --expr '(import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }).accepted'
 
+      # (Here too, where noodleOS is already built: it's used as a person uses it, in a headless browser.)
+      - name: "Tests (the UI, in a browser)"
+        run: |
+          NOODLEOS_BIN=$PWD/result/bin/noodleos nix develop .#ui-test -c just test_ui
+
       - name: "Upload binary"
         uses: actions/upload-artifact@v4
         with:

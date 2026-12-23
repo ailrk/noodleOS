@@ -184,6 +184,9 @@
           devShells = rec {
             default = noodleos-shell;
             noodleos-shell = pkgs.callPackage ./shell.nix { hspkgs = hspkgs; };
+            # For the UI tests alone (ui-test/): a browser to drive, and what runs them.
+            # (Apart from the shell above: a browser is a lot to fetch for whoever doesn't run these.)
+            ui-test = pkgs.mkShell { packages = [ pkgs.chromium pkgs.nodejs pkgs.just ]; };
           };
 
           packages = rec {
