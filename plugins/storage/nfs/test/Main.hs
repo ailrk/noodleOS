@@ -23,7 +23,7 @@ import NoodleOS.NFS.Plugin (Env, newEnv, plugin)
 import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..), PluginError(..))
 import System.Directory
 import System.FilePath ((</>))
-import System.IO (IOMode(..), hClose, hFlush, openFile)
+import System.IO (IOMode(..), hClose, openFile)
 import System.Process
 import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
@@ -52,11 +52,14 @@ withServer unfsd k = do
   let start = createProcess (proc unfsd [ "-d", "-u", "-t", "-p", "-s", "-l", "127.0.0.1", "-n", show nfsPort, "-m", show mountPort, "-e", home </> "exports" ])
                 { std_out = UseHandle out, std_err = UseHandle out, std_in = CreatePipe, create_group = True }
       stop (_, _, _, ph) = terminateProcess ph >> void (waitForProcess ph) >> hClose out >> removePathForcibly home
-  bracket start stop \_ -> do
-    -- (If it won't start, what it said is why.)
-    -- (If it won't start, or a test fails, what it said may be why. It listens for
-    -- mounts on a port of its own, a moment after the other: both are waited for.)
-    let said = hFlush out >> readFile (home </> "log") >>= putStrLn
+  bracket start stop \(_, _, _, server) -> do
+    -- If it won't start, or a test fails, what became of it may be why: whether it
+    -- still runs, and what it said. (It listens for mounts on a port of its own, a
+    -- moment after the other: both are waited for.)
+    let said = do
+          ended <- getProcessExitCode server
+          putStrLn ("unfsd: " <> maybe "still running" (("ended: " <>) . show) ended <> "; it said:")
+          (try (readFile (home </> "log")) :: IO (Either SomeException String)) >>= putStrLn . either show id
     (listening nfsPort (300 :: Int) >> listening mountPort (300 :: Int)) `onException` said
     k Server { nfsPort, mountPort, folder = exported } `onException` said
   where

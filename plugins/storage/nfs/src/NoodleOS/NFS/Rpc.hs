@@ -22,7 +22,7 @@ module NoodleOS.NFS.Rpc
 import Control.Concurrent (forkIO)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.STM
-import Control.Exception (Exception, SomeException, bracket, bracketOnError, finally, onException, throwIO, try)
+import Control.Exception (Exception, SomeException, bracket, bracketOnError, displayException, finally, onException, throwIO, try)
 import Control.Monad (void, when)
 import Data.Bits (testBit, (.&.), (.|.))
 import Data.ByteString (ByteString)
@@ -73,7 +73,8 @@ dial host port = do
   sock <- case connected of
     Right (Just sock) -> pure sock
     Right Nothing -> throwIO (Gone (host <> " doesn't answer"))
-    Left (_ :: SomeException) -> throwIO (Gone ("nothing answers at " <> host <> ", port " <> T.pack (show port)))
+    -- (With what the system said of it: "refused" is a server that isn't there, anything else is something else.)
+    Left (e :: SomeException) -> throwIO (Gone ("nothing answers at " <> host <> ", port " <> T.pack (show port) <> " (" <> T.takeWhile (/= '\n') (T.pack (displayException e)) <> ")"))
   link <- Link sock <$> newMVar () <*> newTVarIO 1 <*> newTVarIO Map.empty <*> newTVarIO False
   _ <- forkIO (readLoop link `finally` hangUp link)
   pure link
