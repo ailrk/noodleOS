@@ -158,7 +158,8 @@ config = do
   theme     <- maybe' (elements [Dark, Light])
   readOnly  <- maybe' arbitrary
   locale'   <- maybe' locale
-  targets   <- listOf (TargetConfig <$> word <*> (map_fromList <$> listOf ((,) <$> word <*> oneof [TString <$> word, TInt <$> choose (0, 1000), TBool <$> arbitrary])))
+  -- (Of a plugin's type, never a built-in one's: a folder's table is checked as it's read, and must have its `root`.)
+  targets   <- listOf (TargetConfig . ("plugin-" <>) <$> word <*> (map_fromList <$> listOf ((,) <$> word <*> oneof [TString <$> word, TInt <$> choose (0, 1000), TBool <$> arbitrary])))
   jsFiles   <- listOf (("/" <>) <$> name)
   stores    <- listOf (("https://" <>) <$> word)
   stateFile <- maybe' (("/" <>) . txt_unpack <$> word)

@@ -112,8 +112,11 @@ sync env = Tagged \req respond -> do
   let token  = lookup hAuthorization (requestHeaders req) >>= txt_stripPrefix "Bearer " . txt_decode
       param  = fmap txt_decode . join . (`lookup` queryString req)
       rel    = txt_unpack (fromMaybe "" (param "path"))
+      -- What the storage itself throws (a path through a file, a folder where a
+      -- file is wanted) is a refusal to answer with, like any other: the
+      -- program on the other end may ask for anything.
       run :: NoodleOS a -> IO (Either NoodleOSError a)
-      run    = runNoodleOS env
+      run act = tryIO (runNoodleOS env act) <&> either (\_ -> Left (NoodleOSError InvalidPath "That can't be done at that path")) id
       answer = either (respond . answerError) respond
       said   = fmap (fmap (plain status200))
   opened <- run (maybe (pure Nothing) Sync.byToken token >>= traverse Sync.open)
@@ -247,6 +250,8 @@ download :: Opened -> FilePath -> NoodleOS Response
 download o rel = do
   path   <- within o rel
   info   <- o.storage.get path
+  -- (A folder has no bytes to send: said so, not found out halfway through an answer.)
+  when (info.content == Dir) (throwIO (NoodleOSError InvalidPath "That's a folder, not a file"))
   stream <- o.storage.readStream info Nothing Nothing
   pure $ responseStream status200 [ ("Content-Type", "application/octet-stream"), ("X-Sync-Entry", txt_encode (line o info)) ] \send flush ->
     runResourceT . runConduit $ stream .| Conduit.mapM_C \chunk -> liftIO (send (BB.fromByteString chunk) >> flush)
