@@ -18,6 +18,7 @@ import { mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'nod
 import { join } from 'node:path'
 import { after, before, describe, test } from 'node:test'
 import { Browser } from './browser.mjs'
+import { settled } from './desk.mjs'
 import { start } from './noodleos.mjs'
 
 const secret = 'the-setup-secret'
@@ -35,6 +36,7 @@ describe('noodleOS, as someone uses it', () => {
     writeFileSync(join(server.folder, 'top.txt'), 'at the top')
     browser = await Browser.start()
     page = await browser.page()
+    page.settled = settled
   })
 
   after(async () => {
@@ -66,6 +68,7 @@ describe('noodleOS, as someone uses it', () => {
     await page.until('location.pathname === "/" && document.readyState === "complete" && !!document.querySelector("#side-bar")', 'the desktop, after setup')
     // The secret has done its work: the setup page is gone for good.
     const elsewhere = await browser.someoneElse()
+    elsewhere.settled = settled
     await elsewhere.goto(server.url + '/')
     await elsewhere.shown('input[name=username]')
     assert.equal(await elsewhere.evaluate('!!document.querySelector("input[name=secret]")'), false, 'the setup page is still offered')
@@ -104,6 +107,7 @@ describe('noodleOS, as someone uses it', () => {
     const link = await page.until('document.querySelector("#share-url-input")?.value', 'the link that was made')
     // Someone with the link and nothing else: another browser, with no cookie of this one's.
     const visitor = await browser.someoneElse()
+    visitor.settled = settled
     await visitor.goto(link)
     const offered = await visitor.until('document.querySelector("a.shared-download-btn")?.getAttribute("href")', "the shared file, with its download")
     const got = await visitor.get(offered)

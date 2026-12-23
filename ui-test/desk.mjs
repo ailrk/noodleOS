@@ -20,6 +20,10 @@ export const entry = icon => `#contextmenu .dropdown-item:has(.${icon})`
 
 export const bytesOf = got => Buffer.from(got.base64, 'base64')
 
+// noodleOS's pages are drawn by htmx, which marks what it's fetching, swapping in
+// and has just added until it's done with it (and has wired up what it drew).
+export const settled = '!document.querySelector(".htmx-request, .htmx-swapping, .htmx-settling, .htmx-added")'
+
 export class Desk {
   server; browser; page
 
@@ -31,6 +35,7 @@ export class Desk {
       await prepare(desk.server.folder)
       desk.browser = await Browser.start()
       desk.page = await desk.browser.page()
+      desk.page.settled = settled
       await desk.page.goto(desk.server.url + '/')
       await desk.page.type('input[name=secret]', secret)
       await desk.page.type('input[name=name]', admin.name)
@@ -50,9 +55,16 @@ export class Desk {
     await this.server?.stop()
   }
 
+  // A browser of someone who isn't logged in: a visitor with a link, someone about to log in.
+  async visitor() {
+    const page = await this.browser.someoneElse()
+    page.settled = settled
+    return page
+  }
+
   // Someone else's browser, logged in as this person (made beforehand).
   async loggedIn(name, password) {
-    const page = await this.browser.someoneElse()
+    const page = await this.visitor()
     await page.goto(this.server.url + '/login')
     await page.type('input[name=username]', name)
     await page.type('input[name=password]', password)

@@ -111,6 +111,14 @@ export class Browser {
 
 export class Page {
   #browser; #session
+
+  // When the page is done with what it was last asked (a JavaScript expression,
+  // true then): nothing is clicked or given a file before. A page that wires up
+  // what it has just drawn a moment after drawing it doesn't hear a click that
+  // comes in between, which nobody at a mouse is quick enough to make. Whoever
+  // knows the page says how to tell (ui-test/desk.mjs).
+  settled = 'true'
+
   constructor(browser, session) { this.#browser = browser; this.#session = session }
 
   send(method, params) { return this.#browser.send(method, params, this.#session) }
@@ -149,18 +157,19 @@ export class Page {
 
   // Click what a selector finds, as a mouse would: in its middle, once nothing
   // is in the way there (a notice that's passing over it, a menu closing).
-  // `button`: 'right' asks for its menu.
-  async click(selector, button = 'left') {
+  // `button`: 'right' asks for its menu. `times`: 2 is a double click.
+  async click(selector, button = 'left', times = 1) {
     const { x, y } = await this.until(`(() => {
       const e = document.querySelector(${JSON.stringify(selector)})
-      if (!e || e.getClientRects().length === 0) return null
+      if (!e || e.getClientRects().length === 0 || !(${this.settled})) return null
       e.scrollIntoView({ block: 'center' })
       const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2
       const under = document.elementFromPoint(x, y)
       return under && (under === e || e.contains(under)) ? { x, y } : null
-    })()`, `${selector} to be there to click, with nothing over it`)
-    for (const type of ['mousePressed', 'mouseReleased'])
-      await this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: 1 })
+    })()`, `${selector} to be there to click, with nothing over it and the page settled`)
+    for (let count = 1; count <= times; count++)
+      for (const type of ['mousePressed', 'mouseReleased'])
+        await this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: count })
   }
 
   // Type into a field, as a keyboard would.
@@ -171,6 +180,7 @@ export class Page {
 
   // Give a file field these files (paths on this machine), as choosing them would.
   async choose(selector, files) {
+    await this.until(`!!document.querySelector(${JSON.stringify(selector)}) && (${this.settled})`, `${selector} to be there to give files to, and the page settled`)
     const { result } = await this.send('Runtime.evaluate', { expression: `document.querySelector(${JSON.stringify(selector)})` })
     if (!result.objectId) throw new Error(`no ${selector} to give files to`)
     await this.send('DOM.setFileInputFiles', { files, objectId: result.objectId })

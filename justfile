@@ -93,9 +93,14 @@ alias testjs := test_js
 test_ui:
   #!/usr/bin/env bash
   set -euo pipefail
-  export NOODLEOS_BIN="${NOODLEOS_BIN:-$(cabal list-bin noodleos)}"
+  # (The page's scripts are built into the program: both are made anew first, so what's tested is what's here.)
+  if [ -z "${NOODLEOS_BIN:-}" ]; then
+    just buildjs && cabal build noodleos:exe:noodleos
+    export NOODLEOS_BIN="$(cabal list-bin noodleos)"
+  fi
   export NOODLEOS_CWD="${NOODLEOS_CWD:-$PWD/noodleos}"
-  node --test ui-test/*.test.mjs
+  # (A file or two at a time: each has a noodleOS and a browser of its own.)
+  node --test --test-concurrency=2 ui-test/*.test.mjs
 
 
 # The program that keeps a folder on someone's machine the same as one here

@@ -494,7 +494,10 @@ function patchRegisterPlugin(): void {
 function onSessionExpired(): void {
   stopListenSSE();
   workspaceStore?.suspend();
-  showSessionExpiredNotice();
+  // Only where someone was logged in: the desktop. A share link's pages are
+  // for whoever has the link, who never was, and has nothing to log back in to
+  // (the notice would sit on top of the passcode they're asked for).
+  if (document.getElementById('index')) showSessionExpiredNotice();
 }
 
 function showSessionExpiredNotice(): void {
