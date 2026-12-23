@@ -558,6 +558,9 @@ function startListenSSE() {
 
   evtSource = new EventSource('/listen');
 
+  // Nothing sent before this reaches the page (NoodleOS.Notification.Notifier): it catches up.
+  evtSource.onopen = () => LiveFolder.listening();
+
   evtSource.onerror = () => {
     if (evtSource?.readyState === EventSource.CLOSED) {
       evtSource = null;

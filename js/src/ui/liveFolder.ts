@@ -40,7 +40,19 @@ export function changed(at: string): void {
   timer = window.setTimeout(show, SETTLE_MS);
 }
 
+/**
+ * The page hears of changes from now on (its event stream opened, or opened
+ * again after a break): what happened to the folder meanwhile wasn't told,
+ * and won't be, so it's shown as it is now. Without this, a file that
+ * finished uploading in that gap is on the server and not on screen.
+ */
+export function listening(): void {
+  window.clearTimeout(timer);
+  timer = window.setTimeout(show, SETTLE_MS);
+}
+
 function show(): void {
+  if (!document.getElementById('view')) return;   // (not a page with a folder on it)
   if (busy()) { timer = window.setTimeout(show, WAIT_MS); return; }
   const top = document.getElementById('view')?.scrollTop ?? 0;
   void htmx.ajax('GET', '/view', { target: 'body', swap: 'none' }).then(() => {
