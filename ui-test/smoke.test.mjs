@@ -63,7 +63,7 @@ describe('noodleOS, as someone uses it', () => {
     await page.type('input[name=name]', 'ann')
     await page.type('input[name=password]', password)
     await page.click('button.login-submit')
-    await page.until('location.pathname === "/" && !!document.querySelector("#side-bar")', 'the desktop, after setup')
+    await page.until('location.pathname === "/" && document.readyState === "complete" && !!document.querySelector("#side-bar")', 'the desktop, after setup')
     // The secret has done its work: the setup page is gone for good.
     const elsewhere = await browser.someoneElse()
     await elsewhere.goto(server.url + '/')
@@ -134,7 +134,7 @@ describe('noodleOS, as someone uses it', () => {
     await page.type('input[name=username]', 'ann')
     await page.type('input[name=password]', password)
     await page.click('button.login-submit')
-    await page.until('location.pathname === "/" && !!document.querySelector("#side-bar")', 'the desktop, after logging in')
+    await page.until('location.pathname === "/" && document.readyState === "complete" && !!document.querySelector("#side-bar")', 'the desktop, after logging in')
     assert.equal((await page.get(downloadOfTop)).status, 200)
   })
 })
