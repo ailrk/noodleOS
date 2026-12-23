@@ -12,4 +12,4 @@ says who someone is; who exists and what they may do is still set in noodleOS.
 A **password** plugin checks the name and password typed on noodleOS's login page. A
 **redirect** plugin sends the browser elsewhere to sign in. Pick the ones you need; each
 is its own package. How to write one: the main README,
-[Auth plugins](../../README.md#auth-plugins).
+[Auth plugins](../../doc/login.md#auth-plugins).

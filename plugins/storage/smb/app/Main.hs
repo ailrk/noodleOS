@@ -1,5 +1,5 @@
 -- | noodleos-smb: SMB shares for noodleOS, as a backend plugin. noodleOS
--- starts it itself (see [[backend_plugin]] in the README).
+-- starts it itself (see doc/storage.md).
 module Main (main) where
 
 import NoodleOS.SMB.Plugin (newEnv, plugin)

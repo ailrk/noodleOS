@@ -11,4 +11,4 @@ command = ["noodleos-smb"]
 ```
 
 Build: `nix build .#noodleos-smb` or `cabal build noodleos-smb`.
-Settings and details: the main README, [SMB](../../../README.md#smb).
+Settings and details: the main README, [SMB](../../../doc/storage.md#smb).

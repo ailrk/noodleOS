@@ -11,4 +11,4 @@ command = ["noodleos-webdav"]
 ```
 
 Build: `nix build .#noodleos-webdav` or `cabal build noodleos-webdav`.
-Settings and details: the main README, [WebDAV](../../../README.md#webdav).
+Settings and details: the main README, [WebDAV](../../../doc/storage.md#webdav).

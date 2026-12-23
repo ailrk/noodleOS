@@ -11,4 +11,4 @@ command = ["noodleos-s3"]
 ```
 
 Build: `nix build .#noodleos-s3` or `cabal build noodleos-s3`.
-Settings and details: the main README, [S3](../../../README.md#s3).
+Settings and details: the main README, [S3](../../../doc/storage.md#s3).

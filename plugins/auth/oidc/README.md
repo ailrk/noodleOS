@@ -16,4 +16,4 @@ env     = ["NOODLEOS_OIDC_CLIENT_SECRET"]
 ```
 
 Build: `nix build .#noodleos-auth-oidc` or `cabal build noodleos-auth-oidc`.
-Options: the main README, [Signing in through a provider](../../../README.md#signing-in-through-a-provider).
+Options: the main README, [Signing in through a provider](../../../doc/login.md#signing-in-through-a-provider).

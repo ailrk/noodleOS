@@ -12,4 +12,4 @@ command = ["noodleos-auth-htpasswd", "/etc/noodleos/htpasswd"]
 ```
 
 Build: `nix build .#noodleos-auth-htpasswd` or `cabal build noodleos-auth-htpasswd`.
-Details: the main README, [A password file](../../../README.md#a-password-file).
+Details: the main README, [A password file](../../../doc/login.md#a-password-file).

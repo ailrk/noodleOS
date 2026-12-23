@@ -11,4 +11,4 @@ command = ["noodleos-gdrive"]
 ```
 
 Build: `nix build .#noodleos-gdrive` or `cabal build noodleos-gdrive`.
-Settings and details: the main README, [Google Drive](../../../README.md#google-drive).
+Settings and details: the main README, [Google Drive](../../../doc/storage.md#google-drive).

@@ -1,6 +1,5 @@
 {-# LANGUAGE LambdaCase #-}
--- | Auth plugins: programs that say who someone is, for noodleOS (README:
--- "Auth plugins"). They are started and spoken to like backend plugins
+-- | Auth plugins: programs that say who someone is, for noodleOS (doc/login.md). They are started and spoken to like backend plugins
 -- (NoodleOS.Sidecar.Client); an auth plugin says @"kind": "auth"@ in the
 -- handshake, and which of two kinds it is (its `flow`):
 --

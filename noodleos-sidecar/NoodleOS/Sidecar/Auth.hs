@@ -1,4 +1,4 @@
--- | Write a noodleOS auth plugin in Haskell (the README's "Auth plugins"):
+-- | Write a noodleOS auth plugin in Haskell (doc/login.md):
 -- a program that says who someone is, for noodleOS to decide what they may
 -- do. There are two kinds, by how people sign in:
 --

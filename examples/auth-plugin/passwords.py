@@ -3,7 +3,7 @@
 
 An auth plugin checks passwords for noodleOS: against LDAP, a company
 directory, whatever you have. This one checks them against a file, and is the
-protocol's example (the README's "Auth plugins"). It uses only Python's
+protocol's example (doc/login.md). It uses only Python's
 standard library, and is what the tests run against.
 
     [[auth_plugin]]

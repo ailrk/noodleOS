@@ -1,6 +1,5 @@
 -- | noodleos-auth-oidc: signing in through an OpenID Connect provider, for
--- noodleOS (an auth plugin: noodleOS starts it itself, see [[auth_plugin]] in
--- the README).
+-- noodleOS (an auth plugin: noodleOS starts it itself, see doc/login.md).
 module Main (main) where
 
 import Data.Maybe (fromMaybe)

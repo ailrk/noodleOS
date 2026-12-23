@@ -11,4 +11,4 @@ command = ["noodleos-gcs"]
 ```
 
 Build: `nix build .#noodleos-gcs` or `cabal build noodleos-gcs`.
-Settings and details: the main README, [Google Cloud Storage](../../../README.md#google-cloud-storage).
+Settings and details: the main README, [Google Cloud Storage](../../../doc/storage.md#google-cloud-storage).

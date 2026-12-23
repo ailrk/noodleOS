@@ -11,4 +11,4 @@ command = ["noodleos-dropbox"]
 ```
 
 Build: `nix build .#noodleos-dropbox` or `cabal build noodleos-dropbox`.
-Settings and details: the main README, [Dropbox](../../../README.md#dropbox).
+Settings and details: the main README, [Dropbox](../../../doc/storage.md#dropbox).

@@ -1,6 +1,5 @@
 -- | noodleos-auth-ldap: passwords checked against an LDAP directory, for
--- noodleOS (an auth plugin: noodleOS starts it itself, see [[auth_plugin]] in
--- the README).
+-- noodleOS (an auth plugin: noodleOS starts it itself, see doc/login.md).
 module Main (main) where
 
 import Data.Maybe (fromMaybe)

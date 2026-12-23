@@ -13,4 +13,4 @@ command = ["noodleos-auth-ldap", "ldaps://ldap.example.com", "--user-dn", "uid={
 ```
 
 Build: `nix build .#noodleos-auth-ldap` or `cabal build noodleos-auth-ldap`.
-Options: the main README, [LDAP](../../../README.md#ldap).
+Options: the main README, [LDAP](../../../doc/login.md#ldap).

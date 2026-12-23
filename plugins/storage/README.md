@@ -18,4 +18,4 @@ are built in; everything else is one of these.
 All of them pass the same test of what a storage must do
 ([`noodleos-sidecar-contract`](../../noodleos-sidecar-contract)), except OneNote, which
 isn't a general file store. How to write one: the main README,
-[Backend plugins](../../README.md#backend-plugins).
+[Backend plugins](../../doc/backend-plugins.md#backend-plugins).

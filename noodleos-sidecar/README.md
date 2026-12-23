@@ -14,5 +14,5 @@ get the framing, concurrency and streaming done for it.
 `test/golden/` holds whole conversations, written out. noodleOS and this runtime are both
 tested against them, so they are what a plugin in any language can count on.
 
-Docs: the main README, [Backend plugins](../README.md#backend-plugins) and
-[Auth plugins](../README.md#auth-plugins).
+Docs: the main README, [Backend plugins](../doc/backend-plugins.md#backend-plugins) and
+[Auth plugins](../doc/login.md#auth-plugins).

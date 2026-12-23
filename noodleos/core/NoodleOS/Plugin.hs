@@ -1,4 +1,4 @@
--- | Plugins: JavaScript that pages run (README: "Plugins"). They come from
+-- | Plugins: JavaScript that pages run (doc/plugins.md). They come from
 -- files named in the config (plugin_js), and from code added in Settings.
 module NoodleOS.Plugin
   ( PluginJsFile(..)
@@ -43,7 +43,7 @@ addedJsFile p = PluginJsFile { file = addedJsKey p.name, source = Right p.source
 jsPluginHint :: Text
 jsPluginHint = txt_unlines
   [ "// A JavaScript plugin. It runs in the browser of everyone who opens noodleOS."
-  , "// See \"JavaScript plugins\" in the README for what a plugin can add."
+  , "// See doc/plugins.md for what a plugin can add."
   , "window.noodleos.registerPlugin({"
   , "  name: 'Hello',"
   , "  description: 'Says hello from the menu of an empty spot.',"

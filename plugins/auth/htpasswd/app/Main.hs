@@ -1,6 +1,5 @@
 -- | noodleos-auth-htpasswd: passwords checked against an htpasswd file, for
--- noodleOS (an auth plugin: noodleOS starts it itself, see [[auth_plugin]] in
--- the README).
+-- noodleOS (an auth plugin: noodleOS starts it itself, see doc/login.md).
 module Main (main) where
 
 import NoodleOS.AuthPlugin.Htpasswd (isPasswordOf)

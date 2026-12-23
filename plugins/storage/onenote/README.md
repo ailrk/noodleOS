@@ -11,4 +11,4 @@ command = ["noodleos-onenote"]
 ```
 
 Build: `nix build .#noodleos-onenote` or `cabal build noodleos-onenote`.
-Settings and details: the main README, [OneNote](../../../README.md#onenote).
+Settings and details: the main README, [OneNote](../../../doc/storage.md#onenote).

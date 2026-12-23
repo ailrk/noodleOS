@@ -43,8 +43,9 @@ serializeConfig = Toml.encode . configToTable
 parseConfigFile :: Maybe FilePath -> IO (Config Maybe)
 parseConfigFile Nothing = pure mempty
 parseConfigFile (Just filePath) = do
-  tbl <- Toml.parseFile filePath >>= either (throwIO . userError . show) pure
-  cfg <- either (throwIO . userError . show) pure (decodeConfig tbl)
+  let wrong (TomlError why) = throwIO (userError (filePath <> ": " <> txt_unpack why))
+  tbl <- Toml.parseFile filePath >>= either wrong pure
+  cfg <- either wrong pure (decodeConfig tbl)
   expandTargetEnvVars cfg
   where
     -- "$HOME/Documents": environment variables in any target setting.
@@ -76,10 +77,10 @@ decodeConfig tbl = do
   setupSecret           <- Toml.getOptText "setup_secret" tbl
   -- Signing in through a provider is an auth plugin's now: say so, and what to write.
   when (Map.member "oidc" tbl) $
-    Left (TomlError "[[oidc]] is gone: signing in through an OpenID Connect provider is an auth plugin now. Write it as [[auth_plugin]] with the same name, command = [\"noodleos-auth-oidc\", \"<issuer>\", \"--client-id\", \"<client_id>\", \"--redirect-uri\", \"<redirect_uri>\"] and env = [\"NOODLEOS_OIDC_CLIENT_SECRET\"], with the client secret in that variable (README: \"Signing in through a provider\")")
+    Left (TomlError "[[oidc]] is gone: signing in through an OpenID Connect provider is an auth plugin now. Write it as [[auth_plugin]] with the same name, command = [\"noodleos-auth-oidc\", \"<issuer>\", \"--client-id\", \"<client_id>\", \"--redirect-uri\", \"<redirect_uri>\"] and env = [\"NOODLEOS_OIDC_CLIENT_SECRET\"], with the client secret in that variable (doc/login.md)")
   -- Plugins are JavaScript now: say so, and where they go.
   when (Map.member "plugin" tbl) $
-    Left (TomlError "[[plugin]] is gone: plugins are JavaScript now. Write it as one (README: \"Plugins\") and name the file in plugin_js, or add it in Settings")
+    Left (TomlError "[[plugin]] is gone: plugins are JavaScript now. Write it as one (doc/plugins.md) and name the file in plugin_js, or add it in Settings")
   pluginJsFiles         <- Toml.getStringArray   "plugin_js" tbl
   pluginStores          <- Toml.getStringArray   "plugin_store" tbl
   jsPluginTbls          <- Toml.getArrayOfTables "js_plugin" tbl

@@ -11,4 +11,4 @@ command = ["noodleos-sftp"]
 ```
 
 Build: `nix build .#noodleos-sftp` or `cabal build noodleos-sftp`.
-Settings and details: the main README, [SFTP](../../../README.md#sftp).
+Settings and details: the main README, [SFTP](../../../doc/storage.md#sftp).

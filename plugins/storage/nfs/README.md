@@ -11,4 +11,4 @@ command = ["noodleos-nfs"]
 ```
 
 Build: `nix build .#noodleos-nfs` or `cabal build noodleos-nfs`.
-Settings and details: the main README, [NFS](../../../README.md#nfs).
+Settings and details: the main README, [NFS](../../../doc/storage.md#nfs).

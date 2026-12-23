@@ -1,7 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
 {-# LANGUAGE MultiWayIf #-}
 {-# LANGUAGE NamedFieldPuns #-}
--- | The backend plugin protocol (README: "Backend plugins"): frames and
+-- | The backend plugin protocol (doc/backend-plugins.md): frames and
 -- JSON-RPC messages. Pure, and on its own (the `noodleos-sidecar` library), so
 -- a plugin written in Haskell can use it with nothing else of noodleOS's.
 --
