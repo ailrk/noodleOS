@@ -73,12 +73,27 @@
                 src = builtins.path { path = ./.; name = "noodleos-src"; };
                 sourceRoot = "noodleos-src/noodleos";
 
-                nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.upx ];
+                nativeBuildInputs = (old.nativeBuildInputs or []) ++ [ final.upx ]
+                  ++ final.lib.optional final.stdenv.isLinux final.patchelf;
 
                 GIT_REV = if (self ? rev) then self.rev else (self.dirtyRev or "dirty-local");
 
-                # Run upx after install
+                # Run upx after install. Packed, the program no longer shows what
+                # it runs with (its loader, the libraries it's linked to), and Nix
+                # finds what a package needs by looking for those paths in it: so
+                # they're written down beside it first. Without that the package
+                # needs nothing, as far as Nix knows, and the program doesn't
+                # start where only what it needs was brought (a container, a
+                # machine after a garbage collection).
                 postInstall = ''
+                  ${final.lib.optionalString final.stdenv.isLinux ''
+                    # (Not under nix-support: what makes the program-only package clears that away.)
+                    mkdir -p $out/share/noodleos
+                    patchelf --shrink-rpath $out/bin/noodleos
+                    { patchelf --print-interpreter $out/bin/noodleos
+                      patchelf --print-rpath $out/bin/noodleos | tr ':' '\n'
+                    } > $out/share/noodleos/runs-with
+                  ''}
                   echo "Running UPX on: $out/bin/noodleos"
                   upx --best --lzma $out/bin/noodleos || true
                 '';
