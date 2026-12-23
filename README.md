@@ -1319,7 +1319,8 @@ in a config file.
 
 The image has the server and, unless you leave them out, the storage plugins: the same
 separate programs as everywhere else. The auth plugins (`noodleos-auth-ldap`,
-`noodleos-auth-htpasswd`) are always in it, for an `[[auth_plugin]]` in a config file to name.
+`noodleos-auth-htpasswd`, `noodleos-auth-oidc`) are always in it, for an `[[auth_plugin]]`
+in a config file to name; pass the variables they need to the container (`-e NOODLEOS_OIDC_CLIENT_SECRET`).
 
 ```sh
 docker build -t noodleos .                                   # the server and every plugin

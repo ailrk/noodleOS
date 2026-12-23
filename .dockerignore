@@ -5,9 +5,12 @@
 .env.*
 _cache
 dist-newstyle
+dist-doctest
 dist
 result
 result-*
 js/node_modules
 *.db
 *.db-*
+# (But the state file the tests keep: the build runs them.)
+!noodleos/test/golden/*.db
