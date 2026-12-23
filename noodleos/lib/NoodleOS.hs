@@ -14,6 +14,7 @@ import NoodleOS.Prelude
 import Cache.InMemory
 import NoodleOS.ActiveUser qualified as ActiveUser
 import NoodleOS.Config (Config(..), TargetConfig (..), Targets(..))
+import System.Exit (exitSuccess)
 import NoodleOS.Plugin (PluginJsFile(..))
 import NoodleOS.Config qualified as Config
 import NoodleOS.Config.Options (Options(..))
@@ -70,11 +71,18 @@ main = Log.withColoredStdoutLogger \logger -> do
     , optionConfig
     , statePath
     , recover
+    , checkConfig
     } <- Config.Options.parseOptions
 
   -- Load static config files (merged, later wins for scalars)
   fileConfigs <- traverse (Config.Toml.parseConfigFile . Just) configFiles
   let fileConfig = mconcat fileConfigs
+
+  -- --check-config: they were read (a file that can't be has stopped noodleOS above, saying why).
+  when checkConfig do
+    putStrLn ("The config is right: " <> show (length configFiles) <> " file(s), " <> show (length fileConfig.targets.unTargets) <> " target(s), "
+              <> show (length fileConfig.backendPlugins) <> " storage plugin(s), " <> show (length fileConfig.authPlugins) <> " auth plugin(s)")
+    exitSuccess
 
   -- The state file: what noodleOS keeps between runs (NoodleOS.Store). The
   -- settings made in the UI come from it; the config file's own win over them.

@@ -32,6 +32,22 @@ in
       };
     };
 
+    # The options of a kind of auth plugin that comes with noodleos: any
+    # number of them, each by the name its users are bound to.
+    authOptions = { package, description, options }: lib.mkOption {
+      default = {};
+      inherit description;
+      type = lib.types.attrsOf (lib.types.submodule {
+        options = options // {
+          package = lib.mkOption {
+            type = lib.types.package;
+            default = self.packages.${pkgs.stdenv.hostPlatform.system}.${package};
+            description = "The ${package} package.";
+          };
+        };
+      });
+    };
+
     submodule = { config, ... }:
     {
       options = {
@@ -134,11 +150,9 @@ in
         authPlugins = lib.mkOption {
           default = [];
           description = ''
-            Auth plugins: programs that say who someone is, for noodleos (see the
-            README's "Auth plugins"). The ones that come with noodleos are a
-            package each: noodleos-auth-ldap, noodleos-auth-htpasswd (passwords,
-            checked) and noodleos-auth-oidc (signing in through Google, Microsoft
-            or any OpenID Connect provider).
+            Other auth plugins: programs that say who someone is, for noodleos
+            (see the README's "Auth plugins"). The ones that come with noodleos
+            have options of their own: `auth.ldap`, `auth.htpasswd`, `auth.oidc`.
           '';
           type = lib.types.listOf (lib.types.submodule {
             options = {
@@ -295,6 +309,59 @@ in
           };
         };
 
+        # The auth plugins that come with noodleos: ways to sign in. Each is
+        # a set by name: the name is what the users made through it are bound
+        # to. (Any other auth plugin goes in `authPlugins`.)
+        auth = {
+          ldap = authOptions {
+            package = "noodleos-auth-ldap";
+            description = "Sign in with a directory's passwords (OpenLDAP, Active Directory, FreeIPA): the README's \"LDAP\".";
+            options = {
+              url = lib.mkOption { type = lib.types.str; description = "The directory: ldaps://host[:port], or ldap://host[:port]."; };
+              userDn = optional "Someone's DN, with {} where their name goes: \"uid={},ou=people,dc=example,dc=com\". This, or `base`.";
+              base = optional "Instead of `userDn`: search under this DN for the one entry that has their name.";
+              attribute = optional "With `base`: the attribute their name is in (default uid; Active Directory: sAMAccountName).";
+              memberOf = optional "With `base`: only members of this group (its DN).";
+              bindDn = optional "With `base`: who searches, where the directory doesn't let anyone.";
+              bindPasswordEnv = optional "The variable of `environment` with that account's password (default NOODLEOS_LDAP_PASSWORD).";
+              startTls = lib.mkOption { type = lib.types.bool; default = false; description = "Start TLS on an ldap:// connection."; };
+              ca = optional "Trust these certificates (a PEM file) instead of the system's.";
+              insecure = lib.mkOption { type = lib.types.bool; default = false; description = "Let passwords cross the network as they are."; };
+              label = optional "What people see it called (default LDAP).";
+            };
+          };
+
+          htpasswd = authOptions {
+            package = "noodleos-auth-htpasswd";
+            description = "Sign in with the passwords of an htpasswd file, as Apache and nginx keep them.";
+            options = {
+              file = lib.mkOption { type = lib.types.str; description = "The file. Keep it out of the Nix store: give its path as a string."; };
+            };
+          };
+
+          oidc = authOptions {
+            package = "noodleos-auth-oidc";
+            description = "Sign in through Google, Microsoft, or any OpenID Connect provider: the README's \"Signing in through a provider\".";
+            options = {
+              provider = lib.mkOption {
+                type = lib.types.str;
+                description = "Which provider: \"google\", \"microsoft\" (with `tenant`), or its issuer's address (https://auth.example.com).";
+              };
+              tenant = optional "With provider \"microsoft\": the tenant's id or domain.";
+              clientId = lib.mkOption { type = lib.types.str; description = "noodleos's id at the provider."; };
+              redirectUri = lib.mkOption { type = lib.types.str; description = "Where the provider sends the browser back: https://<noodleos>/login/oidc/callback, as registered with it."; };
+              clientSecretEnv = lib.mkOption {
+                type = lib.types.str;
+                default = "NOODLEOS_OIDC_CLIENT_SECRET";
+                description = "The variable of `environment` with the client secret.";
+              };
+              unverifiedEmailOk = lib.mkOption { type = lib.types.bool; default = false; description = "Take an email the provider doesn't say it checked."; };
+              label = optional "What the button on the login page says.";
+              icon = optional "Its icon (a Boxicons class).";
+            };
+          };
+        };
+
         package = lib.mkOption {
           type = lib.types.package;
           default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
@@ -358,6 +425,39 @@ in
 
         enabled = cfg: lib.filter (p: p.options.enable) (shipped cfg);
 
+        # The auth plugins that come with noodleos, as `authPlugins` has them:
+        # each one's program with what it was told, and the variables it needs.
+        shippedAuth = cfg:
+          let
+            given = flag: v: lib.optionals (v != null) [ flag v ];
+            set   = flag: on: lib.optional on flag;
+          in
+            lib.mapAttrsToList (name: a: {
+              inherit name;
+              command = [ "${a.package}/bin/noodleos-auth-ldap" a.url ]
+                ++ given "--user-dn" a.userDn ++ given "--base" a.base ++ given "--attribute" a.attribute
+                ++ given "--member-of" a.memberOf ++ given "--bind-dn" a.bindDn ++ given "--bind-password-env" a.bindPasswordEnv
+                ++ set "--starttls" a.startTls ++ given "--ca" a.ca ++ set "--insecure" a.insecure ++ given "--label" a.label;
+              env = lib.optional (a.bindDn != null) (if a.bindPasswordEnv == null then "NOODLEOS_LDAP_PASSWORD" else a.bindPasswordEnv);
+            }) cfg.auth.ldap
+            ++ lib.mapAttrsToList (name: a: {
+              inherit name;
+              command = [ "${a.package}/bin/noodleos-auth-htpasswd" a.file ];
+              env = [];
+            }) cfg.auth.htpasswd
+            ++ lib.mapAttrsToList (name: a: {
+              inherit name;
+              command = [ "${a.package}/bin/noodleos-auth-oidc" ]
+                ++ (if a.provider == "google" then [ "--google" ]
+                    else if a.provider == "microsoft" then [ "--microsoft" (if a.tenant == null then throw "services.noodleos: auth.oidc.${name}: provider \"microsoft\" needs `tenant`" else a.tenant) ]
+                    else [ a.provider ])
+                ++ [ "--client-id" a.clientId "--redirect-uri" a.redirectUri "--client-secret-env" a.clientSecretEnv ]
+                ++ set "--unverified-email-ok" a.unverifiedEmailOk ++ given "--label" a.label ++ given "--icon" a.icon;
+              env = [ a.clientSecretEnv ];
+            }) cfg.auth.oidc;
+
+        authPluginsOf = cfg: cfg.authPlugins ++ shippedAuth cfg;
+
         # [[backend_plugin]] tables, and the targets of the plugins that come with noodleos.
         mkBackendsToml = cfg:
           let
@@ -392,7 +492,7 @@ in
           in
             pkgs.writeText "noodleos-backends.toml"
               (lib.concatMapStrings mkPlugin plugins
-               + lib.concatMapStrings mkAuthPlugin cfg.authPlugins
+               + lib.concatMapStrings mkAuthPlugin (authPluginsOf cfg)
                + lib.concatStrings (lib.concatMap (p: map (mkTarget p) p.options.targets) (enabled cfg)));
 
         mkService = name: cfg:
@@ -404,7 +504,7 @@ in
                (if cfg.configFile != null then [ "--config=${cfg.configFile}" ] else [])
             ++ (map (f: "--config=${f}") cfg.extraConfigs)
             ++ (map (f: "--plugin-js=${f}") cfg.plugins)
-            ++ (if cfg.backendPlugins != [] || cfg.authPlugins != [] || enabled cfg != [] then [ "--config=${backendsToml}" ] else []);
+            ++ (if cfg.backendPlugins != [] || authPluginsOf cfg != [] || enabled cfg != [] then [ "--config=${backendsToml}" ] else []);
         in
           lib.nameValuePair
             serviceName

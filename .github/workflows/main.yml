@@ -42,6 +42,11 @@ jobs:
         run: |
           nix build -L
 
+      # (Here, where noodleOS is already built: it reads the config the NixOS module writes.)
+      - name: "The NixOS module's config is one noodleOS takes"
+        run: |
+          nix build --impure --no-link -L --expr '(import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }).accepted'
+
       - name: "Upload binary"
         uses: actions/upload-artifact@v4
         with:
@@ -146,7 +151,9 @@ jobs:
           nix develop -c just test_sync
 
   # The NixOS module, evaluated with every kind of thing it can be told
-  # (nix/modules/check.nix). Nothing is built.
+  # (nix/modules/check.nix): the storage plugins, the ways to sign in. Nothing
+  # is built here. (That noodleOS takes the config it writes is tried where
+  # noodleOS is built.)
   check-nixos-module:
     name: Check (NixOS module)
     runs-on: ubuntu-latest
@@ -162,7 +169,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix eval --impure --raw --expr 'import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }'
+          nix eval --impure --raw --expr '(import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }).command'
 
 
   build-macos-m1:

@@ -66,6 +66,7 @@ Other useful flags:
 | `--locale <code>` | Default language: `en`, `zh_cn`, `zh_tw`, `zh_hk`, `ja`, `es`, `fr`, `de`, `ko`, `ru`, `pt`, `it` |
 | `--readonly` | Hide everything that changes files |
 | `--recover` | Let the setup secret make one more admin (a forgotten password) |
+| `--check-config` | Read the config files, say whether they're right, and stop: for trying a config before putting it in place |
 | `--plugin-js <file>` | Load a JavaScript plugin (repeatable) |
 | `--config <file>` | Read a TOML config file (repeatable) |
 | `--trust-proxy` | noodleOS is behind a reverse proxy: take clients' addresses from `X-Forwarded-For` (or `trust_proxy = true`). Without it the header is ignored, so rate limits can't be dodged with it |
@@ -1307,9 +1308,23 @@ spelling: `passwordEnv`, `eventsQueue`, `cloudflareQueue`, `webhookTokenEnv`, �
 plugin is given only the variables of `environment` it needs: those its targets name, and
 for S3 the AWS ones; `<plugin>.env` adds to them. The SFTP package brings its own `ssh`.
 
-`authPlugins` declares [auth plugins](#auth-plugins): `{ name = "ldap"; command = [
-"${noodleos.packages.x86_64-linux.noodleos-auth}/bin/noodleos-auth-ldap" "ldaps://ldap.example.com"
-"--user-dn" "uid={},ou=people,dc=example,dc=com" ]; }`.
+Ways to sign in are under `auth`, each by the name its users are bound to:
+
+```nix
+services.noodleos.home = {
+  auth.oidc.google  = { provider = "google"; clientId = "…"; redirectUri = "https://files.example.com/login/oidc/callback"; };
+  auth.oidc.work    = { provider = "microsoft"; tenant = "contoso.onmicrosoft.com"; clientId = "…";
+                        redirectUri = "https://files.example.com/login/oidc/callback"; clientSecretEnv = "WORK_SECRET"; };
+  auth.ldap.company = { url = "ldaps://ldap.example.com"; userDn = "uid={},ou=people,dc=example,dc=com"; };
+  auth.htpasswd.file = { file = "/etc/noodleos/htpasswd"; };
+};
+```
+
+The options are the [auth plugins'](#auth-plugins) own, in Nix's spelling (`userDn`,
+`memberOf`, `bindDn`, `startTls`, `clientSecretEnv`, `unverifiedEmailOk`, …). Secrets
+stay out of the Nix store: the client secret and a searching account's password are read
+from `environment`, by the variable named. `authPlugins` declares any other auth plugin,
+as `{ name; command; env; }`.
 
 `extraConfigs` adds more TOML files, and `plugins` lists JavaScript plugin files.
 `backendPlugins` declares any other [backend plugin](#backend-plugins), whose targets go

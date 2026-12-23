@@ -43,6 +43,8 @@ data Options = Options
   -- ^ The state file (SQLite): what Settings changes, sessions, share links...
   , recover           :: Bool
   -- ^ --recover: the setup secret makes one more admin.
+  , checkConfig       :: Bool
+  -- ^ --check-config: read the config files, say what's wrong with them if anything is, and stop.
   }
 
 
@@ -58,6 +60,16 @@ targetConfig = asum [ flagTarget b f | SomeBackend b <- backends, f : _ <- [b.fi
               , metavar (txt_unpack (txt_toUpper f.key))
               , help (txt_unpack (b.label <> " target"))
               ])
+
+
+-- | Only read the config files: they're right (and noodleOS says so, and
+-- stops), or what's wrong with them is said. Nothing is started or written:
+-- for trying a config before putting it in place.
+checkConfig :: Parser Bool
+checkConfig = switch $ mconcat
+  [ long "check-config"
+  , help "Read the config files, say whether they're right, and stop"
+  ]
 
 
 -- | Started to get back in: the setup secret makes one more admin.
@@ -174,7 +186,7 @@ config =
 
 
 options :: Parser Options
-options = Options <$> config <*> many configFilePath <*> statePath <*> recover
+options = Options <$> config <*> many configFilePath <*> statePath <*> recover <*> checkConfig
 
 
 parseOptions :: IO Options
