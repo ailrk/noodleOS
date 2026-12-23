@@ -8,6 +8,14 @@
 
   outputs = { self, flake-utils, ... }@inputs:
     let
+      # noodleOS's own Haskell packages.
+      ours = [
+        "noodleos" "noodleos-sidecar" "noodleos-sidecar-contract" "noodleos-oauth" "noodleos-store"
+        "noodleos-s3" "noodleos-gcs" "noodleos-webdav" "noodleos-sftp" "noodleos-smb" "noodleos-nfs"
+        "noodleos-gdrive" "noodleos-onenote" "noodleos-dropbox"
+        "noodleos-auth-ldap" "noodleos-auth-htpasswd" "noodleos-auth-oidc"
+      ];
+
       overlay = final: prev: {
         haskell = prev.haskell // {
           packageOverrides = hfinal: hprev:
@@ -101,6 +109,13 @@
             };
         };
 
+        # The packages above, without their tests: what's installed from. Whoever
+        # installs noodleOS builds it; they shouldn't have to run Samba and an LDAP
+        # server to do so, nor have a slow machine fail a test and with it the
+        # install. The tests are `checks` (below), which CI builds.
+        noodleosPrograms = final.haskellPackages.extend (hfinal: hprev:
+          final.lib.genAttrs ours (name: final.haskell.lib.compose.dontCheck hprev.${name}));
+
         noodleos =
           with final.haskell.lib.compose;
           overrideCabal (drv: {
@@ -113,15 +128,15 @@
               "--ghc-options=-split-sections"
               "--ghc-options=-fomit-interface-pragmas"
             ];
-          }) (justStaticExecutables final.haskellPackages.noodleos);
+          }) (justStaticExecutables final.noodleosPrograms.noodleos);
 
         noodleos-gdrive =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gdrive;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-gdrive;
 
         # It runs `ssh` for each target: the package brings one, ahead of
         # whatever is on the PATH it's started with.
         noodleos-sftp =
-          let program = final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-sftp;
+          let program = final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-sftp;
           in final.runCommand "noodleos-sftp-${program.version}"
                { nativeBuildInputs = [ final.makeWrapper ]; meta.mainProgram = "noodleos-sftp"; }
                ''
@@ -130,37 +145,37 @@
                '';
 
         noodleos-webdav =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-webdav;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-webdav;
 
         noodleos-s3 =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-s3;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-s3;
 
         noodleos-gcs =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-gcs;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-gcs;
 
         noodleos-onenote =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-onenote;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-onenote;
 
         noodleos-smb =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-smb;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-smb;
 
         noodleos-nfs =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-nfs;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-nfs;
 
         noodleos-dropbox =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-dropbox;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-dropbox;
 
         noodleos-auth-ldap =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-ldap;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-auth-ldap;
 
         noodleos-auth-htpasswd =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-htpasswd;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-auth-htpasswd;
 
         noodleos-auth-oidc =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-auth-oidc;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-auth-oidc;
 
         noodleos-store =
-          final.haskell.lib.compose.justStaticExecutables final.haskellPackages.noodleos-store;
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-store;
         };
 
       perSystem = system:
@@ -189,7 +204,22 @@
             ui-test = pkgs.mkShell { packages = [ pkgs.chromium pkgs.nodejs pkgs.just ]; };
           };
 
+          # Each package built with its tests run. `nix flake check` builds them all; CI, a few at a time.
+          checks = pkgs.lib.genAttrs ours (name: hspkgs.${name});
+
           packages = rec {
+            # What's put on the releases page: every program, to unpack and run on a Linux without Nix.
+            release = pkgs.callPackage ./nix/release.nix {
+              version = pkgs.noodleos.version;
+              programs = [
+                # (Not packed small, as the Nix package is: a packed program can't be started through a loader.)
+                (pkgs.haskell.lib.compose.justStaticExecutables (pkgs.noodleosPrograms.noodleos.overrideAttrs (_: { postInstall = ""; })))
+                (pkgs.haskell.lib.compose.justStaticExecutables pkgs.noodleosPrograms.noodleos-sftp)
+                noodleos-s3 noodleos-gcs noodleos-webdav noodleos-smb noodleos-nfs noodleos-gdrive noodleos-onenote noodleos-dropbox
+                noodleos-auth-ldap noodleos-auth-htpasswd noodleos-auth-oidc
+              ];
+            };
+
             default = noodleos;
             noodleos = pkgs.noodleos;
             noodleos-gdrive = pkgs.noodleos-gdrive;

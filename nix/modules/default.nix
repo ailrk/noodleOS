@@ -130,7 +130,7 @@ in
           default = [];
           description = ''
             Other backend plugins: programs noodleos starts to serve more kinds of storage,
-            each adding a target type (see the README's "Backend plugins"). The ones that
+            each adding a target type (see doc/backend-plugins.md). The ones that
             come with noodleos have options of their own (gdrive, onenote, dropbox, s3, gcs, webdav, sftp, smb, nfs).
             Targets of these types go in configFile or extraConfigs.
           '';
@@ -151,7 +151,7 @@ in
           default = [];
           description = ''
             Other auth plugins: programs that say who someone is, for noodleos
-            (see the README's "Auth plugins"). The ones that come with noodleos
+            (see doc/login.md). The ones that come with noodleos
             have options of their own: `auth.ldap`, `auth.htpasswd`, `auth.oidc`.
           '';
           type = lib.types.listOf (lib.types.submodule {
@@ -195,7 +195,7 @@ in
             Buckets. The credentials (and AWS_ENDPOINT_URL, for R2, MinIO and the
             like) come from `environment`. Others' changes to a bucket are known
             at once where its events are sent somewhere: one of eventsQueue (AWS),
-            cloudflareQueue (R2) or webhookTokenEnv (MinIO, Ceph); see the README.
+            cloudflareQueue (R2) or webhookTokenEnv (MinIO, Ceph); see doc/storage.md.
           '';
           target = {
             bucket = lib.mkOption { type = lib.types.str; description = "The bucket's name."; };
@@ -315,7 +315,7 @@ in
         auth = {
           ldap = authOptions {
             package = "noodleos-auth-ldap";
-            description = "Sign in with a directory's passwords (OpenLDAP, Active Directory, FreeIPA): the README's \"LDAP\".";
+            description = "Sign in with a directory's passwords (OpenLDAP, Active Directory, FreeIPA): doc/login.md.";
             options = {
               url = lib.mkOption { type = lib.types.str; description = "The directory: ldaps://host[:port], or ldap://host[:port]."; };
               userDn = optional "Someone's DN, with {} where their name goes: \"uid={},ou=people,dc=example,dc=com\". This, or `base`.";
@@ -341,7 +341,7 @@ in
 
           oidc = authOptions {
             package = "noodleos-auth-oidc";
-            description = "Sign in through Google, Microsoft, or any OpenID Connect provider: the README's \"Signing in through a provider\".";
+            description = "Sign in through Google, Microsoft, or any OpenID Connect provider: doc/login.md.";
             options = {
               provider = lib.mkOption {
                 type = lib.types.str;

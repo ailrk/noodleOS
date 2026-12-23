@@ -6,7 +6,7 @@
 #   accepted  noodleOS itself reading the config the module writes
 #             (`--check-config`): a setting written wrongly fails here, not
 #             on someone's machine. Built with stand-ins for the plugins, so
-#             only noodleOS is needed.
+#             only noodleOS is needed (the one CI has just built and tested).
 #
 #   nix eval  --impure --raw --expr '(import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }).command'
 #   nix build --impure -L    --expr '(import ./nix/modules/check.nix { flake = builtins.getFlake (toString ./.); }).accepted'
@@ -60,6 +60,6 @@ in
   accepted = pkgs.runCommand "noodleos-module-config-accepted" { command = commandOf (machine pkgs.emptyDirectory); } ''
     written=$(printf '%s' "$command" | sed -n "s/.*--config=\([^' ]*noodleos-backends[.]toml\).*/\1/p")
     test -n "$written"
-    ${flake.packages.${system}.default}/bin/noodleos --check-config --config "$written" | tee $out
+    ${flake.checks.${system}.noodleos}/bin/noodleos --check-config --config "$written" | tee $out
   '';
 }

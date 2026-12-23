@@ -1,0 +1,83 @@
+name: noodleos release
+
+# Runs only for a version's tag (0.2.0.0): it puts that version on the
+# releases page and in the container registry.
+on:
+  push:
+    tags: [ "[0-9]+.[0-9]+.[0-9]+*" ]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  # Every program, with the libraries they need, as one archive that runs on a Linux without Nix.
+  linux:
+    name: Linux archive
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install nix"
+        uses: cachix/install-nix-action@v27
+        with:
+          extra_nix_config: |
+            experimental-features = nix-command flakes
+
+      - name: "Build"
+        run: |
+          nix build -L .#release
+
+      # (On a machine with none of what it was built from: this one's own system, outside Nix.)
+      - name: "It runs where there's no Nix"
+        run: |
+          mkdir try && tar -xzf result/*.tar.gz -C try --strip-components=1
+          env -i PATH=/usr/bin:/bin try/bin/noodleos --version
+          # Each storage plugin answers the handshake.
+          for plugin in s3 gcs webdav sftp smb nfs gdrive onenote dropbox; do
+            (printf 'Content-Length: 58\r\n\r\n{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}'; sleep 1) \
+              | env -i PATH=/usr/bin:/bin try/bin/noodleos-$plugin | grep -q '"protocol":1' || { echo "noodleos-$plugin didn't answer"; exit 1; }
+          done
+          mkdir files && env -i PATH=/usr/bin:/bin HOME=$PWD try/bin/noodleos --fs files --state :memory: --port 18080 &
+          for i in $(seq 50); do curl -sf http://127.0.0.1:18080/ > /dev/null && break; sleep 0.2; done
+          curl -sf http://127.0.0.1:18080/ > /dev/null
+
+      - name: "Keep"
+        uses: actions/upload-artifact@v4
+        with:
+          name: noodleos-linux-x86_64
+          path: result/*
+
+      - name: "Publish"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" result/* --title "noodleOS ${{ github.ref_name }}" --notes "See CHANGELOG.md for what changed."
+
+  # The container image, with every plugin in it.
+  image:
+    name: Container image
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Build"
+        run: |
+          docker build -t noodleos .
+
+      - name: "It starts"
+        run: |
+          docker run -d --name try -p 127.0.0.1:18080:8080 -e NOODLEOS_FS=/data noodleos
+          for i in $(seq 50); do curl -sf http://127.0.0.1:18080/ > /dev/null && break; sleep 0.2; done
+          curl -sf http://127.0.0.1:18080/ > /dev/null || { docker logs try; exit 1; }
+
+      - name: "Publish"
+        run: |
+          image=ghcr.io/$(echo "${{ github.repository_owner }}" | tr '[:upper:]' '[:lower:]')/noodleos
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker tag noodleos "$image:${{ github.ref_name }}"
+          docker tag noodleos "$image:latest"
+          docker push "$image:${{ github.ref_name }}"
+          docker push "$image:latest"

@@ -1,0 +1,24 @@
+# noodleOS with Docker Compose. Copy this, change the folders and the secret, then:
+#
+#   docker compose up -d
+#
+# and open http://localhost:8080. The first visit asks for the setup secret and
+# makes the admin account.
+services:
+  noodleos:
+    image: ghcr.io/ailrk/noodleos:latest
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      NOODLEOS_FS: /files
+      NOODLEOS_SETUP_SECRET: change-me
+      # Storage plugins to start, of s3 gcs webdav sftp gdrive onenote smb nfs dropbox. Empty: none.
+      NOODLEOS_PLUGINS: ""
+    volumes:
+      - noodleos-data:/data          # settings, sessions, share links
+      - /srv/files:/files            # the folder to serve
+      # - ./noodleos.toml:/config/noodleos.toml:ro   # buckets, sign-in, anything else
+
+volumes:
+  noodleos-data:

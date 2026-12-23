@@ -20,13 +20,14 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # noodleOS itself. A package's tests run as it's built, so this is its unit tests
+  # noodleOS itself, built with its tests run (a flake check; the package people
+  # install is built without them). That's its unit tests
   # (with the instance laws and the store's model), its integration tests (the
   # plugin protocol and a state file from before held to what's written down, every
   # storage held to the storage contract, share links, sign-in), and the perf
-  # checks. What's built is kept, to download.
+  # checks.
   test-noodleos:
-    name: Tests and build (noodleOS)
+    name: Tests (noodleOS)
     runs-on: ubuntu-latest
     steps:
       - name: "Checkout"
@@ -40,7 +41,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build -L
+          nix build -L .#checks.x86_64-linux.noodleos
 
       # (Here, where noodleOS is already built: it reads the config the NixOS module writes.)
       - name: "The NixOS module's config is one noodleOS takes"
@@ -52,11 +53,6 @@ jobs:
         run: |
           NOODLEOS_BIN=$PWD/result/bin/noodleos nix develop .#ui-test -c just test_ui
 
-      - name: "Upload binary"
-        uses: actions/upload-artifact@v4
-        with:
-          name: noodleos-linux-x86-64
-          path: ./result/bin/noodleos
 
   # The storage plugins, each held to the storage contract besides its own tests.
   # SMB's run against Samba, NFS's against unfs3, SFTP's against OpenSSH's
@@ -77,7 +73,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build --no-link -L .#noodleos-s3 .#noodleos-gcs .#noodleos-webdav .#noodleos-sftp .#noodleos-smb .#noodleos-nfs .#noodleos-gdrive .#noodleos-onenote .#noodleos-dropbox
+          nix build --no-link -L .#checks.x86_64-linux.noodleos-s3 .#checks.x86_64-linux.noodleos-gcs .#checks.x86_64-linux.noodleos-webdav .#checks.x86_64-linux.noodleos-sftp .#checks.x86_64-linux.noodleos-smb .#checks.x86_64-linux.noodleos-nfs .#checks.x86_64-linux.noodleos-gdrive .#checks.x86_64-linux.noodleos-onenote .#checks.x86_64-linux.noodleos-dropbox
 
   # The auth plugins: LDAP's against OpenLDAP (the build brings it), OpenID
   # Connect's against a provider that stands in. And the plugin store.
@@ -96,7 +92,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build --no-link -L .#noodleos-auth-ldap .#noodleos-auth-htpasswd .#noodleos-auth-oidc .#noodleos-store
+          nix build --no-link -L .#checks.x86_64-linux.noodleos-auth-ldap .#checks.x86_64-linux.noodleos-auth-htpasswd .#checks.x86_64-linux.noodleos-auth-oidc .#checks.x86_64-linux.noodleos-store
 
   # The examples in comments (>>>): what they say the code does is run, and must be so.
   test-doctest:
@@ -200,42 +196,3 @@ jobs:
         with:
           name: noodleos-macos-m1
           path: ./result/bin/noodleos
-
-
-  build-windows:
-    name: Build (windows)
-    runs-on: windows-latest
-    if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'all'
-    steps:
-      - name: "Checkout"
-        uses: actions/checkout@v4
-
-      # make sure this follows the current toolchain version
-      - uses: haskell-actions/setup@v2
-        with:
-          ghc-version: '9.6.6'
-          cabal-version: '3.12.1.0'
-
-      - name: Update cabal index
-        run: cabal update
-
-      - name: Build
-        run: cabal build all
-
-      - name: Copy executable
-        run: |
-          mkdir -Force dist
-          cp $(Get-ChildItem -Recurse -Filter '*.exe' | Select-Object -First 1).FullName dist\noodleos.exe
-
-      - name: Install UPX
-        run: choco install upx -y
-
-      - name: Compress with UPX
-        run: |
-          upx --best --lzma dist\noodleos.exe
-
-      - name: Upload binary
-        uses: actions/upload-artifact@v4
-        with:
-          name: noodleos-windows
-          path: dist/noodleos.exe

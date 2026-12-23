@@ -8,7 +8,7 @@
 #   docker build -t noodleos --build-arg PLUGINS="" .            # the server alone
 #
 # Which of the plugins in the image a container starts, and with what, is
-# docker/entrypoint.sh's to say (NOODLEOS_PLUGINS, and the README's "Docker").
+# docker/entrypoint.sh's to say (NOODLEOS_PLUGINS, and doc/docker.md).
 
 # ---- Build: Nix builds each program; what they need to run is gathered -------
 FROM nixos/nix:latest AS build
@@ -45,5 +45,9 @@ ENV NOODLEOS_PORT=8080 \
     HOME=/data
 VOLUME /data
 EXPOSE 8080
+
+# It's well when it answers.
+HEALTHCHECK --interval=30s --timeout=5s --start-period=20s \
+  CMD wget -q -O /dev/null "http://127.0.0.1:${NOODLEOS_PORT}/login" || exit 1
 
 ENTRYPOINT ["/usr/local/bin/noodleos-entrypoint"]
