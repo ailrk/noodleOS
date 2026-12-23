@@ -17,9 +17,13 @@ hspkgs.shellFor {
     pkgs.upx
     pkgs.xdot
     pkgs.nodePackages.typescript
+    pkgs.nodejs             # the frontend's tests
+    pkgs.just               # the recipes (justfile): CI runs them from this shell, which must bring what they need
 
     # for tests
     pkgs.tree
+    pkgs.python3    # the example plugins, and what stands in for the server in the sync client's tests
+    pkgs.curl       # the sync client's tests
     pkgs.samba      # the SMB plugin's, which run smbd
     pkgs.unfs3      # the NFS plugin's, which run unfsd
     pkgs.openldap   # the auth plugins', which run slapd

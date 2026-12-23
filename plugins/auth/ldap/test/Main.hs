@@ -105,7 +105,8 @@ withDirectory server ldapadd openssl k = do
       stop (_, _, _, ph) = terminateProcess ph >> void (waitForProcess ph) >> hClose out >> removePathForcibly home
   bracket start stop \_ -> do
     -- (If it won't start, what it said is why.)
-    listening plain (300 :: Int) `onException` (readFile (home </> "log") >>= putStrLn)
+    -- (Both of its ports: it may answer on the one a moment before the other.)
+    (listening plain (300 :: Int) >> listening secure (300 :: Int)) `onException` (readFile (home </> "log") >>= putStrLn)
     quiet ldapadd [ "-x", "-H", "ldap://localhost:" <> show plain, "-D", "cn=admin,dc=example,dc=com", "-w", "secret", "-f", home </> "people.ldif" ]
     k Running { plain, secure, ca = home </> "ca.pem" }
   where

@@ -23,7 +23,7 @@ import NoodleOS.NFS.Plugin (Env, newEnv, plugin)
 import NoodleOS.Sidecar.Plugin (Call(..), Plugin(..), PluginError(..))
 import System.Directory
 import System.FilePath ((</>))
-import System.IO (IOMode(..), hClose, openFile)
+import System.IO (IOMode(..), hClose, hFlush, openFile)
 import System.Process
 import NoodleOS.Sidecar.Contract qualified as Contract
 import Test.Hspec
@@ -54,8 +54,11 @@ withServer unfsd k = do
       stop (_, _, _, ph) = terminateProcess ph >> void (waitForProcess ph) >> hClose out >> removePathForcibly home
   bracket start stop \_ -> do
     -- (If it won't start, what it said is why.)
-    listening nfsPort (300 :: Int) `onException` (readFile (home </> "log") >>= putStrLn)
-    k Server { nfsPort, mountPort, folder = exported }
+    -- (If it won't start, or a test fails, what it said may be why. It listens for
+    -- mounts on a port of its own, a moment after the other: both are waited for.)
+    let said = hFlush out >> readFile (home </> "log") >>= putStrLn
+    (listening nfsPort (300 :: Int) >> listening mountPort (300 :: Int)) `onException` said
+    k Server { nfsPort, mountPort, folder = exported } `onException` said
   where
     freePort = bracket (Socket.socket Socket.AF_INET Socket.Stream Socket.defaultProtocol) Socket.close \s -> do
       Socket.bind s (Socket.SockAddrInet 0 (Socket.tupleToHostAddress (127, 0, 0, 1)))
