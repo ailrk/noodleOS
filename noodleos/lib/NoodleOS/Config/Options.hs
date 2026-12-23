@@ -22,12 +22,15 @@ import Options.Applicative
   , flag'
   , short
   , execParser
+  , infoOption
   , info, (<**>)
   , helper
   , fullDesc
   , progDesc
   , optional
   )
+import Data.Version (showVersion)
+import Paths_noodleos qualified as Paths
 import NoodleOS.Theme (Theme (..))
 import NoodleOS.Locale (Locale (..))
 import NoodleOS.Backend (Backend(..), Field(..), SomeBackend(..), backends)
@@ -85,7 +88,7 @@ port = option auto
      $ mconcat
      $ [ long "port"
        , metavar "PORT"
-       , help "port noodleos runs on"
+       , help "The port to listen on (default 8080)"
        ]
 
 
@@ -189,10 +192,15 @@ options :: Parser Options
 options = Options <$> config <*> many configFilePath <*> statePath <*> recover <*> checkConfig
 
 
+-- | --version: which noodleOS this is.
+version :: Parser (a -> a)
+version = infoOption ("noodleos " <> showVersion Paths.version) (long "version" <> help "Say which version this is")
+
+
 parseOptions :: IO Options
 parseOptions = execParser opts
   where
-    opts = info (options <**> helper) $
+    opts = info (options <**> helper <**> version) $
       mconcat
       [ fullDesc
       , progDesc "noodleOS"

@@ -80,7 +80,7 @@ instance Monoid (Config Maybe) where
 -- | The second config overrides the first one.
 merge :: Config Maybe -> Config Maybe -> Either String (Config Identity)
 merge cfg1 cfg2 = do
-  port             <- maybe (Left "port is missing") Right (cfg2.port <|> cfg1.port)
+  port             <- maybe (Right 8080)             Right (cfg2.port <|> cfg1.port)
   theme            <- maybe (Right Dark)             Right (cfg2.theme <|> cfg1.theme)
   verbosity        <- maybe (Right LogInfo)          Right (cfg2.verbosity <|> cfg1.verbosity)
   readOnly         <- maybe (Right False)            Right (cfg2.readOnly <|> cfg1.readOnly)

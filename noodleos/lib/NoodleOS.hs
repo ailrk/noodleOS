@@ -117,7 +117,7 @@ main = Log.withColoredStdoutLogger \logger -> do
     pure PluginJsFile { file = baseName path, source = either (Left . txt_pack . show) Right r }
 
   when (null targetConfigs.unTargets) do
-    throwIO (userError "No target specified")
+    throwIO (userError "nothing to serve: name a folder with --fs, or give a config file with a [[target]] (--config)")
 
   runLogT "main" logger verbosity do
     logInfo_ [i|port:      #{port}|]
@@ -228,6 +228,7 @@ main = Log.withColoredStdoutLogger \logger -> do
       runLogT "main" logger verbosity do
         when (loginRequired && not hasAdmin) (logInfo_ "No admin yet: open noodleOS and enter the setup secret to make the first one")
         when recover (logInfo_ "Recovering: open noodleOS and enter the setup secret to make a new admin")
+        unless loginRequired (logAttention_ "No login is required: anyone who can reach this port can read and change everything. Set setup_secret (or NOODLEOS_SETUP_SECRET) to have people log in")
 
       localeVar  <- newTVarIO locale
 
