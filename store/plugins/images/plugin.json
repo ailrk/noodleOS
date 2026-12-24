@@ -1,0 +1,15 @@
+{
+  "name": "Images",
+  "summary": "Fourteen tools for pictures: crop, resize, adjust, annotate, strip metadata, batch, PDF, GIF and more.",
+  "description": "Tools for pictures, each a window in the Images box on Home. For one picture: Crop and rotate, Resize and convert, Adjust, Photo Filter, Annotate, Strip metadata, Pixelate and dither, Colour-blindness, Palette, Compare. For many at once: Batch, Contact sheet, Photos to PDF, GIF maker. The single-picture tools chain by cable, and every one saves a copy and leaves the picture as it was.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "images",
+    "photos",
+    "files"
+  ],
+  "entry": "images.js"
+}

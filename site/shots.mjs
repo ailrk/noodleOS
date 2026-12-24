@@ -41,7 +41,9 @@ if (kinds.includes('nfs') && spawnSync('sh', ['-c', 'command -v unfsd']).status 
 writeFileSync(join(work, 'config.toml'), config)
 
 // Plugins that don't come with noodleOS, to show what Home can hold (NOODLEOS_EXTRAS: the folder they're in).
-const extras = ['signals.js', 'chess.js', 'flappy.js'].map(file => join(process.env.NOODLEOS_EXTRAS ?? '', file)).filter(existsSync)
+const extras = [...['signals.js', 'chess.js', 'flappy.js'].map(file => join(process.env.NOODLEOS_EXTRAS ?? '', file)),
+  // (Photo Filter, of the film, is in the Images plugin.)
+  new URL('../store/plugins/images/images.js', import.meta.url).pathname].filter(existsSync)
 
 const port = await freePort()
 const url = `http://127.0.0.1:${port}`
@@ -235,7 +237,7 @@ const pictures = {
       await hand.click(pinned)
       await p.shown('.noodleos-window')
       await sleep(1000)
-      await hand.click(icon('box:default/group/Tools'))
+      await hand.click(icon('box:default/group/Images'))
       await hand.click(icon('tool:Photo Filter/Photo Filter'))
       await sleep(600)
       // Out from over the photo, to the right of it.
