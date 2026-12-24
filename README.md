@@ -6,9 +6,9 @@
 
 **[Website and wiki](https://ailrk.github.io/noodleOS/)**
 
-A self-hosted file browser. It runs on your server and you use it in a web browser:
-browse, preview, upload, move and share files, across local folders and remote storage
-such as S3 or a NAS, all in one place.
+A desktop for your server, in the browser. Manage files wherever they're kept (local
+folders, S3, a NAS, a cloud drive), open them in windows, run small apps, and share a room
+with other people. One program you host yourself.
 
 - Local folders are built in. S3, Google Cloud Storage, Google Drive, Dropbox, OneNote,
   WebDAV, SFTP, SMB and NFS come as plugins.
