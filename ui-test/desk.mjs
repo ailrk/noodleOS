@@ -53,8 +53,8 @@ export class Desk {
   }
 
   async close() {
-    await this.browser?.close()
-    await this.server?.stop()
+    // (The server is stopped whatever the browser does: left running, it keeps the tests from ending.)
+    try { await this.browser?.close() } finally { await this.server?.stop() }
   }
 
   // A browser of someone who isn't logged in: a visitor with a link, someone about to log in.

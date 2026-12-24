@@ -47,7 +47,8 @@ export class Browser {
         '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900',
         // (A made-up camera, microphone and screen, given without asking: for what records.)
         '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', 'about:blank'],
-        { stdio: ['ignore', 'ignore', 'pipe'] })
+        // (A group of its own, so that closing takes the processes it starts with it.)
+        { stdio: ['ignore', 'ignore', 'pipe'], detached: true })
       let said = ''
       const giveUp = setTimeout(() => { child.kill(); reject(new Error(`${program} didn't say where it listens: ${said.slice(-300)}`)) }, 30000)
       child.once('error', error => { clearTimeout(giveUp); reject(error) })
@@ -120,10 +121,15 @@ export class Browser {
 
   async close() {
     try { await this.send('Browser.close') } catch { /* it may be gone already */ }
-    this.#child?.kill('SIGKILL')
-    await sleep(100)
-    // (The browser may still be writing there as it goes: tried again if so.)
-    rmSync(this.#profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    // It and every process it started, and not before they're gone: one left behind goes on writing to the profile.
+    const child = this.#child
+    if (child) {
+      const gone = child.exitCode !== null || child.signalCode !== null ? Promise.resolve() : new Promise(done => child.once('exit', done))
+      try { process.kill(-child.pid, 'SIGKILL') } catch { child.kill('SIGKILL') }
+      await Promise.race([gone, sleep(5000)])
+    }
+    // (A profile that won't go is left in the temporary folder: that's no reason for a test to fail.)
+    try { rmSync(this.#profile, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }) } catch { /* left there */ }
   }
 }
 

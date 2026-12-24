@@ -81,6 +81,8 @@ describe('tools that keep something, or write a file', () => {
     assert.deepEqual(out.weekly, [true, true, false, true, false, false, false])
     assert.deepEqual(out.monthly, [true, false, true])
     assert.deepEqual(out.counted, [true, true, false])
+    // (The Calendar of the test before is closing: only once it's gone is the new one the one found.)
+    await page.until('!document.querySelector(".noodleos-window")', 'the earlier windows to be closed')
     await desk.openStorage(page)
     await page.click(item('team.ics'))
     await name(page, 'Calendar')
