@@ -14,11 +14,14 @@ import { join } from 'node:path'
 
 const sleep = ms => new Promise(done => setTimeout(done, ms))
 
+// How long Chromium has to answer what it's asked.
+const ANSWER_MS = 60000
+
 // Where Chromium is: NOODLEOS_CHROMIUM, else the usual names on the PATH.
 const programs = [process.env.NOODLEOS_CHROMIUM, 'chromium', 'chromium-browser', 'google-chrome'].filter(Boolean)
 
 export class Browser {
-  #child; #socket; #profile; #waiting = new Map(); #listeners = []; #last = 0
+  #child; #socket; #profile; #waiting = new Map(); #listeners = []; #last = 0; #gone = null
 
   // Start Chromium, and connect to it.
   static async start() {
@@ -40,7 +43,8 @@ export class Browser {
     return new Promise((resolve, reject) => {
       // (--no-sandbox: the only pages opened are noodleOS's own, and CI machines don't allow Chromium's sandbox.)
       const child = spawn(program, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${this.#profile}`,
-        '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--window-size=1280,900', 'about:blank'],
+        // (--disable-dev-shm-usage: CI machines give /dev/shm little room, and a page that runs out of it stalls.)
+        '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', 'about:blank'],
         { stdio: ['ignore', 'ignore', 'pipe'] })
       let said = ''
       const giveUp = setTimeout(() => { child.kill(); reject(new Error(`${program} didn't say where it listens: ${said.slice(-300)}`)) }, 30000)
@@ -55,6 +59,13 @@ export class Browser {
         socket.addEventListener('open', () => resolve(socket), { once: true })
         socket.addEventListener('error', () => reject(new Error(`couldn't connect to ${program}`)), { once: true })
         socket.addEventListener('message', event => this.#heard(JSON.parse(event.data)))
+        // Gone (it crashed, or was closed): whoever is waiting for an answer is told, and nothing more is asked.
+        const gone = why => () => {
+          this.#gone ??= why
+          for (const [id, waiting] of this.#waiting) { this.#waiting.delete(id); waiting.reject(new Error(`${waiting.method}: ${why}`)) }
+        }
+        socket.addEventListener('close', gone('the connection to Chromium closed'))
+        child.once('exit', code => gone(`Chromium ended (${code}): ${said.slice(-300)}`)())
       })
     })
   }
@@ -74,7 +85,11 @@ export class Browser {
   send(method, params = {}, sessionId) {
     const id = ++this.#last
     return new Promise((resolve, reject) => {
-      this.#waiting.set(id, { resolve, reject, method })
+      // Not for ever: a browser that has stalled, or gone, would otherwise hold a test (and a CI machine) up without end.
+      const late = setTimeout(() => { this.#waiting.delete(id); reject(new Error(`${method}: Chromium didn't answer in ${ANSWER_MS / 1000} s`)) }, ANSWER_MS)
+      const done = settle => value => { clearTimeout(late); settle(value) }
+      this.#waiting.set(id, { resolve: done(resolve), reject: done(reject), method })
+      if (this.#gone) { this.#waiting.delete(id); done(reject)(new Error(`${method}: ${this.#gone}`)); return }
       this.#socket.send(JSON.stringify({ id, method, params, sessionId }))
     })
   }
@@ -103,7 +118,7 @@ export class Browser {
 
   async close() {
     try { await this.send('Browser.close') } catch { /* it may be gone already */ }
-    this.#child?.kill()
+    this.#child?.kill('SIGKILL')
     await sleep(100)
     // (The browser may still be writing there as it goes: tried again if so.)
     rmSync(this.#profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
