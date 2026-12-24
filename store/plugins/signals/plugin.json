@@ -1,0 +1,16 @@
+{
+  "name": "Signals",
+  "summary": "Sound and pictures as signals on cables: sources, scopes, filters, a mixer, a recorder, and codes.",
+  "description": "Twenty-eight windows that pass a signal along cables as it happens. Sources (files, a tone generator, the microphone, the camera, a test card), scopes (oscilloscope, spectrogram, level meter, XY scope, tuner), windows that change and combine (filters, equaliser, mixer, modulator, delay, interference, channel splitter and joiner), a speaker and a recorder, and things said as sound and heard back: touch-tones, Morse, a modem, slow-scan pictures.",
+  "version": "2.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "signals",
+    "sound",
+    "pictures",
+    "cables"
+  ],
+  "entry": "signals.js"
+}

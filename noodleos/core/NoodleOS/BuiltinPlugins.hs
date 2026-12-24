@@ -7,8 +7,8 @@
 --   * the document viewers (viewers/): Word and PowerPoint documents,
 --     Markdown, JSON, web pages, PDFs and zips, opened in a window; tables
 --     (CSV, Excel workbooks) opened as a sheet that's changed and saved.
---   * the desktop tools (tools/): a calculator, notes, a clock, a photo
---     filter and the like, each an icon on Home; and, for an admin, Telemetry (how this
+--   * the desktop tools (tools/): a calculator, notes, a clock and the
+--     like, each an icon on Home; and, for an admin, Telemetry (how this
 --     noodleOS is doing).
 --
 -- They're written in js/plugins, as plain scripts (a plugin is run from its
