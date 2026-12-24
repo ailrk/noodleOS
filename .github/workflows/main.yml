@@ -29,6 +29,7 @@ jobs:
   test-noodleos:
     name: Tests (noodleOS)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -50,8 +51,15 @@ jobs:
 
       # (Here too, where noodleOS is already built: it's used as a person uses it, in a headless browser.)
       - name: "Tests (the UI, in a browser)"
+        timeout-minutes: 20
         run: |
           NOODLEOS_BIN=$PWD/result/bin/noodleos nix develop .#ui-test -c just test_ui
+
+      # (The plugins of store/plugins, each used through the page the same way.)
+      - name: "Tests (the plugins to add, in a browser)"
+        timeout-minutes: 20
+        run: |
+          NOODLEOS_BIN=$PWD/result/bin/noodleos nix develop .#ui-test -c just test_plugins
 
 
   # The storage plugins, each held to the storage contract besides its own tests.
@@ -61,6 +69,7 @@ jobs:
   test-storage-plugins:
     name: Tests (storage plugins)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -80,6 +89,7 @@ jobs:
   test-auth-plugins:
     name: Tests (auth plugins, plugin store)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -98,6 +108,7 @@ jobs:
   test-doctest:
     name: Tests (examples in comments)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -117,6 +128,7 @@ jobs:
   test-js:
     name: Tests (JavaScript)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -137,6 +149,7 @@ jobs:
   test-sync:
     name: Tests (sync client)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -158,6 +171,7 @@ jobs:
   check-nixos-module:
     name: Check (NixOS module)
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: "Checkout"
         uses: actions/checkout@v4
@@ -176,6 +190,7 @@ jobs:
   build-macos-m1:
     name: Build (macOS m1)
     runs-on: macos-latest
+    timeout-minutes: 90
     if: github.event_name == 'workflow_dispatch' && github.event.inputs.target == 'all'
     steps:
       - name: "Checkout"

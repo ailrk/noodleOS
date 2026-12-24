@@ -26,6 +26,17 @@ Upgrading from 0.1.3.0:
 
 Added:
 
+- The sync client builds for macOS and Windows as well as Linux.
+- Twenty more plugins to add, in `store/plugins`: file tools (checksum, batch rename, folder
+  sizes, duplicates, zip, photo info, code and hex viewers, music, QR for a share link,
+  inbox), room tools (checklist, timer, poll, pins), cable tools (file picker, save,
+  inspector), and Chess and Runner.
+- For plugins: `window.noodleos.files` (list, read, write, rename, remove), `ui.folder()`,
+  menu entries on folders (`mime: 'inode/directory'`), and empty-spot entries are given
+  the folder.
+- Photo Filter saves a copy beside the photo and has light, contrast and colour sliders.
+  Sketch Pad is one sheet a room draws on. Calendar keeps a note for each day. Compare
+  Texts takes files.
 - Storage plugins: Google Cloud Storage, OneNote, SMB, NFS, Dropbox.
 - Sign-in plugins: LDAP, htpasswd files, and OpenID Connect with shortcuts for Google and
   Microsoft.
@@ -36,6 +47,10 @@ Added:
 
 Fixed:
 
+- A plugin added by a file or in Settings couldn't use what the built-in ones share
+  (`window.noodleos.toolkit`): they were run in the wrong order.
+- A second cable couldn't be started from an output that already had one.
+- A plugin's `ui.refresh()` didn't show the folder again.
 - A single-use share link refused its file to the person who opened it, and could be
   downloaded without being used up.
 - Moving a file onto a name that was taken replaced the file there. It now gets a new

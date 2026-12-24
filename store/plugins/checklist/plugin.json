@@ -1,0 +1,12 @@
+{
+  "name": "Checklist",
+  "summary": "A to-do list a room shares.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "rooms"
+  ],
+  "entry": "checklist.js"
+}

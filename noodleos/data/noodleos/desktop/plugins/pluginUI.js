@@ -68,6 +68,8 @@ import * as Seats from '../windows/seats.js';
 import * as Presence from '../windows/presence.js';
 import * as Channels from '../windows/channel.js';
 import * as NodeGraph from '../windows/nodeGraph.js';
+import { currentFolder } from './folder.js';
+import * as LiveFolder from '../../ui/liveFolder.js';
 const builtinOpeners = [];
 /** An opener that's part of noodleOS: it's there when no plugin is, and first among them. */
 export function registerOpener(plugin, kind, label, run) {
@@ -148,8 +150,11 @@ export function createPluginUI(pluginName, windowDefaults = {}) {
         selectedFiles() {
             return Array.from(document.querySelectorAll('#table .table-item.selected[data-path]')).map(el => el.dataset.path);
         },
+        folder() {
+            return currentFolder();
+        },
         refresh() {
-            htmx.ajax('GET', '/', { target: '#index', swap: 'none' });
+            LiveFolder.refresh();
         },
         open,
         me: Presence.me,

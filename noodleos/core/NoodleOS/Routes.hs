@@ -289,6 +289,29 @@ data Api mode = Api
                           :> Put '[HTML] NoContent
 
 
+  -- | A folder's files, as data: for plugins that work on more than the one
+  -- file they're given (a folder's sizes, its music, renaming many at once).
+  , listFiles             :: mode
+                          :- "files" :> "list"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> QueryParam "target" TargetId
+                          :> QueryParam "dir" ClientPath
+                          :> Get '[JSON] Aeson.Value
+
+
+  -- | A folder, made if it isn't there, with those above it that aren't: for
+  -- plugins that write files where there may be no folder yet (an archive unpacked).
+  , putFolder             :: mode
+                          :- "files" :> "folder"
+                          :> AuthProtect "session"
+                          :> AuthProtect "login"
+                          :> AuthProtect "readonly"
+                          :> Header "X-NoodleOS-TargetId" TargetId
+                          :> QueryParam "file" ClientPath
+                          :> Put '[HTML] NoContent
+
+
   , rename                :: mode
                           :- "files" :> "rename"
                           :> AuthProtect "session"

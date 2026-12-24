@@ -8,6 +8,8 @@ module NoodleOS.Server.File
   , newFile
   , updateFile
   , putFile
+  , listFiles
+  , putFolder
   , newFolder
   , copy
   , copy1
@@ -29,6 +31,7 @@ import Conduit (ConduitT, ResourceT, runResourceT, runConduit, (.|), sinkList)
 import Conduit qualified
 import Control.Monad (replicateM)
 import Control.Monad.Reader (MonadReader(..))
+import Data.Aeson (Value, object, toJSON, (.=))
 import Data.Binary.Builder qualified as BB
 import Data.ClientPath (ClientPath (..), AbsPath (..), (<./>), Root (..), validateAbsPath, ClientPathView(..), asClientPathView)
 import Data.ClientPath qualified as ClientPath
@@ -118,6 +121,49 @@ putFile sessionId _ _ mTargetId mClientPath content = do
   targetId   <- withQueryParam mTargetId
   clientPath <- withQueryParam mClientPath
   NoContent <$ save sessionId targetId clientPath content
+
+
+-- | What's in a folder (the storage's top, if none is named), as data: each
+-- file's name, its path as the page writes paths ("docs%2Fa.txt"), whether it's a folder, its
+-- size, when it was changed, what kind it is.
+listFiles :: SessionId -> ConfirmLogin -> Maybe TargetId -> Maybe ClientPath -> NoodleOS Value
+listFiles sessionId _ mTargetId mDir = do
+  env      <- ask
+  targetId <- withQueryParam mTargetId
+  storage  <- makeStorageForTargetId sessionId targetId
+  root     <- withSession sessionId \s -> getRoot env s targetId
+  dir      <- maybe (pure (coerce root)) (fromClientPathChecked root) mDir
+  files    <- storage.ls dir
+  pure $ toJSON
+    [ object
+        [ "name"  .= takeFileName (dropTrailingPathSeparator file.path.unAbsPath)
+        , "path"  .= ClientPath.toClientPath root file.path
+        , "dir"   .= (file.content == Dir)
+        , "size"  .= file.size
+        , "mtime" .= file.mtime
+        , "mime"  .= txt_decode file.mimetype
+        ]
+    | file <- files
+    ]
+
+
+-- | Make a folder where the session may, and those above it that aren't there. One that's there is left as it is.
+putFolder :: SessionId -> ConfirmLogin -> ConfirmReadOnly -> Maybe TargetId -> Maybe ClientPath -> NoodleOS NoContent
+putFolder sessionId _ _ mTargetId mClientPath = do
+  env        <- ask
+  targetId   <- withQueryParam mTargetId
+  clientPath <- withQueryParam mClientPath
+  storage    <- makeStorageForTargetId sessionId targetId
+  root       <- withSession sessionId \s -> getRoot env s targetId
+  path       <- fromClientPathChecked root clientPath
+  -- From the storage's top down: the folder, and each one it's in.
+  let top     = dropTrailingPathSeparator (coerce root :: AbsPath).unAbsPath
+      folders = reverse (takeWhile (\p -> length p > length top) (iterate takeDirectory (dropTrailingPathSeparator path.unAbsPath)))
+  withHistory sessionId (OpNewFolder targetId clientPath) do
+    for_ folders \folder -> do
+      there <- storage.doesExist (AbsPath folder)
+      unless there (void (storage.newFolder (AbsPath folder)))
+  pure NoContent
 
 
 -- | Write a file where the session may, and note that it was (or wasn't).

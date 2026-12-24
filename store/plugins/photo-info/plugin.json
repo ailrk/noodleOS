@@ -1,0 +1,13 @@
+{
+  "name": "Photo info",
+  "summary": "A photo's camera, exposure, date and place, from its EXIF.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files",
+    "photos"
+  ],
+  "entry": "photo-info.js"
+}

@@ -45,6 +45,11 @@ export function listening() {
     window.clearTimeout(timer);
     timer = window.setTimeout(show, SETTLE_MS);
 }
+/** Something here changed the folder (a plugin wrote a file): it's shown as it is now. */
+export function refresh() {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(show, SETTLE_MS);
+}
 function show() {
     if (!document.getElementById('view'))
         return; // (not a page with a folder on it)

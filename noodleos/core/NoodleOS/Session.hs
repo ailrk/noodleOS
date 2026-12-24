@@ -509,7 +509,9 @@ pluginJsFiles :: NoodleOS [PluginJsFile]
 pluginJsFiles = do
   env   <- ask
   files <- Env.allPluginJsFiles env
-  pure (files <> BuiltinPlugins.always <> (if Env.hasNoLogin env then [] else BuiltinPlugins.withLogins))
+  -- (Those that come with noodleOS are run first: what they share, `window.noodleos.toolkit` and the
+  -- like, is there for the others to use. Which is asked first to open a file is the page's to say.)
+  pure (BuiltinPlugins.always <> (if Env.hasNoLogin env then [] else BuiltinPlugins.withLogins) <> files)
 
 
 -- | Who the session is: only someone signed in goes on.

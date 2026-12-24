@@ -482,6 +482,25 @@ function cableInit() {
     // Before anything under the pointer hears of it: a release nobody passes on still ends the drag.
     document.addEventListener('mousemove', onCableMove, true);
     document.addEventListener('mouseup', onCableUp, true);
+    // A cable is drawn over the port it leaves from, and would take the press
+    // meant for the port: a second cable couldn't be started from an output
+    // that has one. A press on a cable within an output is the output's.
+    document.addEventListener('mousedown', e => {
+        if (!(e.target instanceof SVGPathElement) || !e.target.classList.contains('node-cable'))
+            return;
+        for (const [windowId, recs] of portRegistry)
+            for (const r of recs) {
+                if (r.kind !== 'output' || r.hidden)
+                    continue;
+                const box = r.el.getBoundingClientRect();
+                if (e.clientX < box.left || e.clientX > box.right || e.clientY < box.top || e.clientY > box.bottom)
+                    continue;
+                e.stopPropagation();
+                e.preventDefault();
+                beginDrag(windowId, r.portName);
+                return;
+            }
+    }, true);
     window.addEventListener('blur', endDrag);
 }
 function addCable(cableId, fromWindowId, toWindowId, toPortName, fromPortName = '') {

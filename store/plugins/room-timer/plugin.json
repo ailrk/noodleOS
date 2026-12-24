@@ -1,0 +1,12 @@
+{
+  "name": "Room timer",
+  "summary": "A countdown the whole room sees.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "rooms"
+  ],
+  "entry": "room-timer.js"
+}

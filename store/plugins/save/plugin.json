@@ -1,0 +1,12 @@
+{
+  "name": "Save",
+  "summary": "Writes what arrives on its cable to a file.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "cables"
+  ],
+  "entry": "save.js"
+}

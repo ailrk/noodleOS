@@ -1,0 +1,12 @@
+{
+  "name": "File picker",
+  "summary": "Lists a folder and sends the file you click down a cable.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "cables"
+  ],
+  "entry": "file-picker.js"
+}

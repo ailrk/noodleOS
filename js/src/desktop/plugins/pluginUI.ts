@@ -69,6 +69,8 @@ import * as Seats from '../windows/seats.js';
 import * as Presence from '../windows/presence.js';
 import * as Channels from '../windows/channel.js';
 import * as NodeGraph from '../windows/nodeGraph.js';
+import { currentFolder } from './folder.js';
+import * as LiveFolder from '../../ui/liveFolder.js';
 import type { WindowHandle, WindowOptions } from '../../ui/window.js';
 export type { WindowHandle } from '../../ui/window.js';
 export type { SharedValue, SharedText } from '../windows/workspace.js';
@@ -86,6 +88,8 @@ export interface PluginUI {
   notify(msg: string, kind?: 'info' | 'error'): void;
   fetch(path: string, opts?: RequestInit): Promise<Response>;
   selectedFiles(): string[];
+  /** The folder the file view shows: its storage, its path (empty: the top) and its name. Null on Home. */
+  folder(): { targetId: string; path: string; name: string } | null;
   refresh(): void;
   /** Have a plugin that opens this kind of thing open it. False: none does. */
   open(kind: string, subject: unknown): boolean;
@@ -207,8 +211,12 @@ export function createPluginUI(pluginName: string, windowDefaults: WindowOptions
       ).map(el => el.dataset.path!);
     },
 
+    folder() {
+      return currentFolder();
+    },
+
     refresh() {
-      htmx.ajax('GET', '/', { target: '#index', swap: 'none' });
+      LiveFolder.refresh();
     },
 
     open,

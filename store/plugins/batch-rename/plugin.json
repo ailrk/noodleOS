@@ -1,0 +1,12 @@
+{
+  "name": "Rename many",
+  "summary": "Rename the selected files, or all in a folder, by one rule.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "batch-rename.js"
+}

@@ -1,7 +1,8 @@
 // What the viewers that come with noodleOS share (the files beside this one):
 // a viewer's window, a file's bytes and saving them, zip archives read and
 // written, and Office's XML read by its local names. It's there for other
-// plugins that read files too, as `window.noodleos.viewers`.
+// plugins that read files too, as `window.noodleos.viewers`; and what works on
+// the files of a storage (list, read, write, rename, remove) as `window.noodleos.files`.
 //
 // Nothing here is fetched from anywhere, and there's no library: an Office
 // file is a zip of XML, and the browser unzips (DecompressionStream) and
@@ -64,12 +65,50 @@
     for (const part of parts) { all.set(part, at); at += part.length; }
     return all;
   };
-  /** Put `content` (bytes, or text) in the file's place. It fails with what the storage said. */
-  const save = async (params, content) => {
-    const res = await fetch(`/files/content?file=${encodeURIComponent(params.filePath)}`,
-      { method: 'PUT', headers: { 'X-NoodleOS-TargetId': params.targetId, 'Content-Type': 'application/octet-stream' }, body: content });
+  // ---------------------------------------------------------------------
+  // Files, for plugins that work on more than the one they're handed: what's
+  // in a folder, a file read and written, folders made, files renamed and
+  // removed. A storage is named by its id (`targetId`), a file by its path
+  // as the page writes paths (`filePath`: from the storage's top, percent-
+  // encoded as one piece; the top itself is ''). Each does what the person
+  // using the page may do there, and fails with what the storage said.
+  // ---------------------------------------------------------------------
+  const enc = encodeURIComponent;
+  const asked = async (address, options = {}) => {
+    const res = await fetch(address, options);
     if (!res.ok) throw new Error((await res.text().catch(() => '')).replace(/<[^>]*>/g, ' ').trim().slice(0, 200) || T('the storage answered {status}', { status: res.status }));
+    return res;
   };
+  const changing = (target, more = {}) => ({ headers: { 'X-NoodleOS-TargetId': target, ...more } });
+  const files = {
+    /** A path as it reads ("my docs/a.txt"), and the path that reads so. */
+    plain: path => decodeURIComponent(path),
+    path: plain => enc(plain),
+    /** The path of `names` under a folder; a path's last name; the folder it's in. */
+    join: (dir, ...names) => enc([decodeURIComponent(dir), ...names].filter(Boolean).join('/')),
+    name: path => decodeURIComponent(path).split('/').pop(),
+    parent: path => enc(decodeURIComponent(path).split('/').slice(0, -1).join('/')),
+    /** Where a file's bytes are served: for `fetch`, an <img>, a <video>. */
+    url: (target, path) => `/serve?file=${enc(path)}&target=${enc(target)}`,
+    /** What's in a folder: [{ name, path, dir, size, mtime, mime }]. */
+    list: async (target, dir = '') => (await asked(`/files/list?target=${enc(target)}${dir ? '&dir=' + enc(dir) : ''}`)).json(),
+    /** Every file under a folder, those of its folders too: `each(file)` as they're found. */
+    async walk(target, dir, each) {
+      for (const file of await files.list(target, dir)) { if (file.dir) await files.walk(target, file.path, each); else await each(file); }
+    },
+    read: async (target, path) => new Uint8Array(await (await asked(files.url(target, path))).arrayBuffer()),
+    /** Put `content` (bytes, a Blob, or text) at a path: a new file, or in place of the one there. */
+    write: (target, path, content) => asked(`/files/content?file=${enc(path)}`, { method: 'PUT', body: content, ...changing(target, { 'Content-Type': 'application/octet-stream' }) }),
+    /** Make a folder, and those above it that aren't there. One that's there is left as it is. */
+    folder: (target, path) => asked(`/files/folder?file=${enc(path)}`, { method: 'PUT', ...changing(target) }),
+    /** Give a file another name, in the folder it's in. */
+    rename: (target, path, name) => asked('/files/rename', { method: 'POST', body: `old=${enc(path)}&new=${enc(name)}`, ...changing(target, { 'Content-Type': 'application/x-www-form-urlencoded' }) }),
+    remove: (target, paths) => asked('/files/delete?' + [paths].flat().map(p => 'file=' + enc(p)).join('&'), { method: 'DELETE', ...changing(target) }),
+    /** A size as people read one. */
+    size: n => n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB',
+  };
+  /** Put `content` (bytes, or text) in the file's place. It fails with what the storage said. */
+  const save = (params, content) => files.write(params.targetId, params.filePath, content);
   /**
    * What a viewer that edits has in its bar: a Save button, lit while there's
    * something to save (Ctrl+S does the same). `content` gives what to save.
@@ -96,9 +135,9 @@
     h('i', { class: 'bx bx-edit-alt' }));
   /** The address of a file beside this one (a picture a page names). */
   const beside = (params, relative) => {
-    const dir = params.filePath.split('/').slice(0, -1);
+    const dir = decodeURIComponent(params.filePath).split('/').slice(0, -1);
     for (const part of relative.split('/')) { if (part === '..') dir.pop(); else if (part && part !== '.') dir.push(part); }
-    return `/serve?file=${encodeURIComponent(dir.join('/'))}&target=${encodeURIComponent(params.targetId)}`;
+    return files.url(params.targetId, enc(dir.join('/')));
   };
   const safeLink = url => /^(https?:|mailto:)/i.test(url) ? url : null;
 
@@ -204,5 +243,6 @@
   const rid = el => { for (const a of el?.attributes ?? []) if (a.localName === 'id' && /relationships$/.test(a.namespaceURI ?? '')) return a.value; return null; };
   const EMU = 9525;       // Office's units to a pixel
 
+  window.noodleos.files = files;
   window.noodleos.viewers = { frame, bytesOf, save, saver, editButton, beside, safeLink, readable, unzip, zip, packed, kids, kid, all, attr, rid, EMU };
 })();

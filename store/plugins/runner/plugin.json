@@ -1,0 +1,14 @@
+{
+  "name": "Runner",
+  "summary": "An endless runner for several players, each on their own device.",
+  "description": "Every controller cabled into the game adds a runner. Jump the crates, duck the drones; it keeps getting faster, and the last one running wins. Each device runs the game itself and only what must agree is synced, so nobody waits on the network.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "games",
+    "multiplayer"
+  ],
+  "entry": "runner.js"
+}

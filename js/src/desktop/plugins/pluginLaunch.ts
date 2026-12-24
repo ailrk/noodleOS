@@ -22,6 +22,7 @@ import * as Workspace from '../windows/workspace.js';
 import { createPluginUI } from './pluginUI.js';
 import * as NodeGraph from '../windows/nodeGraph.js';
 import * as PluginLog from './pluginLog.js';
+import { FOLDER, currentFolder } from './folder.js';
 
 /** The file an entry runs on; empty for a space entry or a desktop tool. `url`: where its bytes are served. */
 export interface FileParams { filePath: string; fileName: string; mimeType: string; targetId: string; url: string }
@@ -30,6 +31,14 @@ const NO_FILE: FileParams = { filePath: '', fileName: '', mimeType: '', targetId
 /** A file in a storage, as entries are given it. */
 export function fileParams(targetId: string, filePath: string, fileName: string, mimeType: string): FileParams {
   return { filePath, fileName, mimeType, targetId, url: `/serve?file=${encodeURIComponent(filePath)}&target=${encodeURIComponent(targetId)}` };
+}
+
+export { FOLDER } from './folder.js';
+
+/** The folder the file view shows, as entries are given a file. Null where none is shown (Home). */
+function folderParams(): FileParams | null {
+  const here = currentFolder();
+  return here && { filePath: here.path, fileName: here.name, mimeType: FOLDER, targetId: here.targetId, url: '' };
 }
 
 /** Is an entry for this file? By its type's start, or by its name's ending. */
@@ -44,17 +53,25 @@ export interface PluginEntry { label: string; icon: string; run(): void }
 /** A desktop tool. `key` identifies it in the workspace doc (its icon position). */
 export interface DesktopTool { key: string; pluginName: string; label: string; icon: string; /** A node: each launch opens another. */ node: boolean; /** The box on Home it starts in. */ group?: string; run(at?: unknown): void }
 
+/**
+ * The plugins, those someone added before those that come with noodleOS
+ * (which are run first, for the others to build on): so a file is opened by
+ * an added viewer where there is one, and its entries are first in a menu.
+ */
 export function jsPlugins(): JsPluginDef[] {
-  return window.noodleos?._jsPlugins ?? [];
+  const all = window.noodleos?._jsPlugins ?? [];
+  const builtIn = (p: JsPluginDef) => p._file?.endsWith('(built in)') ?? false;
+  return [...all.filter(p => !builtIn(p)), ...all.filter(builtIn)];
 }
 
 /**
  * The menu entries for a file, or for an empty spot (file = null). An entry
- * with an empty mime belongs to empty spots only.
+ * with an empty mime belongs to empty spots only, and is given the folder.
  */
 export function menuEntries(file: FileParams | null): PluginEntry[] {
   const matches = (e: JsPluginEntry) => file ? isFor(e, file) : e.mime === '' && !e.ext;
-  const params  = file ?? NO_FILE;
+  // (An empty spot's entries are given the folder it's in.)
+  const params  = file ?? folderParams() ?? NO_FILE;
   const out: PluginEntry[] = [];
 
   for (const plugin of jsPlugins()) {

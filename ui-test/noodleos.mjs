@@ -21,18 +21,26 @@ function freePort() {
 }
 
 // Start noodleOS serving a new, empty folder, asking for logins (`secret`
-// makes the first admin). What comes back: where it is (`url`), the folder
+// makes the first admin), with these plugin files besides its own (`plugins`).
+// What comes back: where it is (`url`), the folder
 // (`folder`), and `stop`, which ends it and removes the folder.
-export async function start({ secret }) {
+export async function start({ secret, plugins = [] }) {
   const home = mkdtempSync(join(tmpdir(), 'noodleos-ui-files-'))
   const port = await freePort()
   let said = ''
-  const child = spawn(process.env.NOODLEOS_BIN ?? 'noodleos', ['--port', String(port), '--fs', home, '--state', ':memory:'],
+  const child = spawn(process.env.NOODLEOS_BIN ?? 'noodleos', ['--port', String(port), '--fs', home, '--state', ':memory:', ...plugins.flatMap(file => ['--plugin-js', file])],
     { cwd: process.env.NOODLEOS_CWD, env: { ...process.env, NOODLEOS_SETUP_SECRET: secret }, stdio: ['ignore', 'pipe', 'pipe'] })
   child.stdout.on('data', chunk => { said += chunk })
   child.stderr.on('data', chunk => { said += chunk })
   const ended = new Promise(resolve => child.once('exit', resolve))
-  const stop = async () => { child.kill(); await ended; rmSync(home, { recursive: true, force: true }) }
+  // (Asked to end, and made to if it hasn't within a few seconds: a test isn't held up by a program that won't go.)
+  const stop = async () => {
+    child.kill()
+    const made = setTimeout(() => child.kill('SIGKILL'), 5000)
+    await ended
+    clearTimeout(made)
+    rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+  }
   const url = `http://127.0.0.1:${port}`
   // It's there when it answers.
   for (let tries = 0; ; tries++) {

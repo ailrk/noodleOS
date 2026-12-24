@@ -1,0 +1,12 @@
+{
+  "name": "Checksum",
+  "summary": "A file's SHA-256, SHA-1 and SHA-512, and whether one you paste matches.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "checksum.js"
+}

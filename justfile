@@ -88,6 +88,18 @@ test_js:
 alias testjs := test_js
 
 
+# The plugins of store/plugins, each used through the page as the UI tests are
+# run (needs Chromium). The program is the one cabal built, unless NOODLEOS_BIN names another.
+test_plugins:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  if [ -z "${NOODLEOS_BIN:-}" ]; then
+    just buildjs && cabal build noodleos:exe:noodleos
+    export NOODLEOS_BIN="$(cabal list-bin noodleos)"
+  fi
+  export NOODLEOS_CWD="${NOODLEOS_CWD:-$PWD/noodleos}"
+  node --test --test-concurrency=2 --test-timeout=180000 store/plugins/*.test.mjs
+
 # The website, into _site/: the front page and the wiki made from doc/ (site/build.mjs).
 site:
   node site/build.mjs
@@ -133,7 +145,8 @@ test_ui:
   fi
   export NOODLEOS_CWD="${NOODLEOS_CWD:-$PWD/noodleos}"
   # (A file or two at a time: each has a noodleOS and a browser of its own.)
-  node --test --test-concurrency=2 ui-test/*.test.mjs
+  # (A test that takes minutes has stalled: it's ended, and says so.)
+  node --test --test-concurrency=2 --test-timeout=180000 ui-test/*.test.mjs
 
 
 # The program that keeps a folder on someone's machine the same as one here

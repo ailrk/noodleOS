@@ -1,0 +1,12 @@
+{
+  "name": "Inbox",
+  "summary": "Paste or drop things into a folder as files.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "inbox.js"
+}

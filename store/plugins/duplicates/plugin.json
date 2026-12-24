@@ -1,0 +1,12 @@
+{
+  "name": "Find duplicates",
+  "summary": "Files under a folder that are the same, byte for byte.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "duplicates.js"
+}

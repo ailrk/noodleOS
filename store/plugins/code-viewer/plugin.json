@@ -1,0 +1,12 @@
+{
+  "name": "Code viewer",
+  "summary": "Source files open with numbered lines and colour.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "viewers"
+  ],
+  "entry": "code-viewer.js"
+}

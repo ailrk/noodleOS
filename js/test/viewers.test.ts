@@ -36,7 +36,7 @@ const all = (n: Node | string | (Node | string)[], tag: string): Node[] =>
 /** What `n` is, as tags: <ul><li>…</li></ul> becomes ul(li(…)). Text is left out. */
 const shape = (n: Node | string | (Node | string)[]): string =>
   Array.isArray(n) ? n.map(shape).filter(Boolean).join(' ') : typeof n === 'string' ? '' : `${n.tag}${n.children.some(c => typeof c !== 'string') ? `(${shape(n.children)})` : ''}`;
-const md = (source: string) => viewers.markdown(source, { filePath: 'notes/readme.md', targetId: 't1' });
+const md = (source: string) => viewers.markdown(source, { filePath: 'notes%2Freadme.md', targetId: 't1' });
 
 // ---- CSV ---------------------------------------------------------------
 
@@ -254,8 +254,10 @@ test('markdown: HTML in it is text, never markup', () => {
 
 test('markdown: a picture beside the file is fetched from its folder, and never from above the storage', () => {
   const [img, up] = all(md('![a](pics/a.png) ![b](../../../../etc/b.png)'), 'img');
-  assert.equal(img.attrs.src, `/serve?file=${encodeURIComponent('notes/pics/a.png')}&target=t1`);
-  assert.equal(up.attrs.src, `/serve?file=${encodeURIComponent('etc/b.png')}&target=t1`);
+  // (The file's path is as the page writes paths: percent-encoded as one piece, and so again in an address.)
+  const address = (path: string) => `/serve?file=${encodeURIComponent(encodeURIComponent(path))}&target=t1`;
+  assert.equal(img.attrs.src, address('notes/pics/a.png'));
+  assert.equal(up.attrs.src, address('etc/b.png'));
 });
 
 test('markdown: blockquotes, in blockquotes', () => {

@@ -55,7 +55,7 @@ import NoodleOS.Storage (Storage(..))
 import NoodleOS.Types (Env(..))
 import NoodleOS.Users qualified as Users
 import NoodleOS.Setup qualified as Setup
-import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, removePathForcibly)
+import System.Directory (createDirectoryIfMissing, createDirectoryLink, createFileLink, doesDirectoryExist, removePathForcibly)
 import Data.Maybe (fromJust)
 import Data.UUID qualified as UUID
 import NoodleOS.Target.File (Target(..))
@@ -776,6 +776,24 @@ spec = describe "Access" do
     -- Whatever it fails with: not only noodleOS's own errors.
     Left _ <- tryAny (runNoodleOS env (Record.withHistory sid (Record.OpDelete tid [file]) (throwIO (userError "the disk is gone"))))
     (elem (Record.OpDelete tid [file], False) <$> noted) `shouldReturn` True
+
+  it "a plugin is told what's in a folder, and makes one, only where the session may" do
+    (env, _) <- setup
+    sid <- sessionOf env "ann" [("docs", [List, Read, Write])]
+    -- What's in a folder she may list, as data: each file by its name and its path.
+    listed <- run env (File.listFiles sid ConfirmLogin (Just tid) (Just (ClientPath "/docs")))
+    let said key = [ v | Aeson.Array files <- [listed], Aeson.Object o <- toList files, Just (Aeson.String v) <- [KeyMap.lookup key o] ]
+    said "name" `shouldContain` ["a.txt"]
+    said "path" `shouldContain` ["docs%2Fa.txt"]
+    -- Not one she may not.
+    Left _ <- runNoodleOS env (File.listFiles sid ConfirmLogin (Just tid) (Just (ClientPath "/private")))
+    -- A folder, and the one it's in, where she may write. Made again, it's as it was.
+    let deep = Just (ClientPath "/docs/new/deep")
+    _ <- run env (File.putFolder sid ConfirmLogin ConfirmReadOnly (Just tid) deep)
+    doesDirectoryExist (root <> "docs/new/deep") `shouldReturn` True
+    _ <- run env (File.putFolder sid ConfirmLogin ConfirmReadOnly (Just tid) deep)
+    Left _ <- runNoodleOS env (File.putFolder sid ConfirmLogin ConfirmReadOnly (Just tid) (Just (ClientPath "/private/new")))
+    doesDirectoryExist (root <> "private/new") `shouldReturn` False
 
   it "a new password logs out whoever was signed in with the old one, wherever it's set from" do
     (env, _) <- setup

@@ -6,7 +6,8 @@ is one, and the ones that come with noodleOS are written the same way as yours.
 On this page: [loading one](#loading-a-plugin) · [what it can add](#what-a-plugin-can-add) ·
 [windows](#windows) · [sync levels](#sync-levels) · [shared state](#shared-state) ·
 [nodes and cables](#nodes-and-cables) · [data on a cable](#data-on-a-cable) ·
-[people](#people-seats-and-messages) · [the `ui` object](#the-ui-object) ·
+[people](#people-seats-and-messages) · [working with files](#working-with-files) ·
+[the `ui` object](#the-ui-object) ·
 [what comes with noodleOS](#what-comes-with-noodleos)
 
 ## Loading a plugin
@@ -70,8 +71,11 @@ viewer:      [{ mime: 'application/x-tar', ext: ['tar'], script: async (file, ui
 ```
 
 - `mime` matches by prefix (`image` matches `image/png`). `ext` matches the file's ending
-  (`['docx']`), for kinds a server doesn't always name. An empty `mime` in `contextMenu`
-  puts the entry in the menu of empty space.
+  (`['docx']`), for kinds a server doesn't always name.
+- A folder's kind is `inode/directory`: an entry with that `mime` is in a folder's menu.
+- An empty `mime` in `contextMenu` puts the entry in the menu of an empty spot. Its script
+  is given the folder that's open, as a file is: `filePath` is the folder's path (empty at
+  the storage's top), `mimeType` is `inode/directory`.
 - `script(file, ui)` gets the file: `filePath`, `fileName`, `mimeType`, `targetId` (its
   storage) and `url` (its bytes: `fetch(file.url)`).
 - `url` opens in a new tab, with `{file_path}`, `{file_name}`, `{mime_type}` and
@@ -290,6 +294,43 @@ document like any other, on every device that has it. Don't keep secrets in it.
 never sees them. Use it for what needn't be remembered (a chat line, a cursor), and
 `win.state` for what must.
 
+## Working with files
+
+A script is handed one file. To work on more (a folder's files, a new file, a rename),
+use `window.noodleos.files`. Everything it does is done as the person using the page, so
+it can do no more than they can, and it fails with what the storage said.
+
+A storage is named by its id (`targetId`) and a file by its path as the page writes
+paths (`filePath`): from the storage's top, percent-encoded as one piece. The top is `''`.
+
+| | |
+| --- | --- |
+| `files.list(target, dir)` | What's in a folder: `[{ name, path, dir, size, mtime, mime }]` |
+| `files.walk(target, dir, each)` | Every file under a folder, its folders' too |
+| `files.read(target, path)` | A file's bytes, as a `Uint8Array` |
+| `files.url(target, path)` | Where its bytes are served: for `fetch`, an `<img>`, a `<video>` |
+| `files.write(target, path, content)` | Put bytes, a `Blob` or text at a path: a new file, or in place of the one there |
+| `files.folder(target, path)` | Make a folder, and those above it that aren't there |
+| `files.rename(target, path, name)` | Another name, in the same folder |
+| `files.remove(target, paths)` | Delete files or folders |
+| `files.join(dir, ...names)`, `files.name(path)`, `files.parent(path)` | Paths put together and taken apart |
+| `files.plain(path)`, `files.path(plain)` | A path as it reads (`my docs/a.txt`), and back |
+| `files.size(n)` | A size as people read one (`1.4 MB`) |
+
+`ui.folder()` gives the folder the file view shows (`{ targetId, path, name }`, or null on
+Home), `ui.selectedFiles()` the paths selected in it, and `ui.refresh()` shows the folder
+again after you've changed it.
+
+```js
+const F = window.noodleos.files;
+const here = ui.folder();
+for (const f of await F.list(here.targetId, here.path))
+  if (f.name.endsWith('.tmp')) await F.remove(here.targetId, f.path);
+ui.refresh();
+```
+
+Zip archives are read and made by `window.noodleos.viewers` (`unzip`, `zip`, `packed`).
+
 ## The `ui` object
 
 Every script, tool and node is handed `ui`:
@@ -303,7 +344,8 @@ Every script, tool and node is handed `ui`:
 | `ui.notify(message, 'info' \| 'error')` | A notification |
 | `ui.fetch(path, options)` | `fetch` against the noodleOS server, as the person using it |
 | `ui.selectedFiles()` | Paths of the selected files |
-| `ui.refresh()` | Reload the file list |
+| `ui.folder()` | The folder the file view shows: `{ targetId, path, name }`, or null on Home |
+| `ui.refresh()` | Show the folder again, as it is now |
 | `ui.open(kind, subject)` | Have a plugin that opens this kind of thing open it |
 | `ui.spawn(plugin, { at, into })` | Open another node plugin's window |
 | `ui.me()`, `ui.people()`, `ui.onPeople(cb)` | Who this is, and who else is in the workspace |
@@ -316,6 +358,7 @@ Besides `ui`, on `window.noodleos`:
 | --- | --- |
 | `t(text, { name: value })` | The text in the person's language where there's a translation, `{name}` filled in |
 | `h(tag, attrs, ...children)` | An element. `style` is its CSS, an `on…` attribute a listener, `true` an attribute with no value |
+| `files` | Files of a storage: list, read, write, rename, remove ([above](#working-with-files)) |
 | `toolkit` | What the bundled tools share: `open(ui, title, w, h)`, `tabs`, `copyButton` (`js/plugins/tools/kit.js`) |
 | `viewers` | What the bundled viewers share: a window's frame, reading and saving a file, zip (`js/plugins/viewers/kit.js`) |
 | `games` | What the bundled games share: pixel art, cards, a table and its hands (`js/plugins/games/kit.js`) |
@@ -332,10 +375,26 @@ read. A web page is shown in a frame that can't reach noodleOS, and its scripts 
 until you turn them on.
 
 **Tools**, each an icon on Home: Calculator, Note (kept with the workspace, on every
-device), Clock (with a stopwatch and a timer), Calendar, Unit Converter, Colour Picker,
-Password Generator, Text Toolbox (Base64, URLs, JSON, case, lines, SHA-256), Sketch Pad,
-Photo Filter (cable a picture to it and pick a look: black and white, sepia, warm, …),
+device), Clock (with a stopwatch and a timer), Calendar (with a note for each day), Unit Converter, Colour Picker,
+Password Generator, Text Toolbox (Base64, URLs, JSON, case, lines, SHA-256), Sketch Pad
+(one sheet a room draws on together),
+Photo Filter (cable a picture to it, pick a look, set its light and colour, save a copy beside it),
 Compare Texts, and the Plugin Store.
+
+## More plugins
+
+[`store/plugins`](../store/plugins) is a list of plugins that don't come inside noodleOS,
+each a single `.js` file to drop on Settings → Plugins (or to install from a store that
+serves the folder):
+
+- **For files:** Checksum, Rename many, Folder sizes, Find duplicates, Zip, Photo info,
+  Code viewer, Hex viewer, Music, QR for a share link, Inbox.
+- **For rooms:** Checklist, Room timer, Poll, Pins.
+- **For cables:** File picker, Save, Inspector.
+- **Games:** Chess, Runner.
+
+They're also the examples to start from: each is 50 to 150 lines using only what's on
+this page.
 
 ## Telemetry
 

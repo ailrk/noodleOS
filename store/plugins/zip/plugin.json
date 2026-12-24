@@ -1,0 +1,12 @@
+{
+  "name": "Zip",
+  "summary": "Unzip an archive beside itself, and zip a folder or the selected files.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "zip.js"
+}

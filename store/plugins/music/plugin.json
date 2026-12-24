@@ -1,0 +1,12 @@
+{
+  "name": "Music",
+  "summary": "A folder's sound files as a playlist.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "media"
+  ],
+  "entry": "music.js"
+}

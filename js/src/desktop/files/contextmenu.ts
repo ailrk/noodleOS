@@ -196,7 +196,7 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
     menu.appendChild(del);
   }
 
-  const plugins = pluginItems(Plugins.fileParams(getActiveTargetId() ?? '', path, item.dataset.name ?? '', item.dataset.mime ?? ''));
+  const plugins = pluginItems(Plugins.fileParams(getActiveTargetId() ?? '', path, item.dataset.name ?? '', item.dataset.ftype === 'dir' ? Plugins.FOLDER : item.dataset.mime ?? ''));
   if (plugins.length > 0) {
     menu.appendChild(document.createElement('hr'));
     for (const el of plugins) menu.appendChild(el);

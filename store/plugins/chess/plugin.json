@@ -1,0 +1,14 @@
+{
+  "name": "Chess",
+  "summary": "Chess for two, at a board everyone in the room sees.",
+  "description": "A board that follows its players across tabs and devices. Legal moves only: castling, en passant, promotion, checkmate and the draws. Shows what each side has taken and who's ahead. Its output is the game, move by move, for other windows to read.",
+  "version": "1.1.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "games",
+    "two players"
+  ],
+  "entry": "chess.js"
+}
