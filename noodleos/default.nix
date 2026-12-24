@@ -51,6 +51,6 @@ mkDerivation {
     tasty-bench text time unliftio uuid
   ];
   doHaddock = false;
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos";
 }

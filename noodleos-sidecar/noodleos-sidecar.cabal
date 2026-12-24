@@ -1,6 +1,7 @@
 cabal-version:            3.0
 name:                     noodleos-sidecar
 version:                  0.1.0.0
+license:                  AGPL-3.0-only
 synopsis:                 The noodleOS backend plugin protocol, and a runtime for plugins written in Haskell
 author:                   Ailrk
 maintainer:               jimmy@ailrk.com

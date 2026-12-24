@@ -1,6 +1,7 @@
 cabal-version:            3.0
 name:                     noodleos
 version:                  0.1.3.0
+license:                  AGPL-3.0-only
 author: Ailrk
 maintainer:               jimmy@ailrk.com
 build-type:               Simple

@@ -1,6 +1,7 @@
 cabal-version:            3.0
 name:                     noodleos-oauth
 version:                  0.1.0.0
+license:                  AGPL-3.0-only
 synopsis:                 Signing in to services and calling their APIs, for noodleOS backend plugins
 author:                   Ailrk
 maintainer:               jimmy@ailrk.com

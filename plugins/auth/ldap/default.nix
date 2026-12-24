@@ -18,6 +18,6 @@ mkDerivation {
     base directory filepath hspec network process
   ];
   description = "An auth plugin for noodleOS: passwords checked against an LDAP directory";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-auth-ldap";
 }

@@ -1,6 +1,7 @@
 cabal-version:            3.0
 name:                     noodleos-gdrive
 version:                  0.1.0.0
+license:                  AGPL-3.0-only
 synopsis:                 Google Drive for noodleOS, as a backend plugin
 author:                   Ailrk
 maintainer:               jimmy@ailrk.com

@@ -20,6 +20,6 @@ mkDerivation {
     vector
   ];
   description = "SFTP for noodleOS, as a backend plugin";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-sftp";
 }

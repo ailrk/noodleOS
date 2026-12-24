@@ -20,6 +20,6 @@ mkDerivation {
     warp
   ];
   description = "WebDAV for noodleOS, as a backend plugin";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-webdav";
 }

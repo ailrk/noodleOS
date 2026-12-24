@@ -20,6 +20,6 @@ mkDerivation {
     text
   ];
   description = "NFS exports for noodleOS, as a backend plugin";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-nfs";
 }

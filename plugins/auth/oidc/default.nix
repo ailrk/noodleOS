@@ -23,6 +23,6 @@ mkDerivation {
     noodleos-sidecar text time wai warp
   ];
   description = "An auth plugin for noodleOS: signing in through an OpenID Connect provider (Google, Microsoft, any other)";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-auth-oidc";
 }

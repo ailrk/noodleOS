@@ -12,5 +12,5 @@ mkDerivation {
     aeson base bytestring hspec process stm text
   ];
   description = "The noodleOS backend plugin protocol, and a runtime for plugins written in Haskell";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
 }

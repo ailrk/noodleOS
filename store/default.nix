@@ -18,6 +18,6 @@ mkDerivation {
     wai-extra
   ];
   description = "A plugin store for noodleOS: a folder of plugins, served";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-store";
 }

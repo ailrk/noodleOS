@@ -9,5 +9,5 @@ mkDerivation {
     aeson base bytestring containers noodleos-sidecar QuickCheck text
   ];
   description = "What every noodleOS storage must do, as a property its tests run";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
 }

@@ -24,6 +24,6 @@ mkDerivation {
     noodleos-sidecar-contract process QuickCheck stm text time wai warp
   ];
   description = "Google Drive for noodleOS, as a backend plugin";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-gdrive";
 }

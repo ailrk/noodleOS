@@ -20,6 +20,6 @@ mkDerivation {
     noodleos-sidecar stm text wai warp
   ];
   description = "OneNote notebooks for noodleOS, as a backend plugin";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-onenote";
 }

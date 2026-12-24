@@ -11,5 +11,5 @@ mkDerivation {
     http-client http-types jwt memory noodleos-sidecar text time
   ];
   description = "Signing in to services and calling their APIs, for noodleOS backend plugins";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
 }

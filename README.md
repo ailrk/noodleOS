@@ -129,4 +129,4 @@ settings, including storage, can also be changed in the browser under Settings.
 
 ## License
 
-See [LICENSE](./LICENSE).
+[AGPL-3.0](./LICENSE). If you run a changed noodleOS for other people, you owe them its source.

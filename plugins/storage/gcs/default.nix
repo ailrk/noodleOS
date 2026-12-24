@@ -22,6 +22,6 @@ mkDerivation {
     QuickCheck stm text wai warp
   ];
   description = "Google Cloud Storage buckets for noodleOS, as a backend plugin";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-gcs";
 }

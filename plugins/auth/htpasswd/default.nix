@@ -13,6 +13,6 @@ mkDerivation {
   executableHaskellDepends = [ base noodleos-sidecar ];
   testHaskellDepends = [ base directory filepath hspec ];
   description = "An auth plugin for noodleOS: passwords checked against an htpasswd file";
-  license = "unknown";
+  license = lib.licenses.agpl3Only;
   mainProgram = "noodleos-auth-htpasswd";
 }
