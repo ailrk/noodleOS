@@ -15,6 +15,7 @@ import Viewer from '../../ui/viewer.js';
 import * as Plugins from '../plugins/pluginLaunch.js';
 import * as Editor from './editor.js';
 import { iconEl } from '../../ui/fileArt.js';
+import * as Wallpaper from '../../ui/wallpaper.js';
 
 function openViewer(path: string, mime: string) {
   const targetId = Client.getCurrentTargetId();
@@ -173,6 +174,12 @@ function buildMenu1(item: HTMLElement, readOnly: boolean): HTMLElement {
         );
         Home.refresh();
       }));
+      if ((item.dataset.mime ?? '').startsWith('image/')) {
+        menu.appendChild(makeClickItem(tr('Set as wallpaper'), 'bx-image', async () => {
+          const res = await fetch(`/serve?file=${enc}&target=${encodeURIComponent(targetId)}`);
+          if (res.ok) await Wallpaper.set(await res.blob(), item.dataset.name ?? 'wallpaper');
+        }));
+      }
     }
   }
 

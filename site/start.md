@@ -103,3 +103,4 @@ Every kind of storage and its settings: [Storage](../doc/storage.md).
 - [Login and users](../doc/login.md): who may do what.
 - [The desktop](../doc/desktop.md): Home, windows, rooms, chat, games.
 - [JavaScript plugins](../doc/plugins.md): write a tool, a viewer or a game.
+- [Plugins to add](https://ailrk.github.io/noodleOS/store/): the same list the Plugin Store tool on Home shows.

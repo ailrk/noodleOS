@@ -14,6 +14,7 @@ import Viewer from '../../ui/viewer.js';
 import * as Plugins from '../plugins/pluginLaunch.js';
 import * as Editor from './editor.js';
 import { iconEl } from '../../ui/fileArt.js';
+import * as Wallpaper from '../../ui/wallpaper.js';
 function openViewer(path, mime) {
     const targetId = Client.getCurrentTargetId();
     if (targetId)
@@ -157,6 +158,13 @@ function buildMenu1(item, readOnly) {
                 Workspace.addHLink(targetId, path, path, item.dataset.mime ?? '', item.dataset.ftype ?? 'file', item.dataset.mtime ?? '', item.dataset.atime ?? '', item.dataset.size ?? '0', item.dataset.name ?? null);
                 Home.refresh();
             }));
+            if ((item.dataset.mime ?? '').startsWith('image/')) {
+                menu.appendChild(makeClickItem(tr('Set as wallpaper'), 'bx-image', async () => {
+                    const res = await fetch(`/serve?file=${enc}&target=${encodeURIComponent(targetId)}`);
+                    if (res.ok)
+                        await Wallpaper.set(await res.blob(), item.dataset.name ?? 'wallpaper');
+                }));
+            }
         }
     }
     menu.appendChild(makeClickItem(t.details, 'bx-detail', () => {

@@ -15,13 +15,19 @@ select several (drag a rectangle over them, or Ctrl-click), right-click and choo
 **Put in a box**. Click a box to see what's in it; drop icons on it to add them, and drag
 one out of the open box to put it back on the desktop. A selection also moves together.
 
+A picture behind it all: **Set as wallpaper** in a picture's menu, or Settings. It's that
+browser's own.
+
+More tools and games than come built in are in the **Plugin Store** on Home: see
+[what's there](https://ailrk.github.io/noodleOS/store/).
+
 ## Windows and workspaces
 
 Windows move, resize, minimise to the taskbar and maximise. **Workspaces** (bottom left)
 keep separate sets of windows, each with its own Home.
 
 Windows can be joined with **cables**: drag from the dot by a window's title to another
-window. A photo cabled to Photo Filter shows there with a look you pick; a game table
+window. A photo cabled to Photo Filter (of the Images plugin) shows there with a look you pick; a game table
 cabled to the Scoreboard has its rounds added up. What can be cabled to what is up to the plugins:
 see [nodes and cables](plugins.md#nodes-and-cables).
 

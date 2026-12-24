@@ -94,10 +94,12 @@
   document.body.classList.toggle('in-frame', framed);
   const KINDS = { js: t('Tool'), backend: t('Storage backend') };
   const size = n => n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : (n / 1048576).toFixed(1) + ' MB';
+  // (Everything is asked for beside this page: so it's the same served by noodleos-store or as plain files in a folder of a site.)
+  const fileOf = (p, file) => new URL(`files/${p.id}/${file.path}`, location.href.split('#')[0]).href;
   const api = async path => { const res = await fetch(path); if (!res.ok) throw new Error(await res.text() || res.status); return res.json(); };
   /** A plugin's icon: its picture if it names one among its files, else its first letter. */
   const iconOf = (p, big) => /\.(png|jpe?g|svg|webp|gif)$/i.test(p.icon ?? '')
-    ? h('img', { class: 'icon' + (big ? ' big' : ''), src: `/files/${p.id}/${p.icon}`, alt: '' })
+    ? h('img', { class: 'icon' + (big ? ' big' : ''), src: `files/${p.id}/${p.icon}`, alt: '' })
     : h('div', { class: 'icon' + (big ? ' big' : '') }, (p.name.trim()[0] ?? '?').toUpperCase());
 
   let store = { plugins: [] }, kind = '', words = '';
@@ -129,7 +131,7 @@
   async function detail(id) {
     view.replaceChildren(h('div', { class: 'note' }, t('Loading…')));
     let p;
-    try { p = await api('/api/plugins/' + encodeURIComponent(id)); }
+    try { p = await api('api/plugins/' + encodeURIComponent(id)); }
     catch { view.replaceChildren(h('button', { class: 'back', onclick: () => { location.hash = ''; } }, t('← All plugins')), h('div', { class: 'note' }, t('This plugin is no longer in the store.'))); return; }
     const entry = p.files.find(f => f.role === 'entry');
     const said = h('span', { class: 'said' });
@@ -145,9 +147,9 @@
             said.textContent = answer.ok ? t('Installed.') : (answer.why || t("It wasn't installed."));
             if (answer.ok) action.textContent = t('Installed');
           });
-          window.parent.postMessage({ type: 'noodleos-store:install', plugin: { id: p.id, name: p.name, version: p.version, url: new URL(entry.url, location.href).href, sha256: entry.sha256, size: entry.size } }, '*');
+          window.parent.postMessage({ type: 'noodleos-store:install', plugin: { id: p.id, name: p.name, version: p.version, url: fileOf(p, entry), sha256: entry.sha256, size: entry.size } }, '*');
         });
-      } else action = h('a', { class: 'btn', href: entry.url, download: entry.path.split('/').pop() }, t('Download'));
+      } else action = h('a', { class: 'btn', href: fileOf(p, entry), download: entry.path.split('/').pop() }, t('Download'));
     }
     view.replaceChildren(
       h('button', { class: 'back', onclick: () => { location.hash = ''; } }, t('← All plugins')),
@@ -177,7 +179,7 @@
 
   const route = () => { const id = decodeURIComponent(location.hash.replace(/^#\/?/, '')); if (id) detail(id); else list(); };
   window.addEventListener('hashchange', route);
-  api('/api/store').then(s => {
+  api('api/store').then(s => {
     store = s;
     document.title = s.name;
     document.getElementById('store-name').textContent = s.name;

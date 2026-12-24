@@ -1,0 +1,12 @@
+{
+  "name": "Queue",
+  "summary": "Raise a hand, see who's next, pick someone at random.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "rooms"
+  ],
+  "entry": "queue.js"
+}

@@ -44,7 +44,9 @@ export class Browser {
       // (--no-sandbox: the only pages opened are noodleOS's own, and CI machines don't allow Chromium's sandbox.)
       const child = spawn(program, ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${this.#profile}`,
         // (--disable-dev-shm-usage: CI machines give /dev/shm little room, and a page that runs out of it stalls.)
-        '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900', 'about:blank'],
+        '--no-first-run', '--no-default-browser-check', '--disable-gpu', '--no-sandbox', '--disable-dev-shm-usage', '--window-size=1280,900',
+        // (A made-up camera, microphone and screen, given without asking: for what records.)
+        '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--auto-select-desktop-capture-source=Entire screen', 'about:blank'],
         { stdio: ['ignore', 'ignore', 'pipe'] })
       let said = ''
       const giveUp = setTimeout(() => { child.kill(); reject(new Error(`${program} didn't say where it listens: ${said.slice(-300)}`)) }, 30000)

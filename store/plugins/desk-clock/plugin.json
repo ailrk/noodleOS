@@ -1,0 +1,12 @@
+{
+  "name": "Desk clock",
+  "summary": "The time and date on Home, large, in a corner.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "desktop"
+  ],
+  "entry": "desk-clock.js"
+}

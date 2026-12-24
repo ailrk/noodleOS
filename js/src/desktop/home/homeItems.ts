@@ -8,6 +8,7 @@
 import * as Workspace from '../windows/workspace.js';
 import type { HLink, HomeBox, HomeRef } from '../windows/workspace.js';
 import * as Plugins from '../plugins/pluginLaunch.js';
+import { registerOpener } from '../plugins/pluginUI.js';
 import * as Editor from '../files/editor.js';
 import Viewer from '../../ui/viewer.js';
 import { fileArt, toolArt } from '../../ui/fileArt.js';
@@ -220,6 +221,16 @@ function titleOf(item: Item): string {
 
 /** A file somewhere: a link on Home is one, and so is what a search found. */
 export type FileRef = Pick<HLink, 'targetId' | 'path' | 'clientPath' | 'mime' | 'icon' | 'label'>;
+
+/**
+ * What a plugin asks for to have a file opened as it opens in the list
+ * (`ui.open('file', { targetId, path, name, mime })`, the path as `files`
+ * gives it): its viewer, or where a folder is.
+ */
+export function register(): void {
+  registerOpener('__files__', 'file', '__files__', (f: { targetId: string; path: string; name: string; mime: string }) =>
+    openLink({ targetId: f.targetId, path: decodeURIComponent(f.path), clientPath: f.path, mime: f.mime, icon: '', label: f.name }));
+}
 
 /** A link opens as its file does in storage. */
 export function openLink(lnk: FileRef): void {

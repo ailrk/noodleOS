@@ -1,0 +1,12 @@
+{
+  "name": "Shared document",
+  "summary": "A text several people write at once, with its Markdown beside it.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "rooms"
+  ],
+  "entry": "shared-document.js"
+}

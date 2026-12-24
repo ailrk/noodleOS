@@ -1,0 +1,12 @@
+{
+  "name": "Encrypt",
+  "summary": "Locks a file with a passphrase, in the browser.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "encrypt.js"
+}

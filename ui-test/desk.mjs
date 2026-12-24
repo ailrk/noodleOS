@@ -27,11 +27,12 @@ export const settled = '!document.querySelector(".htmx-request, .htmx-swapping, 
 export class Desk {
   server; browser; page
 
-  // noodleOS on a folder `prepare` has filled (with `plugins`, files of plugins that don't come with it),
+  // noodleOS on a folder `prepare` has filled (with `plugins`, files of plugins that don't come with it,
+  // and `config`, what a config file would say),
   // a browser, and the admin made and looking at the storage.
-  static async open(prepare = () => {}, { plugins = [] } = {}) {
+  static async open(prepare = () => {}, { plugins = [], config = '' } = {}) {
     const desk = new Desk()
-    desk.server = await start({ secret, plugins })
+    desk.server = await start({ secret, plugins, config })
     try {
       await prepare(desk.server.folder)
       desk.browser = await Browser.start()

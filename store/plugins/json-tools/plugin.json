@@ -1,0 +1,12 @@
+{
+  "name": "JSON tools",
+  "summary": "Query JSON by a path, compare two, convert to and from CSV.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "data"
+  ],
+  "entry": "json-tools.js"
+}

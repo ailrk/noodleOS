@@ -1,0 +1,12 @@
+{
+  "name": "Log viewer",
+  "summary": "Follows a log file as it grows, with errors coloured and a filter.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "data"
+  ],
+  "entry": "log-viewer.js"
+}

@@ -4,7 +4,7 @@
 // Which program: NOODLEOS_BIN, else `noodleos` on the PATH. (A development
 // build reads its pages' files from where it's run: NOODLEOS_CWD says where.)
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -21,14 +21,17 @@ function freePort() {
 }
 
 // Start noodleOS serving a new, empty folder, asking for logins (`secret`
-// makes the first admin), with these plugin files besides its own (`plugins`).
+// makes the first admin), with these plugin files besides its own (`plugins`)
+// and what `config` says, as a config file would.
 // What comes back: where it is (`url`), the folder
 // (`folder`), and `stop`, which ends it and removes the folder.
-export async function start({ secret, plugins = [] }) {
+export async function start({ secret, plugins = [], config = '' }) {
   const home = mkdtempSync(join(tmpdir(), 'noodleos-ui-files-'))
   const port = await freePort()
+  const settings = join(home, '..', `noodleos-ui-config-${port}.toml`)
+  if (config) writeFileSync(settings, config)
   let said = ''
-  const child = spawn(process.env.NOODLEOS_BIN ?? 'noodleos', ['--port', String(port), '--fs', home, '--state', ':memory:', ...plugins.flatMap(file => ['--plugin-js', file])],
+  const child = spawn(process.env.NOODLEOS_BIN ?? 'noodleos', ['--port', String(port), '--fs', home, '--state', ':memory:', ...plugins.flatMap(file => ['--plugin-js', file]), ...(config ? ['--config', settings] : [])],
     { cwd: process.env.NOODLEOS_CWD, env: { ...process.env, NOODLEOS_SETUP_SECRET: secret }, stdio: ['ignore', 'pipe', 'pipe'] })
   child.stdout.on('data', chunk => { said += chunk })
   child.stderr.on('data', chunk => { said += chunk })
@@ -40,6 +43,7 @@ export async function start({ secret, plugins = [] }) {
     await ended
     clearTimeout(made)
     rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
+    rmSync(settings, { force: true })
   }
   const url = `http://127.0.0.1:${port}`
   // It's there when it answers.

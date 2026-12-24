@@ -46,6 +46,7 @@ import * as ScriptEditor from './desktop/plugins/scriptEditor.js';
 import * as DesktopContextmenu from './desktop/files/contextmenu.js';
 import * as DesktopDrag from './desktop/files/drag.js';
 import * as Editor from './desktop/files/editor.js';
+import * as HomeItems from './desktop/home/homeItems.js';
 import * as DesktopScroll from './desktop/files/scroll.js';
 import * as DesktopSelected from './desktop/files/selected.js';
 import * as DesktopSort from './desktop/files/sort.js';
@@ -100,6 +101,7 @@ document.addEventListener('DOMContentLoaded', () => {
     PluginScripts.register();
     ScriptEditor.register();
     Editor.register();
+    HomeItems.register();
     DesktopScroll.register();
     DesktopSort.register();
     document.addEventListener('click', closeDropdowns);

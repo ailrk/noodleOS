@@ -1,0 +1,12 @@
+{
+  "name": "Chart",
+  "summary": "A CSV, a table or JSON as lines, bars or a pie.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "data"
+  ],
+  "entry": "chart.js"
+}

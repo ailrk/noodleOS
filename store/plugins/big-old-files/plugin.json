@@ -1,0 +1,12 @@
+{
+  "name": "Large and old files",
+  "summary": "Everything under a folder, largest or longest untouched first, to clear out.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "big-old-files.js"
+}

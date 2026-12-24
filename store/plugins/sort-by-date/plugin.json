@@ -1,0 +1,12 @@
+{
+  "name": "Sort photos by date",
+  "summary": "Puts a folder's pictures into year and month folders.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "sort-by-date.js"
+}

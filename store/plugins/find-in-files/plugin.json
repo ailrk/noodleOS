@@ -1,0 +1,12 @@
+{
+  "name": "Find in files",
+  "summary": "Searches the text inside a folder's files.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "find-in-files.js"
+}

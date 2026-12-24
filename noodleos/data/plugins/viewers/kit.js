@@ -103,6 +103,8 @@
     folder: (target, path) => asked(`/files/folder?file=${enc(path)}`, { method: 'PUT', ...changing(target) }),
     /** Give a file another name, in the folder it's in. */
     rename: (target, path, name) => asked('/files/rename', { method: 'POST', body: `old=${enc(path)}&new=${enc(name)}`, ...changing(target, { 'Content-Type': 'application/x-www-form-urlencoded' }) }),
+    /** Move files or folders into a folder. A name that's taken there gets another ("a (1).txt"): nothing is written over. */
+    move: (target, paths, dir) => asked('/files/move', { method: 'POST', body: [paths].flat().map(p => 'src=' + enc(p)).join('&') + '&tgt=' + enc(dir), ...changing(target, { 'Content-Type': 'application/x-www-form-urlencoded' }) }),
     remove: (target, paths) => asked('/files/delete?' + [paths].flat().map(p => 'file=' + enc(p)).join('&'), { method: 'DELETE', ...changing(target) }),
     /** A size as people read one. */
     size: n => n == null ? '' : n < 1024 ? n + ' B' : n < 1048576 ? (n / 1024).toFixed(1) + ' KB' : n < 1073741824 ? (n / 1048576).toFixed(1) + ' MB' : (n / 1073741824).toFixed(2) + ' GB',

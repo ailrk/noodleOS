@@ -1,0 +1,12 @@
+{
+  "name": "Slides",
+  "summary": "A Markdown file as a deck, with the room on the same slide.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "rooms"
+  ],
+  "entry": "slides.js"
+}

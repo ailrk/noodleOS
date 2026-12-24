@@ -49,6 +49,11 @@ async function choose(file: File): Promise<void> {
   channel?.postMessage('changed');
 }
 
+/** Make a picture the wallpaper (a file's menu does: "Set as wallpaper"). */
+export function set(picture: Blob, name: string): Promise<void> {
+  return choose(new File([picture], name, { type: picture.type }));
+}
+
 async function remove(): Promise<void> {
   await write(null);
   await apply();

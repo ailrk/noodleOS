@@ -1,0 +1,12 @@
+{
+  "name": "Notebook",
+  "summary": "Cells of JavaScript with their output, and Markdown between, saved as a file.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "data"
+  ],
+  "entry": "notebook.js"
+}

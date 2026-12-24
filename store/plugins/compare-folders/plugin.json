@@ -1,0 +1,12 @@
+{
+  "name": "Compare and mirror",
+  "summary": "What differs between two folders, on one storage or two, and copy across.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "compare-folders.js"
+}

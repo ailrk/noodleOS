@@ -1,6 +1,6 @@
 // The tools on Home that keep something or write a file, held to it: a note
 // on a calendar's day is on the person's other device, a stroke on the sketch
-// pad too, and what Photo Filter and the pad save is a picture on disk.
+// pad too, and what the pad saves is a picture on disk.
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -17,7 +17,13 @@ describe('tools that keep something, or write a file', () => {
   let desk, page, other
 
   before(async () => {
-    desk = await Desk.open(folder => writeFileSync(join(folder, 'square.png'), png))
+    desk = await Desk.open(folder => {
+      writeFileSync(join(folder, 'square.png'), png)
+      // A calendar file: a meeting on the 10th of next month at 16:00, with an alarm of its own.
+      const d = new Date(), next = new Date(d.getFullYear(), d.getMonth() + 1, 10), day = `${next.getFullYear()}${String(next.getMonth() + 1).padStart(2, '0')}10`
+      writeFileSync(join(folder, 'team.ics'), ['BEGIN:VCALENDAR', 'BEGIN:VEVENT', `DTSTART:${day}T160000`, 'SUMMARY:Planning\\, all', '  of us', 'LOCATION:Room 2',
+        'BEGIN:VALARM', 'DESCRIPTION:not the title', 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'].join('\r\n'))
+    })
     page = desk.page
     await page.size(1500, 1100)
     other = await desk.loggedIn(admin.name, admin.password)
@@ -64,6 +70,26 @@ describe('tools that keep something, or write a file', () => {
     await closeAll()
   })
 
+  test("Calendar: a calendar file's events are on their days, and those that repeat on every day they fall on", async () => {
+    const out = await page.evaluate(`(() => {
+      const [weekly, monthly, counted] = noodleosCalendar.parseIcs(['BEGIN:VEVENT', 'DTSTART;VALUE=DATE:20260105', 'RRULE:FREQ=WEEKLY;INTERVAL=2;BYDAY=MO,WE;UNTIL=20260301', 'END:VEVENT',
+        'BEGIN:VEVENT', 'DTSTART:20260131T090000Z', 'RRULE:FREQ=MONTHLY', 'END:VEVENT', 'BEGIN:VEVENT', 'DTSTART:20260101T100000', 'RRULE:FREQ=DAILY;COUNT=3', 'END:VEVENT'].join('\\n'))
+      const on = (e, y, m, d) => noodleosCalendar.happensOn(e, new Date(y, m - 1, d))
+      return { weekly: [on(weekly, 2026, 1, 5), on(weekly, 2026, 1, 7), on(weekly, 2026, 1, 12), on(weekly, 2026, 1, 19), on(weekly, 2026, 1, 20), on(weekly, 2026, 3, 2), on(weekly, 2026, 1, 4)],
+        monthly: [on(monthly, 2026, 1, 31), on(monthly, 2026, 2, 28), on(monthly, 2026, 3, 31)], counted: [on(counted, 2026, 1, 1), on(counted, 2026, 1, 3), on(counted, 2026, 1, 4)] }
+    })()`)
+    assert.deepEqual(out.weekly, [true, true, false, true, false, false, false])
+    assert.deepEqual(out.monthly, [true, false, true])
+    assert.deepEqual(out.counted, [true, true, false])
+    await desk.openStorage(page)
+    await page.click(item('team.ics'))
+    await name(page, 'Calendar')
+    await page.shown(`${win('Calendar')} [data-event="Planning, all of us"]`)
+    assert.match(await page.evaluate(`document.querySelector(${JSON.stringify(win('Calendar') + ' [data-event]')}).textContent`), /16:00|4:00.*Planning, all of us · Room 2/)
+    assert.match(await page.evaluate(`document.querySelector(${JSON.stringify(win('Calendar') + ' [data-events="1"]')}).dataset.day`), /-10$/)
+    await closeAll()
+  })
+
   test("Sketch Pad: a stroke drawn is on the other device's sheet, and Save writes the sheet as a picture", async () => {
     await tool('Sketch Pad')
     await desk.openStorage(page)                    // (Save writes into the folder shown)
@@ -80,24 +106,5 @@ describe('tools that keep something, or write a file', () => {
     await page.evaluate(`[...document.querySelectorAll(${JSON.stringify(win('Sketch Pad') + ' button')})].find(b => /Save/.test(b.textContent)).click()`)
     assert.deepEqual(sizeOf(await onDisk('sketch.png')), [1200, 800])
     await closeAll()
-  })
-
-  test('Photo Filter: the copy it saves is a picture beside the first, of its size, with the look in its name', async () => {
-    await desk.openStorage(page)
-    await page.click(item('square.png'))
-    await name(page, 'square.png')
-    await drag(`${win('square.png')} .noodleos-window-title`, { x: 420, y: 400 })
-    await tool('Photo Filter')
-    await drag(`${win('Photo Filter')} .noodleos-window-title`, { x: 1100, y: 360 })
-    const ports = side => page.evaluate(`[...document.querySelectorAll(".node-port-${side}")].filter(p => p.getClientRects().length).map(p => { const r = p.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 } })`)
-    // The picture's output (the one on the left) into the filter's input.
-    await drag((await ports('output')).sort((a, b) => a.x - b.x)[0], (await ports('input'))[0])
-    await page.until(`document.querySelector(${JSON.stringify(win('Photo Filter') + ' img')})?.naturalWidth > 0`, 'the picture in the filter')
-    await page.evaluate(`[...document.querySelectorAll(${JSON.stringify(win('Photo Filter') + ' button')})].find(b => b.textContent === "Sepia").click()`)
-    await page.evaluate(`[...document.querySelectorAll(${JSON.stringify(win('Photo Filter') + ' button')})].find(b => /Save a copy/.test(b.textContent)).click()`)
-    const copy = await onDisk('square (sepia).png')
-    assert.deepEqual(sizeOf(copy), [16, 16])
-    assert.ok(!copy.equals(png), 'the copy is the first picture, unchanged')
-    assert.ok(readFileSync(join(desk.server.folder, 'square.png')).equals(png), 'the first picture was changed')
   })
 })

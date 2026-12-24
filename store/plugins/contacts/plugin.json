@@ -1,0 +1,12 @@
+{
+  "name": "Contacts",
+  "summary": "Opens contact files (.vcf).",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "data"
+  ],
+  "entry": "contacts.js"
+}

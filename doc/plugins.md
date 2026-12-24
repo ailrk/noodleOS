@@ -56,7 +56,7 @@ window.noodleos.registerPlugin({
 | `toolbar` | A button while one matching file is selected | |
 | `viewer` | What opens a matching file, in place of the built-in viewer | PDF, Markdown, CSV, Word, zip |
 | `desktop` | An icon on Home; a click runs `desktop.run(ui)` | Calculator, Colour Picker |
-| `node` | A window that takes and gives data over cables | Note, Photo Filter, the games |
+| `node` | A window that takes and gives data over cables | Note, Sketch Pad, the games |
 | `ambient` | Runs with the desktop until switched off in Settings → Plugins | Chat bubbles |
 | `opens` | Answers `ui.open(kind, subject)` from any plugin | The plugin code editor |
 
@@ -124,6 +124,9 @@ ui.open('plugin-script', script);                       // asks (false if nobody
 registerPlugin({ name: 'My editor',                     // answers
   opens: [{ kind: 'plugin-script', label: 'My editor', run(script, ui) { /* … */ } }] });
 ```
+
+`file` opens a file as a click in the list does: `ui.open('file', { targetId, path, name, mime })`.
+`edit-file` opens it in the text editor (`{ targetId, path, name }`).
 
 `plugin-script` is a plugin's code, to edit: `{ name, hash, source, run(source),
 save(source) }`. A plugin that opens it can be chosen as the editor in Settings → Plugins.
@@ -312,6 +315,7 @@ paths (`filePath`): from the storage's top, percent-encoded as one piece. The to
 | `files.write(target, path, content)` | Put bytes, a `Blob` or text at a path: a new file, or in place of the one there |
 | `files.folder(target, path)` | Make a folder, and those above it that aren't there |
 | `files.rename(target, path, name)` | Another name, in the same folder |
+| `files.move(target, paths, dir)` | Move files or folders into a folder (a taken name gets another) |
 | `files.remove(target, paths)` | Delete files or folders |
 | `files.join(dir, ...names)`, `files.name(path)`, `files.parent(path)` | Paths put together and taken apart |
 | `files.plain(path)`, `files.path(plain)` | A path as it reads (`my docs/a.txt`), and back |
@@ -375,10 +379,9 @@ read. A web page is shown in a frame that can't reach noodleOS, and its scripts 
 until you turn them on.
 
 **Tools**, each an icon on Home: Calculator, Note (kept with the workspace, on every
-device), Clock (with a stopwatch and a timer), Calendar (with a note for each day), Unit Converter, Colour Picker,
+device), Clock (with a stopwatch and a timer), Calendar (with a note for each day, and the events of `.ics` files), Unit Converter, Colour Picker,
 Password Generator, Text Toolbox (Base64, URLs, JSON, case, lines, SHA-256), Sketch Pad
 (one sheet a room draws on together),
-Photo Filter (cable a picture to it, pick a look, set its light and colour, save a copy beside it),
 Compare Texts, and the Plugin Store.
 
 ## More plugins
@@ -391,6 +394,12 @@ serves the folder):
   Code viewer, Hex viewer, Music, QR for a share link, Inbox.
 - **For rooms:** Checklist, Room timer, Poll, Pins.
 - **For cables:** File picker, Save, Inspector.
+- **Images:** one plugin of fourteen tools for pictures: crop, resize and convert, adjust,
+  Photo Filter, annotate, strip metadata, palette, compare, and batch, contact sheet, PDF
+  and GIF for many pictures at once.
+- **Signals:** one plugin of 28 windows that pass sound and pictures along cables: sources
+  (files, a tone generator, the microphone, the camera), scopes, filters, a mixer, a
+  recorder, and codes (touch-tones, Morse, a modem, slow-scan pictures).
 - **Games:** Chess, Runner.
 
 They're also the examples to start from: each is 50 to 150 lines using only what's on
@@ -424,6 +433,14 @@ click (it asks first: a plugin runs in the browser of everyone who uses the nood
 plugin_store = ["https://plugins.example.org"]
 ```
 
+With none configured, the tool shows noodleOS's own store,
+<https://ailrk.github.io/noodleOS/store/>: the plugins in `store/plugins` of the
+repository. The page is only loaded when someone opens the tool. To have no store at all:
+
+```toml
+plugin_store = ["none"]
+```
+
 A store is a folder of plugins, served by `noodleos-store` (a program of its own, in
 `store/`):
 
@@ -451,6 +468,11 @@ A JavaScript plugin (`"kind": "js"`) is one file, its `entry`. A backend plugin
 `source`, its `binaries` by platform, or both, and `setup` says what goes in the config.
 The folder is the store: a plugin put in it is there the next time someone looks.
 `store/example` is one to start from.
+
+A store can also be plain files on any web host, with nothing running. `node site/build.mjs`
+writes one from `store/plugins` into `_site/store/`: the page as `index.html`, and beside
+it `api/store`, `api/plugins/<id>` and `files/<id>/…` as files. The host has to allow
+reading from other sites (`Access-Control-Allow-Origin: *`); GitHub Pages does.
 
 The store's page works by itself in a browser, and inside noodleOS's window. Everything it
 serves is for reading by anyone (`/api/store`, `/api/plugins/<id>`, `/files/<id>/…`), so

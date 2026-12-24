@@ -1,11 +1,13 @@
-// Builds the website into _site/: the front page (site/index.html) and the
+// Builds the website into _site/: the front page (site/index.html), the plugin
+// store as plain files (_site/store/, of store/plugins), and the
 // wiki, which is the pages of doc/ and the changelog, each written out as
 // HTML with the list of pages beside it.
 //
 //   node site/build.mjs        (or: just site)
 //
 // Nothing is installed for this: the Markdown is read by site/markdown.mjs.
-import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { render, slug } from './markdown.mjs'
 
@@ -90,6 +92,30 @@ for (const [name, file, title] of pages) {
     source: `${repo}/blob/master/${file}`,
     previous: turn(pages[at - 1], 'previous'), next: turn(pages[at + 1], 'next'),
   }))
+}
+// The plugin store, as plain files: what noodleos-store answers with (store/src/NoodleOS/Store.hs), written out
+// once for the plugins of store/plugins, beside the store's own page. A noodleOS with no store named in its config
+// shows this one (js/plugins/tools/store.js).
+{
+  const from = join(root, 'store/plugins'), to = join(out, 'store'), listed = []
+  mkdirSync(join(to, 'api/plugins'), { recursive: true })
+  for (const id of readdirSync(from).sort()) {
+    if (!existsSync(join(from, id, 'plugin.json'))) continue
+    const p = JSON.parse(readFileSync(join(from, id, 'plugin.json'), 'utf8'))
+    const files = [['entry', p.entry], ['source', p.source]].filter(([, file]) => file && existsSync(join(from, id, file))).map(([role, file]) => {
+      const bytes = readFileSync(join(from, id, file))
+      mkdirSync(join(to, 'files', id), { recursive: true })
+      writeFileSync(join(to, 'files', id, file), bytes)
+      return { role, path: file, size: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'), url: `files/${id}/${file}` }
+    })
+    const brief = { id, name: p.name, summary: p.summary ?? '', version: p.version ?? '', author: p.author ?? '', kind: p.kind, tags: p.tags ?? [], icon: p.icon ?? null }
+    listed.push(brief)
+    writeFileSync(join(to, 'api/plugins', id), JSON.stringify({ ...brief, description: p.description ?? '', license: p.license ?? '', homepage: p.homepage ?? null, setup: p.setup ?? null, files,
+      readme: existsSync(join(from, id, 'README.md')) ? readFileSync(join(from, id, 'README.md'), 'utf8') : null }))
+  }
+  writeFileSync(join(to, 'api/store'), JSON.stringify({ name: 'noodleOS plugins', about: 'Plugins made for noodleOS, to add to yours.', plugins: listed }))
+  writeFileSync(join(to, 'index.html'), readFileSync(join(root, 'store/data/store.html')))
+  console.log(`${listed.length} plugins in the store`)
 }
 writeFileSync(join(out, 'wiki/search-index.js'), 'window.WIKI_INDEX = ' + JSON.stringify(index.filter(s => s.text.trim() || s.anchor)))
 writeFileSync(join(out, 'wiki/index.html'), '<!doctype html><meta http-equiv="refresh" content="0; url=start.html"><a href="start.html">Getting started</a>')

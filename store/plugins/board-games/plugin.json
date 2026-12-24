@@ -1,0 +1,12 @@
+{
+  "name": "Board games",
+  "summary": "Four in a row, Checkers, Go, Sea battle, Sudoku, Mines and Solitaire.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "games"
+  ],
+  "entry": "board-games.js"
+}

@@ -45,6 +45,10 @@ async function choose(file) {
     await apply();
     channel?.postMessage('changed');
 }
+/** Make a picture the wallpaper (a file's menu does: "Set as wallpaper"). */
+export function set(picture, name) {
+    return choose(new File([picture], name, { type: picture.type }));
+}
 async function remove() {
     await write(null);
     await apply();

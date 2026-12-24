@@ -1,0 +1,12 @@
+{
+  "name": "Stars",
+  "summary": "Mark files to find again, with tags of your own.",
+  "version": "1.0.0",
+  "author": "noodleOS",
+  "license": "AGPL-3.0-only",
+  "kind": "js",
+  "tags": [
+    "files"
+  ],
+  "entry": "stars.js"
+}

@@ -10,6 +10,7 @@
 (() => {
   const { T, h, open } = window.noodleos.toolkit;
   const MOST = 1000000;      // the server's limit for a plugin's code
+  const OURS = 'https://ailrk.github.io/noodleOS/store/';
   const sha256 = async text => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)))].map(b => b.toString(16).padStart(2, '0')).join('');
 
   window.noodleos.registerPlugin({
@@ -24,7 +25,9 @@
         let known;
         try { known = await (await ui.fetch('/plugins/stores')).json(); }
         catch { body.append(h('div', { class: 'tl-muted', style: 'padding:24px;text-align:center' }, T("The list of stores couldn't be read."))); return; }
-        const stores = known.stores.filter(url => /^https?:\/\//i.test(url));
+        // Where none is named in the config, noodleOS's own list of plugins is the store. (Named but none of them an
+        // address, as `plugin_store = ["none"]`: there's no store.)
+        const stores = known.stores.length ? known.stores.filter(url => /^https?:\/\//i.test(url)) : [OURS];
         if (stores.length === 0) {
           body.append(h('div', { style: 'padding:28px;display:flex;flex-direction:column;gap:10px;align-items:center;text-align:center' },
             h('i', { class: 'bx bx-store-alt', style: 'font-size:40px;color:var(--muted)' }),
