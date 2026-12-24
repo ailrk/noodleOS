@@ -1,8 +1,8 @@
 # Nix and NixOS
 
 ```sh
-nix run github:ailrk/filehub -- --fs ~/Documents       # try it
-nix build github:ailrk/filehub#noodleos-s3             # a plugin
+nix run github:ailrk/noodleOS -- --fs ~/Documents       # try it
+nix build github:ailrk/noodleOS#noodleos-s3             # a plugin
 ```
 
 There's no binary cache, so the first build compiles noodleOS (about ten minutes). Tests
@@ -14,7 +14,7 @@ The module runs one systemd service per entry in `services.noodleos`:
 
 ```nix
 {
-  inputs.noodleos.url = "github:ailrk/filehub";
+  inputs.noodleos.url = "github:ailrk/noodleOS";
 
   outputs = { nixpkgs, noodleos, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {

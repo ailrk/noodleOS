@@ -88,6 +88,39 @@ test_js:
 alias testjs := test_js
 
 
+# The website, into _site/: the front page and the wiki made from doc/ (site/build.mjs).
+site:
+  node site/build.mjs
+
+# The website's pictures and film, taken again of the program as it is now
+# (site/shots.mjs; needs Chromium, curl and ffmpeg, the network for the sample
+# photos, and unfsd to show a NAS).
+# The programs are the ones cabal built, unless NOODLEOS_BIN and NOODLEOS_PLUGINS
+# (the folder the storage plugins are in) name others.
+site_shots:
+  #!/usr/bin/env bash
+  set -euo pipefail
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  if [ -z "${NOODLEOS_BIN:-}" ]; then
+    just buildjs && cabal build noodleos:exe:noodleos
+    export NOODLEOS_BIN="$(cabal list-bin noodleos)"
+  fi
+  if [ -z "${NOODLEOS_PLUGINS:-}" ]; then
+    export NOODLEOS_PLUGINS="$work/plugins"
+    mkdir "$NOODLEOS_PLUGINS"
+    for kind in s3 gcs gdrive dropbox onenote webdav sftp smb nfs; do
+      cabal build "exe:noodleos-$kind" && ln -s "$(cabal list-bin "exe:noodleos-$kind")" "$NOODLEOS_PLUGINS/"
+    done
+  fi
+  # (Plugins of your own to show on Home, if they're there: Chess and Flappy Bird.)
+  export NOODLEOS_EXTRAS="${NOODLEOS_EXTRAS:-$PWD/_cache/plugins}"
+  export NOODLEOS_CWD="${NOODLEOS_CWD:-$PWD/noodleos}"
+  export NOODLEOS_DEMO="$work/demo"
+  mkdir "$NOODLEOS_DEMO"
+  site/demo.sh "$NOODLEOS_DEMO"
+  node site/shots.mjs
+
 # noodleOS used as a person uses it: the real program, in a headless browser
 # (ui-test/). The program is the one cabal built, unless NOODLEOS_BIN names another.
 test_ui:

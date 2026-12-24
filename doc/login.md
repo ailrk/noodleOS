@@ -57,7 +57,7 @@ The ones that come with noodleOS are in [`plugins/auth`](../plugins/auth), a pac
 you build the one you use (`nix build .#noodleos-auth-ldap`, or `cabal build noodleos-auth-ldap`).
 
 **Writing one.** The protocol is the backend plugins' (frames of JSON-RPC 2.0, see
-[Backend plugins](backend-plugins.md#backend-plugins)). The handshake says which kind it is:
+[Backend plugins](backend-plugins.md)). The handshake says which kind it is:
 
 | Request | Params | Result |
 |---|---|---|

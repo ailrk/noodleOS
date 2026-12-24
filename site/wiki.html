@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{title}} · noodleOS</title>
+<link rel="icon" href="../assets/noodleos-chan.png">
+<link rel="stylesheet" href="../assets/style.css">
+</head>
+<body class="wiki">
+<header class="bar">
+  <a class="brand" href="../index.html"><img src="../assets/noodleos-chan.png" alt="" width="36" height="36">noodleOS</a>
+  <div class="search">
+    <input id="wiki-search" type="search" placeholder="Search the wiki  /" autocomplete="off" aria-label="Search the wiki" data-wiki="">
+    <ul id="wiki-results" hidden></ul>
+  </div>
+  <nav>
+    <a href="../index.html#features">Features</a>
+    <a href="start.html" class="on">Wiki</a>
+    <a href="https://github.com/ailrk/noodleOS">GitHub</a>
+  </nav>
+</header>
+<div class="wiki-layout">
+  <aside>
+    <details open>
+      <summary>Pages</summary>
+      <ul class="pages">
+{{nav}}
+      </ul>
+    </details>
+  </aside>
+  <main>
+    <article class="prose">
+{{content}}
+    </article>
+    <footer class="turn">
+      {{previous}}
+      {{next}}
+    </footer>
+    <p class="source"><a href="{{source}}">Edit this page on GitHub</a></p>
+  </main>
+</div>
+<script src="search-index.js"></script>
+<script src="../assets/search.js"></script>
+<script>
+// On a phone the list of pages starts folded.
+if (matchMedia('(max-width: 800px)').matches) document.querySelector('aside details').open = false
+</script>
+</body>
+</html>

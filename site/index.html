@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>noodleOS · a file manager for your server</title>
+<meta name="description" content="A self-hosted file manager in the browser: browse, open, upload, move and share files across local folders, S3, Google Drive, a NAS and more.">
+<link rel="icon" href="assets/noodleos-chan.png">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body class="front">
+<header class="bar">
+  <a class="brand" href="index.html"><img src="assets/noodleos-chan.png" alt="" width="36" height="36">noodleOS</a>
+  <div class="search">
+    <input id="wiki-search" type="search" placeholder="Search the wiki  /" autocomplete="off" aria-label="Search the wiki" data-wiki="wiki/">
+    <ul id="wiki-results" hidden></ul>
+  </div>
+  <nav>
+    <a href="#features">Features</a>
+    <a href="wiki/start.html">Wiki</a>
+    <a href="https://github.com/ailrk/noodleOS">GitHub</a>
+  </nav>
+</header>
+
+<section class="hero">
+  <img class="chan" src="assets/noodleos-chan.png" alt="noodleOS chan, eating ramen" width="224" height="224">
+  <div>
+    <h1>noodleOS</h1>
+    <p class="tagline">A file manager for your server, in the browser. Browse, open, upload, move and share your files, wherever they're kept.</p>
+    <pre class="run"><code>noodleos --fs ~/Documents</code></pre>
+    <p class="actions">
+      <a class="button" href="wiki/start.html">Get started</a>
+      <a class="button plain" href="https://github.com/ailrk/noodleOS/releases">Download</a>
+    </p>
+  </div>
+</section>
+
+<figure class="screen big">
+  <video autoplay loop muted playsinline controls poster="assets/shots/hero.jpg" width="1920" height="1200" aria-label="Looking through folders of photos, pinning one to Home, cabling it to the Photo Filter tool and trying filters">
+    <source src="assets/shots/hero.mp4" type="video/mp4">
+  </video>
+</figure>
+
+<div class="noodles" aria-hidden="true"></div>
+
+<main id="features">
+
+<section class="feature wide">
+  <div>
+    <h2>A file manager</h2>
+    <p>Browse folders as thumbnails or a list. Select, copy, cut, paste, rename, delete, drag onto a folder, download a folder as a zip, drop files in to upload.</p>
+    <p>Files open in windows: photos, video, audio, PDFs, Word and PowerPoint, Markdown, JSON, zips. Tables (CSV, Excel) and text can be edited and saved back.</p>
+  </div>
+  <div class="grid">
+    <figure class="screen"><img loading="lazy" src="assets/shots/select.webp" alt="A folder of photos as thumbnails, three selected, with copy, cut and delete in the toolbar" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/list.webp" alt="Documents of many kinds as a list, with a file's menu open" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/docs.webp" alt="A PDF and a CSV table open side by side" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/media.webp" alt="A photo and a video open side by side" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/text.webp" alt="A Markdown recipe and a JSON file open side by side" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/office.webp" alt="A Word document and a zip's contents open side by side" width="1280" height="800"></figure>
+  </div>
+</section>
+
+<section class="feature wide">
+  <div>
+    <h2>Every place you keep files</h2>
+    <p>A folder on the server, a bucket, a NAS, a cloud drive. Each shows up in the sidebar and works the same way, and you can copy and move between any two. Add one in Settings or in a config file.</p>
+    <ul class="chips">
+      <li>Folders</li><li>S3</li><li>Google Cloud Storage</li><li>Google Drive</li><li>Dropbox</li>
+      <li>OneNote</li><li>WebDAV</li><li>SFTP</li><li>SMB</li><li>NFS</li>
+    </ul>
+    <p><a href="wiki/storage.html">Storage settings</a> · <a href="wiki/backend-plugins.html">Write your own in any language</a></p>
+  </div>
+  <div class="pair">
+    <figure class="screen"><img loading="lazy" src="assets/shots/nas.webp" alt="An NFS export in the sidebar, with photos just pasted into it from a local folder" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/storages.webp" alt="Settings, Storage: the list of storages and a form to add an S3 bucket" width="1280" height="800"></figure>
+  </div>
+</section>
+
+<section class="feature">
+  <div>
+    <h2>Search everywhere</h2>
+    <p>Ctrl+K finds files across every storage at once, and settings too. Enter opens it, Ctrl+Enter shows it in its folder.</p>
+  </div>
+  <figure class="screen"><img loading="lazy" src="assets/shots/search.webp" alt="Search everywhere: a folder and two photos found across storages" width="1280" height="800"></figure>
+</section>
+
+<section class="feature wide">
+  <div>
+    <h2>Rooms for more than one</h2>
+    <p>Put people in a room and they share a desktop: the same windows, moving live for everyone. Each still sees only the files they're allowed.</p>
+    <p>Talk in bubbles (Ctrl+Enter), or whisper to one person. Play Mahjong, Poker, Crazy Eights or Gem Diggers: everyone sees the table, and only you see your hand.</p>
+    <p><a href="wiki/desktop.html">Rooms and the desktop</a></p>
+  </div>
+  <figure class="screen">
+    <video autoplay loop muted playsinline controls poster="assets/shots/together.jpg" width="1920" height="1200" aria-label="Three people in a room playing Mahjong and chatting">
+      <source src="assets/shots/together.mp4" type="video/mp4">
+    </video>
+  </figure>
+</section>
+
+<section class="feature wide">
+  <div>
+    <h2>Home is a desktop</h2>
+    <p>Pin files and folders, keep windows side by side, switch workspaces. It follows you to other tabs and devices.</p>
+    <p>Apps are <a href="wiki/plugins.html">JavaScript plugins</a>: a calculator, notes, a calendar and games come with it, and you can add your own, like the chess board here. Windows can be cabled together, so a photo feeds a filter.</p>
+  </div>
+  <div class="pair">
+    <figure class="screen"><img loading="lazy" src="assets/shots/desktop.webp" alt="Home with a photo, a chess game, Flappy Bird and a note open" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/filter.webp" alt="A photo cabled to the Photo Filter tool, shown in sepia" width="1280" height="800"></figure>
+  </div>
+</section>
+
+<section class="feature">
+  <div>
+    <h2>Share with a link</h2>
+    <p>Permanent, single use or expiring. Add a passcode, or make it read-only. Whoever has the link gets that file or folder and nothing else.</p>
+  </div>
+  <figure class="screen"><img loading="lazy" src="assets/shots/share.webp" alt="The share dialog: link type, passcode, read-only" width="1280" height="800"></figure>
+</section>
+
+<section class="feature wide">
+  <div>
+    <h2>Users, and how they sign in</h2>
+    <p>Give each person what they may list, read, write, delete and share, per folder. They sign in with a password, LDAP, an htpasswd file, or Google, Microsoft and any OpenID Connect provider.</p>
+    <p><a href="wiki/login.html">Login and users</a></p>
+  </div>
+  <div class="pair">
+    <figure class="screen"><img loading="lazy" src="assets/shots/users.webp" alt="The Users tool" width="1280" height="800"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/login.webp" alt="The login page" width="1280" height="800"></figure>
+  </div>
+</section>
+
+<section class="feature flip">
+  <div>
+    <h2>On your phone too</h2>
+    <p>A layout made for a small screen. Light and dark themes, 12 languages. One program to run, and no database to set up.</p>
+  </div>
+  <div class="pair uneven">
+    <figure class="screen phone"><img loading="lazy" src="assets/shots/phone.webp" alt="noodleOS on a phone" width="390" height="780"></figure>
+    <figure class="screen"><img loading="lazy" src="assets/shots/light.webp" alt="The light theme" width="1280" height="800"></figure>
+  </div>
+</section>
+
+</main>
+
+<div class="noodles" aria-hidden="true"></div>
+
+<section class="install" id="install">
+  <h2>Run it</h2>
+  <div class="ways">
+    <div>
+      <h3>Linux</h3>
+      <pre><code>tar -xzf noodleos-*-linux-x86_64.tar.gz
+cd noodleos-*-linux-x86_64
+./bin/noodleos --fs ~/Documents</code></pre>
+      <p>From the <a href="https://github.com/ailrk/noodleOS/releases">releases page</a>. Runs on any x86-64 distribution.</p>
+    </div>
+    <div>
+      <h3>Docker</h3>
+      <pre><code>docker run -d -p 8080:8080 \
+  -v noodleos-data:/data \
+  -v ~/Documents:/files \
+  -e NOODLEOS_FS=/files \
+  ghcr.io/ailrk/noodleos</code></pre>
+      <p><a href="wiki/docker.html">More on Docker</a></p>
+    </div>
+    <div>
+      <h3>Nix</h3>
+      <pre><code>nix run github:ailrk/noodleOS -- \
+  --fs ~/Documents</code></pre>
+      <p><a href="wiki/nix.html">The NixOS module</a></p>
+    </div>
+  </div>
+  <p class="then">Then open <code>http://localhost:8080</code>. <a href="wiki/start.html">Getting started</a> has the rest.</p>
+</section>
+
+<footer class="foot">
+  <img src="assets/noodleos-chan.png" alt="" width="48" height="48">
+  <p><a href="wiki/start.html">Wiki</a> · <a href="wiki/changelog.html">Changelog</a> · <a href="https://github.com/ailrk/noodleOS">GitHub</a></p>
+</footer>
+<script src="wiki/search-index.js"></script>
+<script src="assets/search.js"></script>
+<script>
+// A picture opens at its full size when it's clicked.
+for (const img of document.querySelectorAll('.screen img')) img.addEventListener('click', () => open(img.src))
+</script>
+</body>
+</html>

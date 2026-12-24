@@ -4,6 +4,8 @@
 
 # noodleOS
 
+**[Website and wiki](https://ailrk.github.io/noodleOS/)**
+
 A self-hosted file browser. It runs on your server and you use it in a web browser:
 browse, preview, upload, move and share files, across local folders and remote storage
 such as S3 or a NAS, all in one place.
@@ -22,7 +24,7 @@ such as S3 or a NAS, all in one place.
 ## Install
 
 **Linux.** Download `noodleos-<version>-linux-x86_64.tar.gz` from the
-[releases page](https://github.com/ailrk/filehub/releases), unpack it and run it. It
+[releases page](https://github.com/ailrk/noodleOS/releases), unpack it and run it. It
 brings its own libraries, so it works on any x86-64 distribution.
 
 ```sh
@@ -43,7 +45,7 @@ There's a [compose file](docker/compose.yml) to start from. More in [doc/docker.
 **Nix.**
 
 ```sh
-nix run github:ailrk/filehub -- --fs ~/Documents
+nix run github:ailrk/noodleOS -- --fs ~/Documents
 ```
 
 The flake also has a NixOS module: [doc/nix.md](doc/nix.md).
@@ -115,6 +117,7 @@ settings, including storage, can also be changed in the browser under Settings.
 
 | | |
 | --- | --- |
+| [How it works](doc/concepts.md) | Rooms, workspaces, how the desktop syncs, what's kept where |
 | [Storage](doc/storage.md) | Settings for S3, Cloud Storage, Drive, Dropbox, OneNote, WebDAV, SFTP, SMB, NFS |
 | [Login and users](doc/login.md) | Passwords, LDAP, htpasswd, Google and Microsoft sign-in, permissions |
 | [The desktop](doc/desktop.md) | Windows, synced folders, settings, themes |

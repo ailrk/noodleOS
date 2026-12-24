@@ -21,4 +21,4 @@ file names it, with its full path:
     ./bin/noodleos --config noodleos.toml
 
 Keep `bin/`, `libexec/` and `lib/` together: the programs use the libraries in `lib/`,
-not the system's. Documentation: https://github.com/ailrk/filehub
+not the system's. Documentation: https://github.com/ailrk/noodleOS

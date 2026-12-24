@@ -61,6 +61,16 @@ package each), `examples/`, `sync/` (the sync client), and the frontend in `js/`
 In GHCi (`cabal repl`), noodleOS runs from `noodleos/`: give paths from there, e.g.
 `mainDev "--config=../_cache/config.toml"`.
 
+## The website
+
+`site/` is the front page and the builder; the wiki pages are `doc/*.md` and
+`CHANGELOG.md`. It's published to GitHub Pages when any of those change on master.
+
+```sh
+just site                    # build into _site/
+just site_shots              # retake the screenshots and the film from the running program
+```
+
 ## Releasing
 
 Push a version tag (`0.2.0.0`). The release workflow builds the Linux archive and the

@@ -105,7 +105,8 @@ export class Browser {
     try { await this.send('Browser.close') } catch { /* it may be gone already */ }
     this.#child?.kill()
     await sleep(100)
-    rmSync(this.#profile, { recursive: true, force: true })
+    // (The browser may still be writing there as it goes: tried again if so.)
+    rmSync(this.#profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 })
   }
 }
 
@@ -158,7 +159,8 @@ export class Page {
   // Click what a selector finds, as a mouse would: in its middle, once nothing
   // is in the way there (a notice that's passing over it, a menu closing).
   // `button`: 'right' asks for its menu. `times`: 2 is a double click.
-  async click(selector, button = 'left', times = 1) {
+  // (`held`: the keys held down meanwhile, as CDP counts them: 2 is Ctrl, 8 is Shift.)
+  async click(selector, button = 'left', times = 1, held = 0) {
     const { x, y } = await this.until(`(() => {
       const e = document.querySelector(${JSON.stringify(selector)})
       if (!e || e.getClientRects().length === 0 || !(${this.settled})) return null
@@ -169,7 +171,7 @@ export class Page {
     })()`, `${selector} to be there to click, with nothing over it and the page settled`)
     for (let count = 1; count <= times; count++)
       for (const type of ['mousePressed', 'mouseReleased'])
-        await this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: count })
+        await this.send('Input.dispatchMouseEvent', { type, x, y, button, clickCount: count, modifiers: held })
   }
 
   // Type into a field, as a keyboard would.
@@ -192,6 +194,17 @@ export class Page {
       if (message.method === 'Page.javascriptDialogOpening' && message.sessionId === this.#session)
         this.send('Page.handleJavaScriptDialog', { accept: true }).catch(() => { /* answered already */ })
     })
+  }
+
+  // How big the page is, as a screen: its size, how many pixels to a point, and whether it's a phone's.
+  size(width, height, scale = 1, phone = false) {
+    return this.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: scale, mobile: phone })
+  }
+
+  // A picture of the page as it is now, as PNG bytes.
+  async picture() {
+    const { data } = await this.send('Page.captureScreenshot', { format: 'png' })
+    return Buffer.from(data, 'base64')
   }
 
   // The page's text, as someone reading it would have it.

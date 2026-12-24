@@ -1,39 +1,74 @@
 # The desktop
 
 On a computer, noodleOS works like a small desktop. Files and plugins open in windows with
-a taskbar at the bottom. The **Home** tab in the sidebar is the desktop itself: pin any
-file or folder there with **Add to Home** in its menu, and arrange the icons however you
-like. Workspaces (bottom left) let you keep separate sets of windows.
+a taskbar at the bottom. How the pieces relate (rooms, workspaces, what syncs and how) is
+in [How it works](concepts.md).
+
+## Home
+
+The **Home** tab in the sidebar is the desktop itself. Pin any file or folder there with
+**Add to Home** in its menu, and arrange the icons however you like. Tools and games have
+their icons there too.
 
 To keep icons together, put them in a **box**, like a folder on a phone's home screen:
 select several (drag a rectangle over them, or Ctrl-click), right-click and choose
 **Put in a box**. Click a box to see what's in it; drop icons on it to add them, and drag
 one out of the open box to put it back on the desktop. A selection also moves together.
 
-Windows, Home icons and workspaces are synced. Open noodleOS in a second tab and you see
-the same desktop; when login is configured, it also follows you to other devices. Each
-window's title bar has a small badge saying whether it's local to the tab, synced, or
-offline and catching up.
+## Windows and workspaces
+
+Windows move, resize, minimise to the taskbar and maximise. **Workspaces** (bottom left)
+keep separate sets of windows, each with its own Home.
+
+Windows can be joined with **cables**: drag from the dot by a window's title to another
+window. A photo cabled to Photo Filter shows there with a look you pick; a game table
+cabled to the Scoreboard has its rounds added up. What can be cabled to what is up to the plugins:
+see [nodes and cables](plugins.md#nodes-and-cables).
+
+Windows, cables, Home and workspaces are synced. Open noodleOS in a second tab and you see
+the same desktop; with logins, it also follows you to other devices. The badge at the left
+of each window's title says [how far it syncs](concepts.md#how-far-a-window-syncs): local
+to the tab, synced, live, or offline and catching up.
+
+## Rooms
 
 Everyone has a room of their own: their desktop, showing what they themselves may see
 (nothing, for someone with no grants). People can also share one, in a **room** (the Users
 tool, under Rooms). Everyone in a room has the same windows, Home and workspaces, changing
-live for all of them. A room also grants access: an admin makes the room and says what it
-grants, like a user's own grants, and whoever is in it may do that, besides what they may do
-anyway. So what's pinned or open on the room's desktop is something everyone in it can
-open. An admin adds people to a room, to as many rooms as they like; whoever was added goes
-in and out when they want (the Rooms tab shows who is in each right now). Go back, and
-you're in your own room as you left it, with your own grants only.
+live for all of them.
 
-With login configured, you also see who else has the desktop open and where they are. Each
-other person, tab or device is a small coloured circle on the taskbar; hover it for the
-name, browser and place, click it to go there. The same circle sits on the title bar of
-the window they have in front, and next to their workspace in the workspace list. It's
-live only: nothing about it is stored.
+A room also grants access. An admin makes the room and says what it grants, like a user's
+own grants, and whoever is in it may do that, besides what they may do anyway. So what's
+pinned or open on the room's desktop is something everyone in it can open.
 
-This works without a central lock: every change carries a timestamp and the replicas
-merge what they have, so edits made at the same time in two places both survive. The code
-is in `js/src/sync/` and `noodleos/server/NoodleOS/Server/WorkspaceDoc.hs`, if you're curious.
+An admin adds people to a room, to as many rooms as they like. Whoever was added goes in
+and out when they want (the Rooms tab shows who is in each right now). Go back, and you're
+in your own room as you left it, with your own grants only.
+
+## Who's here, and chat
+
+With logins, you see who else has the desktop open and where they are. Each other person,
+tab or device is a small coloured circle on the taskbar; hover it for the name, browser and
+place, click it to go there. The same circle sits on the title bar of the window they have
+in front, and next to their workspace in the workspace list. It's live only: nothing about
+it is stored.
+
+**Ctrl+Enter** (or the speech bubble on the taskbar) opens a line to type in. What you say
+pops up beside you for everyone on that workspace. Pick people first to whisper: the
+server sends it to them alone. Nothing said is kept.
+
+## Games
+
+Poker, Crazy Eights, Mahjong and Gem Diggers are in the Games box on Home. Open a table,
+click **Add a player** for each of you, and each sit at a hand (the seat in its title
+bar). Everyone sees the table; only you see your own hand. A table can be cabled into the
+Scoreboard to add up rounds.
+
+## Saving and moving a desktop
+
+Settings → State saves a workspace, a room or the whole project to a file, and takes one
+in. What's taken in is added beside what's there, never over it. A room or a project is
+an admin's to take in.
 
 ## Synced folders
 

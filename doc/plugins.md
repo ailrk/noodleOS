@@ -1,70 +1,201 @@
 # JavaScript plugins
 
-A plugin is JavaScript that the page runs. Put it in a file and load it with `plugin_js`
-or `--plugin-js`, or add it in Settings → Plugins (kept in the state file): type it under
-Add plugin, or drop its `.js` file on the tab. A dropped file is tried first, and refused
-with the reason if it doesn't run or registers no usable plugin.
+A plugin is JavaScript that the page runs. Viewers, tools, games, chat: everything on Home
+is one, and the ones that come with noodleOS are written the same way as yours.
 
-A plugin added in Settings is edited there too: Edit opens its code in an editor window,
-where Try runs what you typed in your page only, and Save makes it the plugin's code for
-everyone. Every code a plugin has had is kept as a version, known by the hash of its
-content (the plugin's card shows the hash of its code now), and an earlier one can be
-restored. A save says which hash it started from, and is refused if someone else saved
-meanwhile.
+On this page: [loading one](#loading-a-plugin) · [what it can add](#what-a-plugin-can-add) ·
+[windows](#windows) · [sync levels](#sync-levels) · [shared state](#shared-state) ·
+[nodes and cables](#nodes-and-cables) · [data on a cable](#data-on-a-cable) ·
+[people](#people-seats-and-messages) · [the `ui` object](#the-ui-object) ·
+[what comes with noodleOS](#what-comes-with-noodleos)
 
-A plugin registers itself, and says what it adds:
+## Loading a plugin
+
+| How | Where it's kept | Who gets it |
+| --- | --- | --- |
+| `plugin_js = ["/path/hello.js"]` in the config, or `--plugin-js` | The file | Everyone |
+| Settings → Plugins → Add plugin (type it, or drop a `.js` file) | The state file | Everyone |
+| The Plugin Store tool, from a [store](#plugin-stores) | The state file | Everyone |
+
+A dropped file is tried first, and refused with the reason if it doesn't run or registers
+nothing.
+
+A plugin added in Settings is edited there too. Edit opens its code in a window: Try runs
+what you typed in your page only, Save makes it the plugin's code for everyone. Every
+version is kept, named by the hash of its content, and an earlier one can be restored. A
+save says which version it started from, and is refused if someone else saved meanwhile.
+
+If a plugin fails to load or throws, noodleOS shows the error. Settings → Debug lists the
+problems, and for an admin also the programs the server runs (storage and auth plugins):
+whether each is running, and what it last printed.
+
+## What a plugin can add
+
+A plugin registers itself and says what it adds. Each part is optional.
 
 ```js
 window.noodleos.registerPlugin({
-  name: 'Photopea',
-  description: 'Edit images in Photopea',   // shown in Settings → Plugins
+  name: 'Hello',
+  description: 'Says hi.',            // shown in Settings → Plugins
+  icon: 'bx-wrench',                  // a Boxicons class, a URL, or a data: image
 
-  // In the menu of every image
-  contextMenu: [{ mime: 'image', label: 'Edit in Photopea', url: 'https://www.photopea.com#src={share_url}' }],
-
-  // A button in the top bar while a single PDF is selected
-  toolbar: [{ mime: 'application/pdf', label: 'Word count', script: (file, ui) => ui.notify(file.fileName) }],
-
-  // What opening a matching file does, instead of the built-in viewer
-  viewer: [{ mime: 'application/x-tar', ext: ['tar'], script: async (file, ui) => { /* fetch(file.url), open a window, list what's in it */ } }],
-
-  // Its icon on the Home desktop, and what a click does
-  icon: 'bx-wrench',
-  desktop: { label: 'Hello', run: (ui) => { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); } },
+  contextMenu: [ … ],   // entries in a file's menu
+  toolbar:     [ … ],   // buttons in the top bar while a file is selected
+  viewer:      [ … ],   // what opening a kind of file does
+  desktop:     { … },   // a tool: an icon on Home that opens a window
+  node:        { … },   // a window with inputs and an output, joined to others by cables
+  ambient:     { … },   // something always there, not in a window
+  opens:       [ … ],   // a kind of thing it opens when another plugin asks
 });
 ```
 
-`mime` matches by prefix (`image` matches `image/png`), and `ext` by the file's ending
-(`['docx']`), for kinds a server doesn't always name. An empty `mime` puts a menu entry in
-the menu you get by right-clicking empty space. An entry runs its `script`, called with the
-file (`filePath`, `fileName`, `mimeType`, the `targetId` of its storage, and `url`, where its
-bytes are: `fetch(file.url)`) and `ui` (below), or opens its `url`. URLs can use
-`{file_path}`, `{file_name}`, `{mime_type}` and `{share_url}`. `{share_url}` is a public
-share link to the file, so the other site can download it; noodleOS reuses an existing link,
-or asks you before creating one.
+| Part | It is | Example that comes with noodleOS |
+| --- | --- | --- |
+| `contextMenu` | An entry in the menu of matching files | |
+| `toolbar` | A button while one matching file is selected | |
+| `viewer` | What opens a matching file, in place of the built-in viewer | PDF, Markdown, CSV, Word, zip |
+| `desktop` | An icon on Home; a click runs `desktop.run(ui)` | Calculator, Colour Picker |
+| `node` | A window that takes and gives data over cables | Note, Photo Filter, the games |
+| `ambient` | Runs with the desktop until switched off in Settings → Plugins | Chat bubbles |
+| `opens` | Answers `ui.open(kind, subject)` from any plugin | The plugin code editor |
 
-A plugin's `icon` is a [Boxicons](https://boxicons.com) class name, or a picture: a URL or
-a `data:` image.
+### Menu entries, toolbar buttons and viewers
 
-What a plugin may use besides: `window.noodleos.t(text, {name: value})`, its text in the
-person's language where there's a translation (`{name}` filled in), and
-`window.noodleos.h(tag, attrs, ...children)`, an element: `style` is its CSS, an `on…`
-attribute a listener, `true` an attribute with no value, and `null`, `false` and nested
-arrays among the children are what you'd expect.
+All three are lists of entries that match files and then run a script or open a URL:
 
-Home is where plugins are: one that opens a window (it has `desktop.run`, or it's a node)
-has an icon there without asking, and `desktop: false` keeps it off (a window only another
-plugin opens). `desktop: { group: 'Games' }` starts it in a box of that name with the others
-of its group, so many tools don't fill the desktop; from there people put it where they like. Menus are for what acts on the thing clicked: a plugin is in one only where
-it says so (`contextMenu`).
+```js
+contextMenu: [{ mime: 'image', label: 'Edit in Photopea', url: 'https://www.photopea.com#src={share_url}' }],
+toolbar:     [{ mime: 'application/pdf', label: 'Word count', script: (file, ui) => ui.notify(file.fileName) }],
+viewer:      [{ mime: 'application/x-tar', ext: ['tar'], script: async (file, ui) => { /* fetch(file.url), open a window */ } }],
+```
 
-A plugin can also be a **node**: a window with inputs and an output that you connect to
-other nodes by dragging a cable between them, for example a text box feeding a word counter.
+- `mime` matches by prefix (`image` matches `image/png`). `ext` matches the file's ending
+  (`['docx']`), for kinds a server doesn't always name. An empty `mime` in `contextMenu`
+  puts the entry in the menu of empty space.
+- `script(file, ui)` gets the file: `filePath`, `fileName`, `mimeType`, `targetId` (its
+  storage) and `url` (its bytes: `fetch(file.url)`).
+- `url` opens in a new tab, with `{file_path}`, `{file_name}`, `{mime_type}` and
+  `{share_url}` filled in. `{share_url}` is a public share link, so another site can
+  download the file; noodleOS reuses an existing link, or asks before making one.
+
+### Tools
+
+```js
+icon: 'bx-wrench',
+desktop: {
+  label: 'Hello',        // its name on Home (default: the plugin's name)
+  group: 'Tools',        // the box on Home it starts in
+  run(ui) { const w = ui.window({ title: 'Hello' }); w.body.textContent = 'Hi!'; w.show(); },
+},
+```
+
+A plugin that opens a window (it has `desktop.run`, or it's a node) gets an icon on Home
+without asking. `desktop: false` keeps it off: a window only another plugin opens, like a
+game's hand.
+
+### Ambient plugins
+
+Not a window: a part of the desktop that starts with it and runs until it's switched off
+in Settings → Plugins (each browser's own choice).
+
+```js
+ambient: {
+  run(ui) {
+    const layer = ui.layer();                 // an element over the desktop to draw in
+    ui.hotkey('Alt+T', () => { /* … */ });    // a key, anywhere on the page
+    ui.taskbarButton({ icon: 'bx-time', label: 'Clock', run: () => { /* … */ } });
+    return () => { /* when it's switched off */ };
+  },
+},
+```
+
+### Opening something with another plugin
+
+A plugin doesn't call another plugin. It asks for a kind of thing to be opened, and a
+plugin that says it opens that kind does it. Neither knows the other, so either can be
+replaced; when several open the same kind, each person chooses which.
+
+```js
+ui.open('plugin-script', script);                       // asks (false if nobody opens it)
+registerPlugin({ name: 'My editor',                     // answers
+  opens: [{ kind: 'plugin-script', label: 'My editor', run(script, ui) { /* … */ } }] });
+```
+
+`plugin-script` is a plugin's code, to edit: `{ name, hash, source, run(source),
+save(source) }`. A plugin that opens it can be chosen as the editor in Settings → Plugins.
+
+## Windows
+
+```js
+const win = ui.window({ title: 'Hello', width: 320, height: 200 });
+win.body.append(…);   // an element: put anything in it
+win.show();
+win.close();
+```
+
+## Sync levels
+
+How much of a window other tabs, devices and people in the [room](concepts.md#project-room-workspace)
+see depends on how the plugin is written. The badge at the left of the title bar says
+which it is.
+
+| Level | Badge | The plugin | What is shared |
+| --- | --- | --- | --- |
+| **Local** | A screen | Opens its window from `desktop.run`, a menu entry or a viewer script | Nothing. It's in this tab only, and gone on reload. |
+| **Synced** | A cloud | Is a `node` | The window: that it's open, where, its size, its cables. Each tab runs the plugin itself and starts it fresh. |
+| **Live** | A merge sign | Is a `node` and keeps `win.state` or `win.text` | The window and what's in it. Everyone sees the same thing change. |
+
+So: a calculator is fine local. To have a window follow you or be seen by others, make
+the plugin a node (it needs no inputs or output to be one). To have its contents follow
+too, keep them in `win.state` or `win.text`, not in variables.
+
+`win.state` and `win.text` work in a local window as well, with the same API: they just
+stay in the tab.
+
+## Shared state
+
+Both are kept in the room's document, which is a CRDT: see
+[How the desktop syncs](concepts.md#how-the-desktop-syncs).
+
+**`win.state(key, initial)`**: a JSON value. The last write wins.
+
+```js
+const pattern = win.state('pattern', '');       // key, and its value until first set
+input.value = pattern.get();
+input.oninput = () => pattern.set(input.value);
+pattern.subscribe(v => { input.value = v; });   // changes from elsewhere (not your own sets)
+```
+
+Each key is its own value: two people setting different keys at once both win; for one
+key the later set wins. Put things that must change together under one key.
+
+**`win.text(key)`**: text several people edit at once. Edits merge character by
+character, so nobody's typing is lost.
+
+```js
+const text = win.text('body');
+textarea.value = text.get();
+textarea.oninput = () => text.set(textarea.value);    // records only what changed
+text.subscribe((value, move) => {                     // someone else typed: keep the caret
+  const [start, end] = [move(textarea.selectionStart), move(textarea.selectionEnd)];
+  textarea.value = value;
+  textarea.setSelectionRange(start, end);
+});
+```
+
+**State must say everything.** Another device shows the window from its state alone, not
+from what your tab has on screen. The photo viewer keeps `{ targetId, path, mime }` and
+loads the file from that; it doesn't rely on which folder you happen to have open.
+
+## Nodes and cables
+
+A node is a window with inputs and an output. People join nodes by dragging a cable from
+one window's output (the dot by its title) to another's input.
 
 ```js
 window.noodleos.registerPlugin({
   name: 'Shout',
-  description: 'Sends its input back in capitals.',   // shown in Settings → Plugins
+  description: 'Sends its input back in capitals.',
   node: {
     inputs: [{ name: 'text', accepts: ['text'] }],
     output: { produces: 'text' },
@@ -76,92 +207,72 @@ window.noodleos.registerPlugin({
       inputs.on('text', async (data) => {
         const loud = data.value.toUpperCase();
         out.textContent = loud;
-        return { kind: 'text', value: loud };   // passed on to whatever is connected
+        return { kind: 'text', value: loud };   // passed on to whatever is cabled to the output
       });
     },
   },
 });
 ```
 
-Values flowing between nodes have a `kind`: `file`, `text`, `json`, `buffer`, `stream` or
-`signal`. A cable only connects to an input that accepts its kind. A cable connected to a
-node that has already sent something starts with what it last sent.
+- **Inputs** have a `name` and the kinds they `accept`. `inputs.on(name, handler)` is
+  called with each thing that arrives. What the handler returns leaves by the output;
+  return `null` to send nothing.
+- **The output** says what it `produces`. `output.emit(data)` sends at any time, not only
+  in answer to an input.
+- **A cable** only connects to an input that accepts its kind. One connected to a node
+  that has already sent something starts with what it last sent.
+- **More outputs.** A node that holds several things can give each its own:
+  `const out = output.port(name, { produces, beside })` adds a port level with `beside`
+  (an element in the window); `out.emit(data)` sends from it, `out.remove()` takes it away
+  with its cables.
+- **Opening another node.** `ui.spawn(plugin, { at, into })` opens another node plugin's
+  window, optionally already cabled into one of this window's inputs. A game table opens
+  its players' hands this way.
 
-A `stream` is `{ kind: 'stream', value, format }`: a `ReadableStream` of bytes, and what
-they are (`format`, for whoever reads them). A stream a node sends is live: every cable from
-the node gets its own copy, from the moment it's connected, so several nodes can read it and
-one connected late joins in. A node that changes a stream as it passes returns another
-(`value.pipeThrough(...)`).
+The window a photo, a video or a sound opens in is a node too. Its output is the file it
+shows, and whatever is cabled to it follows as it moves to the next file.
 
-A node has one output, by its title. One that holds several things can give each an output
-of its own: `const out = output.port(name, { produces, beside })` adds a port level with
-`beside` (an element in the window), `out.emit(data)` sends from it, and `out.remove()`
-takes it away with its cables.
+Cables are part of the workspace, so they're synced like windows are.
 
-A `file` is `{ path, name, mime, target, url }`: where it is, and `url` to fetch its bytes
-from, as a stream (`(await fetch(url)).body`) or all at once. The window a picture, a video
-or a sound opens in is a node too: its output is the file it shows, and whatever is cabled
-to it follows as it moves to the next.
+## Data on a cable
 
-JSON also has a `type` that says what it is, named `<plugin>.<what>`. An output declares it
-(`output: { produces: 'json', type: 'runner.input' }`) and every JSON value it emits
-carries it as `data.type`. An input can list the types it expects
-(`{ name: 'players', accepts: ['json'], types: ['runner.input'] }`); leaving `types` out
-means any JSON. Each JSON cable shows its type, and a cable into an input that expects
-another type is still allowed, but drawn dashed in red.
+Everything sent is `{ kind, value }`. Six kinds:
 
-The `ui` object gives a plugin:
+| `kind` | `value` | Also | Use it for |
+| --- | --- | --- | --- |
+| `file` | `{ path, name, mime, target, url }` | | A file where it is. `url` gives its bytes: `fetch(url)`, as a stream or all at once. |
+| `text` | A string | | Text. |
+| `json` | Anything JSON | `type`: what it is, named `<plugin>.<what>` | Structured data between plugins that know each other's shapes. |
+| `buffer` | An `ArrayBuffer` | | Bytes, all there. |
+| `stream` | A `ReadableStream` of bytes | `format`: what the bytes are, for whoever reads them | Bytes as they come: sound, a signal. |
+| `signal` | Anything, or nothing | | "It happened": a tick, a trigger. |
 
-| | |
-| --- | --- |
-| `ui.window({ title, width, height })` | A window: `body` (an element), `show()`, `close()` |
-| `win.state(key, initial)` | A value saved with the window and synced across tabs and devices: `get()`, `set(v)`, `subscribe(cb)` |
-| `win.text(key)` | Synced text that several people can edit at once without overwriting each other |
-| `ui.notify(message, 'info' \| 'error')` | A notification |
-| `ui.fetch(path, options)` | `fetch` against the noodleOS server |
-| `ui.selectedFiles()` | Paths of the selected files |
-| `ui.refresh()` | Reload the file list |
-| `ui.open(kind, subject)` | Have a plugin that opens this kind of thing open it (false if none does) |
-| `win.seats({ count, labels, conceal })` | Seats: only those seated use the window, the others watch (see below) |
-| `ui.me()`, `ui.people()`, `ui.onPeople(cb)` | Who this is, and the others in the workspace now (one for each of their tabs, with where it is) |
-| `ui.channel(name)` | Things said to the others as they happen, kept nowhere: `send(body, { to })`, `on(cb)` |
-| `ui.spawn(plugin, { at, into })` | Open another node plugin's window, optionally cabled into one of this window's inputs |
+**JSON types.** An output declares its type (`output: { produces: 'json', type:
+'runner.input' }`) and every value it emits carries it as `data.type`. An input can list
+the types it expects (`{ name: 'players', accepts: ['json'], types: ['runner.input'] }`);
+leave `types` out to take any JSON. A cable shows its type; one into an input expecting
+another type is allowed but drawn dashed in red.
 
-A plugin doesn't call another plugin: it asks for a kind of thing to be opened, and a
-plugin that says it opens that kind does it. Neither knows the other, so either can be
-replaced; when several open the same kind, each person chooses which.
+**Streams are live.** Every cable from the node gets its own copy from the moment it's
+connected, so several nodes can read one stream and one connected late joins in. A node
+that changes a stream as it passes returns another (`value.pipeThrough(…)`).
 
-```js
-window.noodleos.registerPlugin({
-  name: 'My editor',
-  opens: [{ kind: 'plugin-script', label: 'My editor', run(script, ui) { /* … */ } }],
-});
-```
+## People, seats and messages
 
-`plugin-script` is a plugin's code, to edit: `{ name, hash, source, run(source),
-save(source) }`, where `run` tries code in this page only and `save` returns a promise. A
-plugin that opens it can be chosen as the editor in Settings → Plugins, in place of the
-one built in.
+With logins, a plugin can tell who is in the workspace and act on it.
 
-`win.state` keeps the last value written. `win.text` merges concurrent edits character by
-character, for things like a shared notepad:
+**Who's here**
 
 ```js
-const text = win.text('body');
-textarea.value = text.get();
-textarea.oninput = () => text.set(textarea.value);
-text.subscribe((value, moveIndex) => {
-  // Someone else edited it: keep the caret where it was.
-  const [start, end] = [moveIndex(textarea.selectionStart), moveIndex(textarea.selectionEnd)];
-  textarea.value = value;
-  textarea.setSelectionRange(start, end);
-});
+ui.me();               // this person
+ui.people();           // the others in the workspace now, one for each of their tabs
+ui.onPeople(cb);       // called when that changes
 ```
 
-A window everyone sees is everyone's to click in. One that only some should use (a
-game's players) has **seats**: the first to sit have it, and everyone else watches, without
-being able to click or type in it. The seats show in the titlebar, where a free one is
-taken with a click; one whose holder has left the room can be taken over.
+**Seats.** A synced window is everyone's to click in. One only some should use (a game's
+players) has seats: those seated use it, everyone else watches and can't click or type in
+it. Seats show in the title bar; a free one is taken with a click, and one whose holder
+has left the room can be taken over.
 
 ```js
 const seats = win.seats({ count: 2, labels: ['White', 'Black'] });
@@ -170,31 +281,44 @@ seats.subscribe(() => …);  // someone sat down or got up
 ```
 
 With `conceal`, those not seated see something else than what's in the window: `true` for
-a plain cover, or a function that draws it (`conceal: (cover, sitters) => { … }`), like the
-back of a hand of cards. This is about what's shown: the window's state is in the
-workspace like any other, on every device that has it.
+a plain cover, or a function that draws it (`conceal: (cover, sitters) => { … }`), like
+the back of a hand of cards. This is about what's shown: the window's state is in the
+document like any other, on every device that has it. Don't keep secrets in it.
 
-A plugin can also be **ambient**: a part of the desktop that's there all the time, not a
-window someone opens. It starts with the desktop and runs until it's switched off in
-Settings → Plugins (each browser's own choice).
+**Messages.** `ui.channel(name)` passes things to the others as they happen:
+`send(body, { to })` and `on(cb)`. Nothing is kept: someone who opens the room later
+never sees them. Use it for what needn't be remembered (a chat line, a cursor), and
+`win.state` for what must.
 
-```js
-window.noodleos.registerPlugin({
-  name: 'Clock',
-  ambient: {
-    run(ui) {
-      const layer = ui.layer();                 // an element over the desktop to draw in
-      ui.hotkey('Alt+T', () => { /* … */ });    // a key, anywhere on the page
-      ui.taskbarButton({ icon: 'bx-time', label: 'Clock', run: () => { /* … */ } });
-      return () => { /* when it's switched off */ };
-    },
-  },
-});
-```
+## The `ui` object
 
-Chat bubbles, which come with noodleOS, are one: Ctrl+Enter opens a line to type in, and
-what's said pops up beside whoever said it for everyone showing that workspace. Picking
-people first makes it a whisper, which the server sends to them alone.
+Every script, tool and node is handed `ui`:
+
+| | |
+| --- | --- |
+| `ui.window({ title, width, height })` | A window: `body` (an element), `show()`, `close()` |
+| `win.state(key, initial)` | A value kept with the window: `get()`, `set(v)`, `subscribe(cb)` |
+| `win.text(key)` | Text several people can edit at once: `get()`, `set(v)`, `subscribe(cb)` |
+| `win.seats({ count, labels, conceal })` | Seats: only those seated use the window |
+| `ui.notify(message, 'info' \| 'error')` | A notification |
+| `ui.fetch(path, options)` | `fetch` against the noodleOS server, as the person using it |
+| `ui.selectedFiles()` | Paths of the selected files |
+| `ui.refresh()` | Reload the file list |
+| `ui.open(kind, subject)` | Have a plugin that opens this kind of thing open it |
+| `ui.spawn(plugin, { at, into })` | Open another node plugin's window |
+| `ui.me()`, `ui.people()`, `ui.onPeople(cb)` | Who this is, and who else is in the workspace |
+| `ui.channel(name)` | Messages to the others, kept nowhere: `send(body, { to })`, `on(cb)` |
+| `ui.layer()`, `ui.hotkey(keys, run)`, `ui.taskbarButton({ icon, label, run })` | For ambient plugins |
+
+Besides `ui`, on `window.noodleos`:
+
+| | |
+| --- | --- |
+| `t(text, { name: value })` | The text in the person's language where there's a translation, `{name}` filled in |
+| `h(tag, attrs, ...children)` | An element. `style` is its CSS, an `on…` attribute a listener, `true` an attribute with no value |
+| `toolkit` | What the bundled tools share: `open(ui, title, w, h)`, `tabs`, `copyButton` (`js/plugins/tools/kit.js`) |
+| `viewers` | What the bundled viewers share: a window's frame, reading and saving a file, zip (`js/plugins/viewers/kit.js`) |
+| `games` | What the bundled games share: pixel art, cards, a table and its hands (`js/plugins/games/kit.js`) |
 
 ## What comes with noodleOS
 
@@ -210,6 +334,7 @@ until you turn them on.
 **Tools**, each an icon on Home: Calculator, Note (kept with the workspace, on every
 device), Clock (with a stopwatch and a timer), Calendar, Unit Converter, Colour Picker,
 Password Generator, Text Toolbox (Base64, URLs, JSON, case, lines, SHA-256), Sketch Pad,
+Photo Filter (cable a picture to it and pick a look: black and white, sepia, warm, …),
 Compare Texts, and the Plugin Store.
 
 ## Telemetry
@@ -284,8 +409,3 @@ shows its back to everyone else. A table's output can be cabled into the Scorebo
 What they share is there for other games too, as `window.noodleos.games` (see
 `js/plugins/games/kit.js`): pixel art by name that can be swapped and animated
 (`art.define('card.back', …)`), cards, and the two sides of a game (`table`, `hand`).
-
-If a plugin fails to load or throws, noodleOS shows the error instead of failing silently. Settings → Debug lists the
-problems, and for an admin also the programs the server runs (backend and auth plugins):
-whether each is running, and what it last printed. An error from one of those names the
-plugin.

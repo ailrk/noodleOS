@@ -1276,6 +1276,8 @@ body.workspace-locked .noodleos-taskbar-panel-btn[data-tooltip="Unlock workspace
   transition: scale var(--fast) var(--ease), background var(--fast) var(--ease);
 }
 .file-art[data-art="box"][data-side="3"] { --side: 3; --gap: calc(var(--u) * 3); }
+/* With pages to turn, the dots under the grid take room: the grid is smaller, and as far from the top as the dots are from the bottom. */
+.file-art[data-art="box"]:has(.box-pager) { --inside: calc(var(--u) * 44); padding-top: calc(var(--u) * 3); }
 .box-grid {
   display: grid;
   grid-template-columns: repeat(var(--side), var(--mini));
