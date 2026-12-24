@@ -1,8 +1,16 @@
 cc     := env_var_or_default("CC", "cc")
-warn   := "-pthread -std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc"
+threads := if os() == "windows" { "" } else { "-pthread" }
+warn   := threads + " -std=c11 -Wall -Wextra -Wshadow -Wno-unused-function -Isrc"
+# What watches a build for memory mistakes, and for threads treading on each other: not to be had with MinGW.
+asan   := if os() == "windows" { "" } else { "-fsanitize=address,undefined" }
+tsan   := if os() == "windows" { "" } else { "-fsanitize=thread" }
+# What the program is built of on this system: its own part of os.h (src/os),
+# and what goes with it (on macOS, the system's CoreServices, for watching folders).
+os     := if os() == "macos" { "src/os/os_unix.c src/os/os_macos.c" } else if os() == "windows" { "src/os/os_windows.c" } else { "src/os/os_unix.c src/os/os_linux.c" }
+link   := if os() == "macos" { "-framework CoreServices" } else if os() == "windows" { "-lws2_32 -lshell32" } else { "" }
 lib    := "src/base/base_arena.c \
            src/base/base_string.c \
-           src/os/os_linux.c \
+           " + os + " \
            src/net/http.c \
            src/sync/sync_plan.c \
            src/sync/sync_state.c \
@@ -15,7 +23,7 @@ default:
 # the program: dist/noodle-sync
 build:
     mkdir -p dist
-    {{cc}} {{warn}} -O2 -g {{lib}} src/main.c -o dist/noodle-sync
+    {{cc}} {{warn}} -O2 -g {{lib}} src/main.c -o dist/noodle-sync {{link}}
 
 # every test: what decides and what's written down, on their own; then the
 # program against a stand-in server, watched for memory mistakes, and again
@@ -24,14 +32,14 @@ test: test-unit test-prop test-e2e test-threads
 
 test-unit:
     mkdir -p dist
-    {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} tests/plan_test.c -o dist/plan_test
+    {{cc}} {{warn}} -O1 -g {{asan}} {{lib}} tests/plan_test.c -o dist/plan_test {{link}}
     dist/plan_test
 
 # what must hold whatever is on the two sides, on many made-up folders
 # (`just test-prop 1 <seed>` makes one case again)
 test-prop cases="200000" seed="":
     mkdir -p dist
-    {{cc}} {{warn}} -O2 -g {{lib}} tests/prop_test.c -o dist/prop_test
+    {{cc}} {{warn}} -O2 -g {{lib}} tests/prop_test.c -o dist/prop_test {{link}}
     dist/prop_test {{cases}} {{seed}}
 
 test-e2e: debug
@@ -39,17 +47,17 @@ test-e2e: debug
 
 test-threads:
     mkdir -p dist
-    {{cc}} {{warn}} -O1 -g -fsanitize=thread {{lib}} src/main.c -o dist/noodle-sync-tsan
+    {{cc}} {{warn}} -O1 -g {{tsan}} {{lib}} src/main.c -o dist/noodle-sync-tsan {{link}}
     sh tests/run.sh dist/noodle-sync-tsan
 
 # a build that tells of memory mistakes as they happen
 debug:
     mkdir -p dist
-    {{cc}} {{warn}} -O1 -g -fsanitize=address,undefined {{lib}} src/main.c -o dist/noodle-sync-debug
+    {{cc}} {{warn}} -O1 -g {{asan}} {{lib}} src/main.c -o dist/noodle-sync-debug {{link}}
 
 # how long the client's own work takes, apart from the network
 bench files="100000":
     mkdir -p dist
-    {{cc}} {{warn}} -O2 -g {{lib}} tests/bench.c -o dist/bench
+    {{cc}} {{warn}} -O2 -g {{lib}} tests/bench.c -o dist/bench {{link}}
     dist/bench {{files}}
     rm -rf /tmp/noodle-sync-bench

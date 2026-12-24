@@ -7,7 +7,8 @@
 
 /* Everything that touches the operating system (a subset of gyt's os.h,
  * and what watching a folder needs). One implementation a system:
- * os_linux.c is the one there is; the others are to be written to this. */
+ * os_unix.c with os_linux.c or os_macos.c (which watch folders, each its
+ * own way), and os_windows.c. */
 
 #define OS_STDOUT 1
 #define OS_STDERR 2
@@ -36,7 +37,7 @@ void    OS_DieF(char const *fmt, ...) __attribute__((noreturn, format(printf, 1,
 void   *OS_MemReserve(usize size);
 void    OS_MemRelease(void *ptr, usize size);
 
-/* files */
+/* files (paths are UTF-8, their parts set apart by '/') */
 OS_Stat OS_StatPath(String8 path);                 /* does not follow symlinks */
 String8 OS_FileRead(Arena *arena, String8 path);   /* empty on error */
 b32     OS_FileWrite(String8 path, String8 data);  /* tmp + rename; its owner's only */
@@ -60,7 +61,11 @@ void    OS_SleepMs(u32 ms);
 String8 OS_DateStamp(Arena *arena);                /* now, here: "2026-12-21 10.33.07" (fit for a file's name) */
 
 /* misc */
+/* The arguments as UTF-8, the program's name first (`argv` is main's: used where it's already that). */
+u32     OS_Args(Arena *arena, int argc, char **argv, String8 **out);
 String8 OS_GetCwd(Arena *arena);
+/* A path from the top, its parts set apart by '/' whatever the system writes: what's joined to and compared. */
+String8 OS_FullPath(Arena *arena, String8 path);
 String8 OS_HostName(Arena *arena);
 void    OS_IgnoreSigpipe(void);                    /* a closed peer should be an error, not death */
 void    OS_Exit(i32 code) __attribute__((noreturn));

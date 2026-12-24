@@ -19,9 +19,8 @@ global char const g_usage[] =
     "written over: what's here is kept beside it, as \"name (conflict, machine, date)\".\n";
 
 /* the folder a command is about, without a trailing '/' */
-internal String8 folder_of(Arena *arena, int argc, char **argv, int at) {
-    String8 dir = at < argc ? Str8C(argv[at]) : OS_GetCwd(arena);
-    if (dir.size && dir.str[0] != '/') dir = Str8F(arena, "%.*s/%.*s", Str8Expand(OS_GetCwd(arena)), Str8Expand(dir));
+internal String8 folder_of(Arena *arena, String8 *args, u32 count, u32 at) {
+    String8 dir = OS_FullPath(arena, at < count ? args[at] : OS_GetCwd(arena));
     while (dir.size > 1 && dir.str[dir.size - 1] == '/') dir = Str8Chop(dir, 1);
     return dir;
 }
@@ -34,14 +33,16 @@ internal SyncCtx open_folder(Arena *arena, String8 root) {
 }
 
 int main(int argc, char **argv) {
-    Arena  *arena = ArenaAlloc(GB(1));
-    String8 cmd   = argc > 1 ? Str8C(argv[1]) : Str8Lit("");
+    Arena   *arena = ArenaAlloc(GB(1));
+    String8 *args;
+    u32      count = OS_Args(arena, argc, argv, &args);
+    String8  cmd   = count > 1 ? args[1] : Str8Lit("");
     OS_IgnoreSigpipe();
 
     if (Str8Match(cmd, Str8Lit("init"))) {
-        if (argc < 4) OS_Die(Str8Lit("init takes the server's address and the device's token"));
-        String8 url = Str8C(argv[2]), token = Str8C(argv[3]);
-        String8 root = folder_of(arena, argc, argv, 4);
+        if (count < 4) OS_Die(Str8Lit("init takes the server's address and the device's token"));
+        String8 url = args[2], token = args[3];
+        String8 root = folder_of(arena, args, count, 4);
         Http http;
         if (!Http_Open(arena, url, token, Str8F(arena, "%.*s/" SYNC_DIR, Str8Expand(root)), &http)) OS_DieF("'%.*s' isn't a server's address (http://… or https://…)", Str8Expand(url));
         if (!OS_MakeDirs(root) || !Sync_ConfigWrite(root, url, token)) OS_DieF("'%.*s' couldn't be made a synced folder", Str8Expand(root));
@@ -55,7 +56,7 @@ int main(int argc, char **argv) {
 
     b32 once = Str8Match(cmd, Str8Lit("once")), status = Str8Match(cmd, Str8Lit("status"));
     if (once || status || Str8Match(cmd, Str8Lit("run"))) {
-        SyncCtx ctx = open_folder(arena, folder_of(arena, argc, argv, 2));
+        SyncCtx ctx = open_folder(arena, folder_of(arena, args, count, 2));
         if (!once && !status) { Sync_Run(&ctx); return 0; }
         ctx.dry   = status;
         ctx.fresh = b_true;

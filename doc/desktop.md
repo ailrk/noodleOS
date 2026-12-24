@@ -84,7 +84,7 @@ cd ~/noodle && noodle-sync run
 ```
 
 `noodle-sync` is a small program of its own (`sync/`, C; `just build_sync`
-makes `sync/dist/noodle-sync`). `run` keeps the folder the same until it's
+makes `sync/dist/noodle-sync`, with whatever C compiler the machine has). `run` keeps the folder the same until it's
 stopped, `once` makes it the same now, `status` says what would be done.
 
 - The token lets its device do, in that one folder, what you may do there,
@@ -96,8 +96,11 @@ stopped, `once` makes it the same now, `status` says what would be done.
   on both sides.
 - Files are told apart by size and time; links aren't synced; a file is
   sent whole, several files at once. For `https://` the `curl` program does the talking.
-- Linux for now: the rest of the program is written to one small boundary
-  (`sync/src/os/os.h`) that the other systems are still to be written for.
+- Linux, macOS and Windows. Each system's part is one file behind a small boundary
+  (`sync/src/os/os.h`). Linux is tested at every change; macOS and Windows by a CI job
+  run by hand (`.github/workflows/sync-client.yml`), so treat those two as new.
+- On Windows a file whose name Windows can't keep (one with `\ : * ? " < > |` in it) is
+  left on the server and reported, not written under another name.
 
 ## Changing settings from the UI
 

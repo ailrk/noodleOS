@@ -2,7 +2,15 @@
 # End-to-end tests: the real program against a stand-in for the server
 # (tests/server.py), each side a throwaway folder.
 # usage: sh tests/run.sh path/to/noodle-sync
+#
+# It runs on Linux, macOS and Windows (under Git's sh there): what the systems
+# do differently is done through Python, which they all have (PYTHON names it
+# where it isn't `python3`), and what Windows can't hold (names with \ or a
+# tab in them, links, a file that's its owner's only) is passed over there.
 set -eu
+
+PY=${PYTHON:-python3}
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) WINDOWS=1 ;; *) WINDOWS= ;; esac
 
 NS=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -19,8 +27,12 @@ ns()   { "$NS" "$@" > "$T/out" 2>&1; }
 once() { ns once "$T/here" || fail "once: $1"; }
 ask()  { curl -s -X POST "$URL/test/$1" > /dev/null; }
 # both sides hold the same files, with the same bytes
-sums() { (cd "$1" && find . -path ./.noodle-sync -prune -o -type f -print | LC_ALL=C sort | xargs -r -d '\n' sha256sum); }
-dirs() { (cd "$1" && find . -path ./.noodle-sync -prune -o -type d -print | LC_ALL=C sort); }
+sums() { "$PY" "$HERE/tree.py" sums "$1"; }
+dirs() { "$PY" "$HERE/tree.py" dirs "$1"; }
+# a file's time set (seconds since 1970), and what it's allowed to whoever isn't its owner
+# (to the millisecond, as whole numbers: a time with a fraction isn't kept exactly as one)
+at()   { "$PY" -c 'import os, sys; t = round(float(sys.argv[1]) * 1000) * 1000000; os.utime(sys.argv[2], ns=(t, t))' "$1" "$2"; }
+mode() { "$PY" -c 'import os, stat, sys; print(oct(stat.S_IMODE(os.stat(sys.argv[1]).st_mode))[2:])' "$1"; }
 same() { [ "$(sums "$T/here")" = "$(sums "$T/there")" ] && [ "$(dirs "$T/here")" = "$(dirs "$T/there")" ] || fail "the two sides differ: $1"; }
 said() { grep -q "$1" "$T/out" || fail "expected it to say: $1"; }
 quiet() { [ ! -s "$T/out" ] || fail "expected nothing to be done: $1"; }
@@ -28,19 +40,24 @@ quiet() { [ ! -s "$T/out" ] || fail "expected nothing to be done: $1"; }
 until_() { i=0; while ! eval "$1" 2>/dev/null; do i=$((i + 1)); [ $i -lt 100 ] || fail "waited for: $1"; sleep 0.05; done; }
 
 mkdir "$T/here" "$T/there"
-python3 "$HERE/server.py" "$T/there" "$PORT" secret &
+"$PY" "$HERE/server.py" "$T/there" "$PORT" secret &
 SERVER=$!
 until_ "curl -s -o /dev/null $URL/test/count"
 
+if [ -z "$WINDOWS" ]; then
 # --- the stand-in says what the server says, to the byte (tests/fixtures)
 mkdir -p "$T/there/sub" "$T/there/odd"
 printf 'hello' > "$T/there/a.txt"; : > "$T/there/empty"; printf 'deep' > "$T/there/sub/b c.txt"
 printf 'x' > "$T/there/odd/back\\slash"; printf 'x' > "$T/there/odd/tab	name"; printf 'xy' > "$T/there/odd/new
 line"; printf 'xyz' > "$T/there/odd/ünï ☃"
-find "$T/there" -type f -exec touch -d @1700000000.123 {} +; touch -d @1700000001 "$T/there/sub/b c.txt"
+# (Every file's time set, whatever is in its name: one has a line's end in it.)
+"$PY" -c 'import os, sys
+for folder, _, files in os.walk(sys.argv[1]):
+    for name in files: os.utime(os.path.join(folder, name), ns=(1700000000123000000, 1700000000123000000))' "$T/there"; at 1700000001 "$T/there/sub/b c.txt"
 curl -s -H "Authorization: Bearer secret" "$URL/sync/tree" | LC_ALL=C sort > "$T/tree"
-cmp -s "$T/tree" "$HERE/fixtures/tree.golden" || { diff "$T/tree" "$HERE/fixtures/tree.golden" | cat -A; fail "the stand-in's listing isn't the server's"; }
+cmp -s "$T/tree" "$HERE/fixtures/tree.golden" || { diff "$T/tree" "$HERE/fixtures/tree.golden" | cat -v; fail "the stand-in's listing isn't the server's"; }
 rm -r "$T/there/sub" "$T/there/odd" "$T/there/a.txt" "$T/there/empty"
+fi
 ok "the stand-in server lists a folder as the real one does"
 
 # --- init
@@ -48,8 +65,10 @@ if "$NS" init "$URL" wrong "$T/here" > "$T/out" 2>&1; then fail "a wrong token i
 said "doesn't know that token"
 if "$NS" init "not-an-address" secret "$T/here" > "$T/out" 2>&1; then fail "what isn't an address is refused"; fi
 ns init "$URL" secret "$T/here" || fail "init"
-[ "$(stat -c %a "$T/here/.noodle-sync/config")" = 600 ] || fail "the token's file is its owner's only"
-[ "$(stat -c %a "$T/here/.noodle-sync/auth")" = 600 ] || fail "the token as curl is handed it is its owner's only"
+if [ -z "$WINDOWS" ]; then
+[ "$(mode "$T/here/.noodle-sync/config")" = 600 ] || fail "the token's file is its owner's only"
+[ "$(mode "$T/here/.noodle-sync/auth")" = 600 ] || fail "the token as curl is handed it is its owner's only"
+fi
 if "$NS" once "$T/there" > "$T/out" 2>&1; then fail "a folder that isn't a synced one is refused"; fi
 ok "init"
 
@@ -144,12 +163,12 @@ once "again"; quiet "after turning"
 ok "a file turned into a folder, a folder into a file: the other side follows"
 
 # --- what isn't synced
-ln -s /etc/hostname "$T/here/a-link"
+[ -n "$WINDOWS" ] || ln -s /etc/hostname "$T/here/a-link"
 printf 'half\n' > "$T/here/.something.noodle-part"
 once "what isn't synced"; quiet "links and half-fetched files"
 [ ! -e "$T/there/a-link" ] && [ ! -e "$T/there/.noodle-sync" ] || fail "links and the folder's own settings stay here"
-rm "$T/here/a-link"
-touch -d '2 hours ago' "$T/here/.left-behind.noodle-part"
+rm -f "$T/here/a-link"
+printf 'old\n' > "$T/here/.left-behind.noodle-part"; at "$("$PY" -c 'import time; print(time.time() - 7200)')" "$T/here/.left-behind.noodle-part"
 once "left behind"
 [ -e "$T/here/.something.noodle-part" ] && [ ! -e "$T/here/.left-behind.noodle-part" ] || fail "a half-fetched file nobody is writing goes; one just written stays"
 rm "$T/here/.something.noodle-part"
@@ -157,8 +176,10 @@ ok "links, half-fetched files and the folder's settings stay where they are"
 
 # --- names
 mkdir -p "$T/here/odd"
-printf 'x\n' > "$T/here/odd/tab	and space"; printf 'x\n' > "$T/here/odd/back\\slash"; printf 'x\n' > "$T/here/odd/ünï cødé ☃"
-printf 'x\n' > "$T/here/odd/100% & more?.txt"; printf 'x\n' > "$T/here/odd/#hash+plus"
+printf 'x\n' > "$T/here/odd/ünï cødé ☃"
+# (Names Windows doesn't keep: a tab, a backslash, a question mark.)
+if [ -z "$WINDOWS" ]; then printf 'x\n' > "$T/here/odd/tab	and space"; printf 'x\n' > "$T/here/odd/back\\slash"; printf 'x\n' > "$T/here/odd/100% & more?.txt"; fi
+printf 'x\n' > "$T/here/odd/100% & more.txt"; printf 'x\n' > "$T/here/odd/#hash+plus"
 once "odd names"; same "after odd names"
 once "again"; quiet "after odd names"
 ok "names with tabs, backslashes, percent signs and other letters"
@@ -224,7 +245,7 @@ ok "run: goes on after its connections were let go of"
 kill $SERVER; wait $SERVER 2>/dev/null || true
 printf 'while the server was away\n' > "$T/here/offline.txt"
 sleep 1
-python3 "$HERE/server.py" "$T/there" "$PORT" secret &
+"$PY" "$HERE/server.py" "$T/there" "$PORT" secret &
 SERVER=$!
 until_ "[ -f '$T/there/offline.txt' ]"
 grep -q "isn't reached" "$T/run.log" && grep -q "there again" "$T/run.log" || fail "says the server went and came back"

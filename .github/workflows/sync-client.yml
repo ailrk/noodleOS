@@ -1,0 +1,70 @@
+name: noodleos sync client (macOS, Windows)
+
+# The sync client (sync/) built and put through its tests on macOS and on
+# Windows. Run by hand, from the Actions tab, when the client has changed or
+# from time to time: Linux is tried at every push (main.yml), these two aren't.
+on:
+  workflow_dispatch:
+
+jobs:
+  macos:
+    name: macOS
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install just"
+        run: |
+          brew install just
+
+      # What decides and what's written down, then the program against a stand-in
+      # server: watched for memory mistakes, and for threads treading on each other.
+      - name: "Test"
+        run: |
+          cd sync && just test
+
+      - name: "Build"
+        run: |
+          cd sync && just build
+
+      - name: "Keep"
+        uses: actions/upload-artifact@v4
+        with:
+          name: noodle-sync-macos
+          path: sync/dist/noodle-sync
+
+  windows:
+    name: Windows
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    env:
+      CC: gcc
+      PYTHON: python
+    steps:
+      - name: "Checkout"
+        uses: actions/checkout@v4
+
+      - name: "Install just"
+        run: |
+          choco install just -y --no-progress
+
+      # (The same tests, less what Windows can't hold: see sync/tests/run.sh.
+      # MinGW has nothing to watch memory or threads with, so they run plain.)
+      - name: "Test"
+        run: |
+          cd sync && just test
+
+      - name: "Build"
+        run: |
+          cd sync && just build
+
+      - name: "Keep"
+        uses: actions/upload-artifact@v4
+        with:
+          name: noodle-sync-windows
+          path: sync/dist/noodle-sync.exe
