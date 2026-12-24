@@ -147,7 +147,8 @@ full store pid p = do
         -- Read a piece at a time: a program for a platform can be large.
         sum' <- SHA256.hashlazy <$> LBS.readFile at
         pure (Just (object [ "role" .= (role :: Text), "path" .= file, "size" .= size, "sha256" .= hex sum'
-                           , "url" .= ("/files/" <> pid <> "/" <> file) ]))
+                           -- (From wherever the store is: it may be served under a folder of a site.)
+                           , "url" .= ("files/" <> pid <> "/" <> file) ]))
   readme <- either (\(_ :: SomeException) -> Nothing) (Just . TE.decodeUtf8Lenient) <$> try (BS.readFile (store.dir </> T.unpack pid </> "README.md"))
   pure $ object
     [ "id" .= pid, "name" .= p.name, "summary" .= p.summary, "description" .= p.description, "version" .= p.version

@@ -5,7 +5,7 @@ name: noodleos website
 on:
   push:
     branches: [ master ]
-    paths: [ "site/**", "doc/**", "store/plugins/**", "store/data/**", "CHANGELOG.md", ".github/workflows/pages.yml" ]
+    paths: [ "site/**", "doc/**", "plugins/js/**", "noodleos-plugin-store/data/**", "CHANGELOG.md", ".github/workflows/pages.yml" ]
   workflow_dispatch:
 
 permissions:

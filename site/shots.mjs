@@ -43,7 +43,7 @@ writeFileSync(join(work, 'config.toml'), config)
 // Plugins that don't come with noodleOS, to show what Home can hold (NOODLEOS_EXTRAS: the folder they're in).
 const extras = [...['signals.js', 'chess.js', 'flappy.js'].map(file => join(process.env.NOODLEOS_EXTRAS ?? '', file)),
   // (Photo Filter, of the film, is in the Images plugin.)
-  new URL('../store/plugins/images/images.js', import.meta.url).pathname].filter(existsSync)
+  new URL('../plugins/js/images/images.js', import.meta.url).pathname].filter(existsSync)
 
 const port = await freePort()
 const url = `http://127.0.0.1:${port}`

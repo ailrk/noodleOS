@@ -3,7 +3,7 @@
 , wai, wai-extra, warp
 }:
 mkDerivation {
-  pname = "noodleos-store";
+  pname = "noodleos-plugin-store";
   version = "0.1.0.0";
   src = ./.;
   isLibrary = true;
@@ -19,5 +19,5 @@ mkDerivation {
   ];
   description = "A plugin store for noodleOS: a folder of plugins, served";
   license = lib.licenses.agpl3Only;
-  mainProgram = "noodleos-store";
+  mainProgram = "noodleos-plugin-store";
 }

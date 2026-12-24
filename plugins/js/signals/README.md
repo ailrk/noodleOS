@@ -40,6 +40,6 @@ All 28 windows are in the **Signals** box on Home.
 
 ## Tests
 
-`store/plugins/signals.codes.test.mjs` sends each code through its reader (whole, in
+`plugins/js/signals.codes.test.mjs` sends each code through its reader (whole, in
 pieces, quieter, with noise, at other sample rates). `signals.test.mjs` cables the windows
 together in a browser.

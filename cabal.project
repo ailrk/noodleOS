@@ -15,4 +15,4 @@ packages: noodleos
           plugins/storage/nfs
           plugins/storage/webdav
           plugins/storage/s3
-          store
+          noodleos-plugin-store

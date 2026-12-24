@@ -10,7 +10,7 @@
     let
       # noodleOS's own Haskell packages.
       ours = [
-        "noodleos" "noodleos-sidecar" "noodleos-sidecar-contract" "noodleos-oauth" "noodleos-store"
+        "noodleos" "noodleos-sidecar" "noodleos-sidecar-contract" "noodleos-oauth" "noodleos-plugin-store"
         "noodleos-s3" "noodleos-gcs" "noodleos-webdav" "noodleos-sftp" "noodleos-smb" "noodleos-nfs"
         "noodleos-gdrive" "noodleos-onenote" "noodleos-dropbox"
         "noodleos-auth-ldap" "noodleos-auth-htpasswd" "noodleos-auth-oidc"
@@ -44,7 +44,7 @@
               noodleos-webdav = hfinal.callPackage ./plugins/storage/webdav/default.nix {};
 
               # The plugin store: a folder of plugins, served (a program of its own).
-              noodleos-store = hfinal.callPackage ./store/default.nix {};
+              noodleos-plugin-store = hfinal.callPackage ./noodleos-plugin-store/default.nix {};
 
               # S3 buckets as a backend plugin.
               noodleos-s3 = hfinal.callPackage ./plugins/storage/s3/default.nix {};
@@ -174,8 +174,8 @@
         noodleos-auth-oidc =
           final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-auth-oidc;
 
-        noodleos-store =
-          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-store;
+        noodleos-plugin-store =
+          final.haskell.lib.compose.justStaticExecutables final.noodleosPrograms.noodleos-plugin-store;
         };
 
       perSystem = system:
@@ -225,7 +225,7 @@
             noodleos-gdrive = pkgs.noodleos-gdrive;
             noodleos-sftp = pkgs.noodleos-sftp;
             noodleos-webdav = pkgs.noodleos-webdav;
-            noodleos-store = pkgs.noodleos-store;
+            noodleos-plugin-store = pkgs.noodleos-plugin-store;
             noodleos-s3 = pkgs.noodleos-s3;
             noodleos-gcs = pkgs.noodleos-gcs;
             noodleos-auth-ldap = pkgs.noodleos-auth-ldap;

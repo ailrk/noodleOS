@@ -4,7 +4,7 @@
 //
 //   just test_plugins
 import assert from 'node:assert/strict'
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:http'
@@ -36,7 +36,7 @@ describe('the store, as plain files', () => {
   })
   after(async () => { await desk?.close(); site?.close() })
 
-  test("it lists every plugin of store/plugins, each file as it's described", async () => {
+  test("it lists every plugin of plugins/js, each file as it's described", async () => {
     const store = await (await fetch(address + 'api/store')).json()
     assert.ok(store.plugins.length >= 40 && store.plugins.some(p => p.id === 'signals') && store.plugins.some(p => p.id === 'images'))
     for (const { id } of store.plugins) {
@@ -46,6 +46,25 @@ describe('the store, as plain files', () => {
       assert.equal(bytes.length, entry.size)
       assert.ok(bytes.length < 1_000_000, `${id} is too long for noodleOS to take`)
     }
+  })
+
+  test('it says what noodleos-plugin-store says of the same folder, answer for answer and byte for byte', async () => {
+    assert.ok(process.env.NOODLEOS_STORE_BIN, 'NOODLEOS_STORE_BIN: the noodleos-plugin-store program to compare with (just test_plugins sets it)')
+    const port = await new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => done(port)) }) })
+    const server = spawn(process.env.NOODLEOS_STORE_BIN, ['--dir', join(repo, 'plugins/js'), '--port', String(port), '--name', 'noodleOS plugins', '--about', 'Plugins made for noodleOS, to add to yours.'], { stdio: 'ignore' })
+    try {
+      const live = `http://127.0.0.1:${port}/`
+      for (let tries = 0; tries < 100; tries++) { try { await fetch(live + 'api/store'); break } catch { await sleep(100) } }
+      const both = async path => Promise.all([live, address].map(async at => { const res = await fetch(at + path); assert.equal(res.status, 200, at + path); return res }))
+      const [theirs, ours] = await Promise.all((await both('api/store')).map(res => res.json()))
+      assert.deepEqual(ours, theirs)
+      for (const { id } of theirs.plugins) {
+        const [full, written] = await Promise.all((await both('api/plugins/' + id)).map(res => res.json()))
+        assert.deepEqual(written, full, id)
+        for (const file of full.files) { const [a, b] = await Promise.all((await both(file.url)).map(async res => Buffer.from(await res.arrayBuffer()))); assert.ok(a.equals(b), file.url) }
+      }
+      assert.equal(await (await fetch(live)).text(), await (await fetch(address)).text())
+    } finally { server.kill('SIGKILL') }
   })
 
   test('a plugin installed from it in the Plugin Store is there to use', async () => {

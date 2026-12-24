@@ -55,11 +55,12 @@ jobs:
         run: |
           NOODLEOS_BIN=$PWD/result/bin/noodleos nix develop .#ui-test -c just test_ui
 
-      # (The plugins of store/plugins, each used through the page the same way.)
+      # (The plugins of plugins/js, each used through the page the same way.)
       - name: "Tests (the plugins to add, in a browser)"
         timeout-minutes: 20
         run: |
-          NOODLEOS_BIN=$PWD/result/bin/noodleos nix develop .#ui-test -c just test_plugins
+          nix build -L -o result-store .#noodleos-plugin-store
+          NOODLEOS_BIN=$PWD/result/bin/noodleos NOODLEOS_STORE_BIN=$PWD/result-store/bin/noodleos-plugin-store nix develop .#ui-test -c just test_plugins
 
 
   # The storage plugins, each held to the storage contract besides its own tests.
@@ -102,7 +103,7 @@ jobs:
 
       - name: "Test"
         run: |
-          nix build --no-link -L .#checks.x86_64-linux.noodleos-auth-ldap .#checks.x86_64-linux.noodleos-auth-htpasswd .#checks.x86_64-linux.noodleos-auth-oidc .#checks.x86_64-linux.noodleos-store
+          nix build --no-link -L .#checks.x86_64-linux.noodleos-auth-ldap .#checks.x86_64-linux.noodleos-auth-htpasswd .#checks.x86_64-linux.noodleos-auth-oidc .#checks.x86_64-linux.noodleos-plugin-store
 
   # The examples in comments (>>>): what they say the code does is run, and must be so.
   test-doctest:

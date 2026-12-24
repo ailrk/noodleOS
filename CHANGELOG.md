@@ -29,7 +29,7 @@ Added:
 - The sync client builds for macOS and Windows as well as Linux.
 - **A public plugin store.** The Plugin Store tool now shows
   <https://ailrk.github.io/noodleOS/store/> when no `plugin_store` is configured, so the
-  plugins in `store/plugins` install with a click. `plugin_store = ["none"]` turns it off.
+  plugins in `plugins/js` install with a click. `plugin_store = ["none"]` turns it off.
   A store can also be plain files on any web host (`just site` writes one).
 - Nineteen more plugins in the store. For rooms: Watch together, Slides, Shared document,
   Board, Queue. For files: Compare and mirror, Sort photos by date, Find in files, Encrypt,
@@ -39,15 +39,15 @@ Added:
 - Calendar shows calendar files (`.ics`). A picture's menu has **Set as wallpaper**.
 - For plugins: `files.move`, and `ui.open('file', …)` opens a file as a click does.
 - Signals, a plugin of 28 windows for sound and pictures as signals on cables (in
-  `store/plugins/signals`).
-- Twenty more plugins to add, in `store/plugins`: file tools (checksum, batch rename, folder
+  `plugins/js/signals`).
+- Twenty more plugins to add, in `plugins/js`: file tools (checksum, batch rename, folder
   sizes, duplicates, zip, photo info, code and hex viewers, music, QR for a share link,
   inbox), room tools (checklist, timer, poll, pins), cable tools (file picker, save,
   inspector), and Chess and Runner.
 - For plugins: `window.noodleos.files` (list, read, write, rename, remove), `ui.folder()`,
   menu entries on folders (`mime: 'inode/directory'`), and empty-spot entries are given
   the folder.
-- Images, a plugin of fourteen tools for pictures (in `store/plugins/images`). Photo Filter
+- Images, a plugin of fourteen tools for pictures (in `plugins/js/images`). Photo Filter
   is part of it now, not built in.
 - Sketch Pad is one sheet a room draws on. Calendar keeps a note for each day. Compare
   Texts takes files.

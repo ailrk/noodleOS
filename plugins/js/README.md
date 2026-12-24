@@ -7,7 +7,7 @@ The Plugin Store tool on Home lists them all, from <https://ailrk.github.io/nood
 To serve this folder as a store of your own:
 
 ```sh
-noodleos-store --dir store/plugins --port 5080 --name "noodleOS plugins"
+noodleos-plugin-store --dir plugins/js --port 5080 --name "noodleOS plugins"
 ```
 
 ```toml

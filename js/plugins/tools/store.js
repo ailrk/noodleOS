@@ -1,7 +1,7 @@
 // Plugin Store: browse the plugin stores this noodleOS knows of (its
 // config's `plugin_store`), and install from them.
 //
-// A store is another site (noodleos-store serves one from a folder). Its own
+// A store is another site (noodleos-plugin-store serves one from a folder). Its own
 // page is shown here, in a frame that can't reach noodleOS: all it can do is
 // ask, with a message, for a plugin to be installed. Installing is noodleOS's
 // to do, and an admin's to allow: the plugin's file is fetched from the
@@ -49,7 +49,7 @@
 
         /** Install what the store's page asked for; the answer goes back to it. */
         const install = async (plugin) => {
-          const answer = (ok, why) => frame.contentWindow?.postMessage({ type: 'noodleos-store:installed', id: plugin.id, ok, why }, '*');
+          const answer = (ok, why) => frame.contentWindow?.postMessage({ type: 'noodleos-plugin-store:installed', id: plugin.id, ok, why }, '*');
           try {
             if (!known.admin) return answer(false, T('Only an admin installs plugins.'));
             // The file is the store's own: not wherever its page says.
@@ -68,7 +68,7 @@
             answer(true);
           } catch (e) { answer(false, T("It wasn't installed.")); }
         };
-        const heard = e => { if (e.source === frame.contentWindow && e.data?.type === 'noodleos-store:install') void install(e.data.plugin ?? {}); };
+        const heard = e => { if (e.source === frame.contentWindow && e.data?.type === 'noodleos-plugin-store:install') void install(e.data.plugin ?? {}); };
         window.addEventListener('message', heard);
         const closed = win.onClose;
         win.onClose = () => { window.removeEventListener('message', heard); closed?.(); };

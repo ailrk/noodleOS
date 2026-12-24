@@ -88,7 +88,7 @@ test_js:
 alias testjs := test_js
 
 
-# The plugins of store/plugins, each used through the page as the UI tests are
+# The plugins of plugins/js, each used through the page as the UI tests are
 # run (needs Chromium). The program is the one cabal built, unless NOODLEOS_BIN names another.
 test_plugins:
   #!/usr/bin/env bash
@@ -97,8 +97,13 @@ test_plugins:
     just buildjs && cabal build noodleos:exe:noodleos
     export NOODLEOS_BIN="$(cabal list-bin noodleos)"
   fi
+  # (The store's own program: the store as plain files is held to what it says.)
+  if [ -z "${NOODLEOS_STORE_BIN:-}" ]; then
+    cabal build noodleos-plugin-store
+    export NOODLEOS_STORE_BIN="$(cabal list-bin noodleos-plugin-store)"
+  fi
   export NOODLEOS_CWD="${NOODLEOS_CWD:-$PWD/noodleos}"
-  node --test --test-concurrency=2 --test-timeout=180000 store/plugins/*.test.mjs
+  node --test --test-concurrency=2 --test-timeout=180000 plugins/js/*.test.mjs
 
 # The website, into _site/: the front page and the wiki made from doc/ (site/build.mjs).
 site:
@@ -160,69 +165,3 @@ test_sync:
 # Regenerate the merge fixtures shared by the JS and Haskell tests (after changing the merge).
 gen_merge_fixtures:
   node js/test/fixtures/merge-fixtures.ts > js/test/fixtures/workspace-merge.json
-
-
-release: build
-  #!/usr/bin/env bash
-  set -euo pipefail
-
-  # Configuration
-  APP_NAME="noodleos"
-  DIST_DIR="release"
-  SOURCE_BIN="result/bin/$APP_NAME"
-
-  # Dynamic Architecture Detection
-  OS=$(uname -s | tr '[:upper:]' '[:lower:]')
-  ARCH=$(uname -m)
-
-  # Standardize arch names
-  PLATFORM="${OS}-${ARCH}"
-
-  # Get version from cabal file or fallback to 'latest'
-  VERSION=$(grep -m 1 "^version:" *.cabal | awk '{print $2}' || echo "latest")
-  ASSET_NAME="${APP_NAME}-${VERSION}-${PLATFORM}"
-
-  echo "Blocking for platform: $PLATFORM (Version: $VERSION)"
-
-  # Cleanup and Setup
-  rm -rf "$DIST_DIR"
-  mkdir -p "$DIST_DIR"
-
-  if [ ! -f "$SOURCE_BIN" ]; then
-      echo "Error: Binary not found at $SOURCE_BIN. Did you run 'nix build'?"
-      exit 1
-  fi
-
-  # Stamp with git-rev
-  git rev-parse --short HEAD > "$DIST_DIR/git-rev"
-
-  # Prepare Binary
-  cp "$SOURCE_BIN" "$DIST_DIR/$APP_NAME"
-  chmod +x "$DIST_DIR/$APP_NAME"
-
-  # Create Archive
-  echo "Creating tarball: ${ASSET_NAME}.tar.gz"
-
-  # Build list of extra files if they exist
-  EXTRA_FILES=""
-  [ -f "LICENSE" ] && EXTRA_FILES+=" LICENSE"
-  [ -f "README.md" ] && EXTRA_FILES+=" README.md"
-  EXTRA_FILES+=" git-rev"
-
-  for f in $EXTRA_FILES; do
-    if [ -f "$f" ]; then
-      cp "$f" "$DIST_DIR/"
-      FILES_TO_PACK+=("$f")
-    fi
-  done
-
-  tar -czvf "$DIST_DIR/${ASSET_NAME}.tar.gz" \
-      -C "$DIST_DIR" "$APP_NAME" \
-      $EXTRA_FILES
-
-  # Generate Checksum
-  (cd "$DIST_DIR" && sha256sum "${ASSET_NAME}.tar.gz" > "${ASSET_NAME}.tar.gz.sha256")
-
-  echo "---------------------------------------"
-  echo "Release ready in ./$DIST_DIR:"
-  ls -lh "$DIST_DIR/${ASSET_NAME}.tar.gz"*

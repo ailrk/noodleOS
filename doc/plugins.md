@@ -386,7 +386,7 @@ Compare Texts, and the Plugin Store.
 
 ## More plugins
 
-[`store/plugins`](../store/plugins) is a list of plugins that don't come inside noodleOS,
+[`plugins/js`](../plugins/js) is a list of plugins that don't come inside noodleOS,
 each a single `.js` file to drop on Settings → Plugins (or to install from a store that
 serves the folder):
 
@@ -434,18 +434,18 @@ plugin_store = ["https://plugins.example.org"]
 ```
 
 With none configured, the tool shows noodleOS's own store,
-<https://ailrk.github.io/noodleOS/store/>: the plugins in `store/plugins` of the
+<https://ailrk.github.io/noodleOS/store/>: the plugins in `plugins/js` of the
 repository. The page is only loaded when someone opens the tool. To have no store at all:
 
 ```toml
 plugin_store = ["none"]
 ```
 
-A store is a folder of plugins, served by `noodleos-store` (a program of its own, in
-`store/`):
+A store is a folder of plugins, served by `noodleos-plugin-store` (a program of its own, in
+`noodleos-plugin-store/`):
 
 ```
-noodleos-store --dir ./plugins --port 5080 --name "My plugins"
+noodleos-plugin-store --dir ./plugins --port 5080 --name "My plugins"
 ```
 
 Each plugin is a folder named by its id, with a `plugin.json` and the files it names:
@@ -467,10 +467,10 @@ A JavaScript plugin (`"kind": "js"`) is one file, its `entry`. A backend plugin
 (`"kind": "backend"`) is a program the noodleOS's owner sets up by hand: the store has its
 `source`, its `binaries` by platform, or both, and `setup` says what goes in the config.
 The folder is the store: a plugin put in it is there the next time someone looks.
-`store/example` is one to start from.
+`noodleos-plugin-store/example` is one to start from.
 
 A store can also be plain files on any web host, with nothing running. `node site/build.mjs`
-writes one from `store/plugins` into `_site/store/`: the page as `index.html`, and beside
+writes one from `plugins/js` into `_site/store/`: the page as `index.html`, and beside
 it `api/store`, `api/plugins/<id>` and `files/<id>/…` as files. The host has to allow
 reading from other sites (`Access-Control-Allow-Origin: *`); GitHub Pages does.
 

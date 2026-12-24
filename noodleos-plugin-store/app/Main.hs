@@ -1,6 +1,6 @@
--- | noodleos-store: serve a folder of plugins as a plugin store.
+-- | noodleos-plugin-store: serve a folder of plugins as a plugin store.
 --
--- > noodleos-store --dir ./plugins --port 5080 --name "My plugins"
+-- > noodleos-plugin-store --dir ./plugins --port 5080 --name "My plugins"
 module Main (main) where
 
 import Data.Text qualified as T
@@ -18,7 +18,7 @@ main = do
   case parse args (Options "." 5080 "Plugin store" "") of
     Left why -> die (why <> "\n\n" <> usage)
     Right o  -> do
-      hPutStrLn stderr ("noodleos-store: " <> o.dir <> " on port " <> show o.port)
+      hPutStrLn stderr ("noodleos-plugin-store: " <> o.dir <> " on port " <> show o.port)
       run o.port (app Store { dir = o.dir, name = T.pack o.name, about = T.pack o.about })
 
 
@@ -37,7 +37,7 @@ parse args o = case args of
 
 usage :: String
 usage = unlines
-  [ "noodleos-store: serve a folder of plugins as a plugin store"
+  [ "noodleos-plugin-store: serve a folder of plugins as a plugin store"
   , ""
   , "  --dir DIR      the folder of plugins (default: the current one)"
   , "  --port PORT    the port to listen on (default: 5080)"

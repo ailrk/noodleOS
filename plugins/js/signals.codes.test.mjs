@@ -2,7 +2,7 @@
 // back as it was said. Through the plain functions, without a page: whole,
 // in pieces of any size (as a cable delivers them), quieter, and with noise.
 //
-//   node --test store/plugins/signals.codes.test.mjs
+//   node --test plugins/js/signals.codes.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import './signals/signals.js'

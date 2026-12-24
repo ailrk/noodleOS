@@ -48,5 +48,5 @@ and choose:
 
 ## Tests
 
-`store/plugins/images.test.mjs` tries the operations on pictures made for it, and the
+`plugins/js/images.test.mjs` tries the operations on pictures made for it, and the
 windows by using them in a browser.

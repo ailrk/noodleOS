@@ -19,6 +19,7 @@ profile*
 release/
 result
 result/
+result-*
 cabal.project.local
 __pycache__/
 map.html

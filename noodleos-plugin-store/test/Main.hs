@@ -49,7 +49,7 @@ main = hspec $ describe "a plugin store" do
     let Just v = decode (simpleBody res) :: Maybe Value
     code <- BS.readFile "example/dice/dice.js"
     texts "role" (field "files" v) `shouldBe` ["entry"]
-    texts "url" (field "files" v) `shouldBe` ["/files/dice/dice.js"]
+    texts "url" (field "files" v) `shouldBe` ["files/dice/dice.js"]
     [ n | Just (Array fs) <- [field "files" v], f <- toList fs, Just (Number n) <- [field "size" f] ] `shouldBe` [fromIntegral (BS.length code)]
     [ () | Just (Array fs) <- [field "files" v], f <- toList fs, Just (String h) <- [field "sha256" f], h /= "" ] `shouldBe` [()]
     (field "readme" v /= Just Null && field "readme" v /= Nothing) `shouldBe` True
@@ -83,7 +83,7 @@ main = hspec $ describe "a plugin store" do
     lookup "Content-Type" (simpleHeaders res) `shouldBe` Just "text/html; charset=utf-8"
 
   it "leaves out a folder whose plugin.json can't be read, and is empty without a folder" do
-    tmp <- (</> "noodleos-store-test") <$> getTemporaryDirectory
+    tmp <- (</> "noodleos-plugin-store-test") <$> getTemporaryDirectory
     removePathForcibly tmp
     createDirectoryIfMissing True (tmp </> "broken")
     createDirectoryIfMissing True (tmp </> "good")
