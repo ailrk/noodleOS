@@ -89,9 +89,9 @@ alive s = not <$> readTVarIO s.ended
 
 disconnect :: Session -> IO ()
 disconnect s = do
-  _ <- try (hClose s.input) :: IO (Either SomeException ())
   terminateProcess s.process
-  void (waitForProcess s.process)
+  -- (Ended here, not when the reading thread gets round to noticing: it's over once this returns.)
+  end s
 
 
 -- | A packet's payload; Nothing at the end of the stream.
