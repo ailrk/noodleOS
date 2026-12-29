@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE PartialTypeSignatures #-}
 {-# LANGUAGE NamedFieldPuns #-}
 {-# LANGUAGE TemplateHaskell #-}
@@ -302,8 +303,10 @@ displayMiddleware  env app req respond = toIO onErr env do
           case mUserAgent of
             Just userAgent -> Display.detectDeviceType userAgent
             Nothing        -> Display.DeviceUnknown
-        userAgent = txt_decode <$> mUserAgent
-        address   = Just (clientIP env.trustProxy req)
+        !userAgent = case mUserAgent of
+          Just agent -> Just $! txt_decode agent
+          Nothing    -> Nothing
+        !address   = Just $! clientIP env.trustProxy req
 
     withSession_ sessionId \s -> pure
       if s.deviceType /= deviceType || s.userAgent /= userAgent || s.clientAddress /= address
