@@ -88,7 +88,7 @@ document.addEventListener('DOMContentLoaded', () => {
         DesktopScroll.register();
         DesktopSort.register();
         document.addEventListener('click', closeDropdowns);
-        document.addEventListener('htmx:afterSettle', closeDropdowns);
+        document.addEventListener('htmx:afterSettle', closeMenuAfterRequest);
         document.addEventListener('click', openInPluginOnClick);
         NodeGraph.init();
         patchRegisterPlugin(); // node plugin defs first, so their windows can be reopened
@@ -340,6 +340,20 @@ function initVideoHover() {
         thumb.addEventListener('mouseenter', () => { video.play().catch(() => { }); });
         thumb.addEventListener('mouseleave', () => { video.pause(); video.currentTime = 0; });
     });
+}
+/**
+ * A request is done: the menu it was asked from closes, and so does a menu
+ * whose page was drawn again under it. Not for what the page fetches by
+ * itself (a storage's usage, the folder shown again): that would close a menu
+ * the person has just opened.
+ */
+function closeMenuAfterRequest(e) {
+    const from = e.detail?.requestConfig?.elt;
+    const drawn = e.target;
+    if (from === document.body)
+        return; // (asked by the page, not by anyone)
+    if (from?.closest?.('#contextmenu') || drawn?.id === 'index' || drawn?.id === 'view')
+        closeDropdowns(null);
 }
 function closeDropdowns(e) {
     const target = e?.target;

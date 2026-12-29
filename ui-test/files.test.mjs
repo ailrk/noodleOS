@@ -122,4 +122,14 @@ describe('files, through the page', () => {
     rmSync(join(desk.server.folder, 'from-outside.txt'))
     await page.until(`!document.querySelector(${JSON.stringify(item('from-outside.txt'))})`, 'the file removed outside to be gone', 20000)
   })
+
+  test("a menu someone has open stays open while the page fetches something by itself", async () => {
+    await page.click('.btn-new')
+    await page.shown(entry('bxs-folder-plus'))
+    // (What the page does when it hears the folder changed.)
+    await page.evaluate(`htmx.ajax('GET', '/view', { target: 'body', swap: 'none' })`)
+    await new Promise(later => setTimeout(later, 400))   // (a menu that closes takes a moment to go)
+    await page.click(entry('bxs-folder-plus'))
+    await page.shown('#new-folder-modal')
+  })
 })
